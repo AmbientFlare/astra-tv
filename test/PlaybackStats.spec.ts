@@ -32,6 +32,7 @@ const stream = {
   sourceAudioProfile: 'HE-AAC',
   outputAudioCodec: 'aac',
   sourceVideoRangeType: 'HDR10',
+  sourceFrameRate: 23.976023,
   width: 3840,
   height: 2160,
   bitrate: 18_000_000,
@@ -174,6 +175,31 @@ describe('playback stats', () => {
     expect(playback.d.lastError).toBe('shaka 4032 at <url>');
   });
 
+  it('records how long a playback that never started was waited on', async () => {
+    const api = load();
+    await api.startStats({cleanExit: true});
+    const base = Date.now();
+    const now = jest.spyOn(Date, 'now').mockReturnValue(base);
+    const handle = api.beginPlayback({live: true, serverUrl: 'http://x'});
+    now.mockReturnValue(base + 12_345);
+    api.endPlayback(handle);
+    const started = api.beginPlayback({live: false, serverUrl: 'http://x'});
+    api.notePlaybackReady();
+    now.mockReturnValue(base + 20_000);
+    api.endPlayback(started);
+    now.mockRestore();
+    await api.flushStats();
+    const [abandoned, played] = sentBodies()
+      .flatMap((b) => b.events)
+      .filter((e) => e.ev === 'playback' && !e.d.open);
+    expect(abandoned.d).toMatchObject({
+      outcome: 'abandonedStart',
+      waitedMs: 12_345,
+    });
+    expect(played.d.outcome).toBe('played');
+    expect(played.d.waitedMs).toBeUndefined();
+  });
+
   it('keeps events when the endpoint is down and drops last month', async () => {
     const api = load();
     fetchMock.mockImplementation(async () => {
@@ -271,6 +297,7 @@ describe('playback stats', () => {
     expect(ctx).toMatchObject({screen: 'player', memoryWarnings: 1});
     expect(ctx.playback).toMatchObject({
       vcodec: 'hevc',
+      fps: 23.976,
       acodec: 'aac',
       aprofile: 'HE-AAC',
       ahead: 12.5,

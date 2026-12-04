@@ -164,6 +164,8 @@ export {
   MEDIA_BUFFER_BUDGET_BYTES,
   DEFAULT_BUFFER_BUDGET,
   computeBufferBudget,
+  fitBufferBudget,
+  MIN_FITTED_BUFFER_BEHIND,
   LIVE_REBUFFERING_GOAL,
   liveBufferBudget,
 } from './bufferBudget';
@@ -182,3 +184,36 @@ export {
   shouldWarnAboutDecoderRisk,
 } from './decoderRisk';
 export type {DecoderRisk, DecoderRiskVerdict} from './decoderRisk';
+
+const STREAM_ENGINE_ERROR = /^Stream engine error: (source=shaka [^\n]*)$/;
+
+/**
+ * Why a start failed before its first frame, in the same allowlisted shape as
+ * formatPlaybackFailure. Never the error's message: server errors name the
+ * request path, and some messages are translated or carry server text.
+ */
+export const formatStartFailure = (stage: string, error: unknown): string => {
+  const raw = error as {name?: unknown; message?: unknown; status?: unknown};
+  const message = typeof raw?.message === 'string' ? raw.message : '';
+  const engine = STREAM_ENGINE_ERROR.exec(message);
+  if (engine) {
+    return `${engine[1]} stage=${stage}`;
+  }
+  if (!(error instanceof Error)) {
+    const shaka = shakaFailure(error);
+    if (shaka.code !== undefined) {
+      return `${formatPlaybackFailure(shaka)} stage=${stage}`;
+    }
+  }
+  const kind =
+    error instanceof Error
+      ? String(error.name)
+          .replace(/[^A-Za-z]/g, '')
+          .slice(0, 40) || 'Error'
+      : typeof error;
+  const status =
+    typeof raw?.status === 'number' && Number.isInteger(raw.status)
+      ? ` http=${raw.status}`
+      : '';
+  return `source=start stage=${stage} kind=${kind}${status}`;
+};

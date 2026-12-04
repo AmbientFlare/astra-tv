@@ -86,9 +86,14 @@ export const attachPlaybackEvents = (
     removers.push(() => video.removeEventListener(event, handler));
   };
   detachPlaybackEvents.current = () => removers.forEach((remove) => remove());
+  // Vega's media element never sends 'stalled' (with MSE it is about a
+  // network fetch, not the picture), so a stall is counted here instead: the
+  // first 'waiting' after the picture started moving, outside a seek or a
+  // pause. Only the next 'playing' arms it again.
+  let stallArmed = false;
   const recordPlaybackEvent = (
     event: string,
-    counter?: 'errorEventCount' | 'stalledEventCount' | 'waitingEventCount',
+    counter?: 'errorEventCount' | 'waitingEventCount',
   ) => {
     const diagnostics = playbackEventDiagnostics.current;
     diagnostics.lastPlaybackEvent = event;
@@ -121,6 +126,7 @@ export const attachPlaybackEvents = (
       return;
     }
     recordPlaybackEvent('playing');
+    stallArmed = true;
     syncPlay.notifyPlayerPlaying(syncPlayPlayer.current);
     controlsAwaitingProgress.current = false;
     setBuffering(false);
@@ -187,6 +193,9 @@ export const attachPlaybackEvents = (
     setStatusText(t('player.streamLoaded'));
     applyPendingInitialSeek(video);
   });
+  listen('seeking', () => {
+    stallArmed = false;
+  });
   listen('canplay', () => {
     if (!isCurrentPlayer()) {
       return;
@@ -200,6 +209,14 @@ export const attachPlaybackEvents = (
       return;
     }
     recordPlaybackEvent('waiting', 'waitingEventCount');
+    if (
+      stallArmed &&
+      !isPausedRef.current &&
+      !seekController.current?.seeking
+    ) {
+      playbackEventDiagnostics.current.stalledEventCount += 1;
+    }
+    stallArmed = false;
     syncPlay.notifyPlayerBuffering(syncPlayPlayer.current);
     controlsAwaitingProgress.current = true;
     setBuffering(true);
@@ -211,7 +228,7 @@ export const attachPlaybackEvents = (
     if (!isCurrentPlayer()) {
       return;
     }
-    recordPlaybackEvent('stalled', 'stalledEventCount');
+    recordPlaybackEvent('stalled');
     controlsAwaitingProgress.current = true;
     setBuffering(true);
     controlsProgressPosition.current = video.currentTime;

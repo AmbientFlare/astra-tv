@@ -1,4 +1,5 @@
 import {
+  formatStartFailure,
   isMediaFailure,
   MAX_PLAYBACK_RECOVERIES,
   PlaybackHealthMonitor,
@@ -76,5 +77,42 @@ describe('recovery budget', () => {
     expect(shouldResetRecoveryBudget(2, ready, later, false)).toBe(false);
     expect(shouldResetRecoveryBudget(0, ready, later, true)).toBe(false);
     expect(shouldResetRecoveryBudget(1, null, later, true)).toBe(false);
+  });
+});
+
+describe('start failure telemetry', () => {
+  it('names the stage and error class, never the message', () => {
+    const error = new TypeError('Network request failed for https://host/x');
+    const text = formatStartFailure('stream', error);
+    expect(text).toBe('source=start stage=stream kind=TypeError');
+    expect(text).not.toContain('host');
+  });
+
+  it('keeps a server status', () => {
+    const error = Object.assign(new Error('Server request failed 400: /a/b'), {
+      name: 'ServerResponseError',
+      status: 400,
+    });
+    expect(formatStartFailure('stream', error)).toBe(
+      'source=start stage=stream kind=ServerResponseError http=400',
+    );
+  });
+
+  it('unwraps the Shaka detail the loader already formatted', () => {
+    const error = new Error(
+      'Stream engine error: source=shaka code=1002 category=1 severity=2 http=404 request=manifest',
+    );
+    expect(formatStartFailure('load', error)).toBe(
+      'source=shaka code=1002 category=1 severity=2 http=404 request=manifest stage=load',
+    );
+  });
+
+  it('reads a raw Shaka error and falls back to the value type', () => {
+    expect(
+      formatStartFailure('load', {code: 3016, category: 3, severity: 2}),
+    ).toBe('source=shaka code=3016 category=3 severity=2 stage=load');
+    expect(formatStartFailure('play', 'gone')).toBe(
+      'source=start stage=play kind=string',
+    );
   });
 });

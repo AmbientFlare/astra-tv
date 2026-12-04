@@ -68,6 +68,7 @@ import {
   isMediaFailure,
   PlaybackFailure,
   formatPlaybackFailure,
+  formatStartFailure,
   PlaybackHealthMonitor,
   shouldAbandonForcedDecoderTranscode,
   shouldForceVideoConversion,
@@ -242,7 +243,9 @@ export const PlayerScreen = ({
   const reportBarrier = useRef<Promise<void>>(Promise.resolve());
   const releasePromise = useRef<Promise<void> | null>(null);
   const detachPlaybackEvents = useRef<(() => void) | null>(null);
-  const stopPlaybackRef = useRef<() => Promise<void>>(async () => undefined);
+  const stopPlaybackRef = useRef<(immediate?: boolean) => Promise<void>>(
+    async () => undefined,
+  );
   const healthMonitor = useRef(new PlaybackHealthMonitor());
   const sessionReady = useRef(false);
   // A playback counts once per player screen, however often it reloads.
@@ -409,6 +412,10 @@ export const PlayerScreen = ({
     return () => clearTimeout(timer);
   }, [decoderRiskWarned]);
   const forcedDecoderTranscode = useRef(false);
+  // A heavy title (see assessDecoderRisk) going out untouched because the
+  // server cannot re-encode it. The largest media load the device ever takes,
+  // so its buffers are held to budget and a recovery frees memory first.
+  const heavyPassthrough = useRef(false);
   const decodedFramesThisSession = useRef(0);
   const forcedTranscodeReadyAtMs = useRef<number | null>(null);
   const serverKey = serverCapabilityKey(serverUrl);
@@ -658,14 +665,15 @@ export const PlayerScreen = ({
   }, [currentPositionTicks]);
 
   /**
-   * `immediate` is for the background switch. Vega OS suspends JS once the app
+   * `immediate` is for the background switch and for the viewer leaving the
+   * player (`traceLabel` tells the two apart in the crash tail). Vega OS suspends JS once the app
    * is in the background and ends an app that still holds a decoder (Amazon
    * reports it as ReclaimMediaResource), so the decoder is released before
    * anything is awaited, in Amazon's documented order: the video player
    * first, Shaka after.
    */
   const releaseMedia = useCallback(
-    (immediate = false): Promise<void> => {
+    (immediate = false, traceLabel = 'session.background'): Promise<void> => {
       if (releasePromise.current) {
         return releasePromise.current;
       }
@@ -718,7 +726,13 @@ export const PlayerScreen = ({
         clearTimeout(initialSeekTimer.current);
         initialSeekTimer.current = null;
       }
-      const unloaded = releaseNativePlayer(video, shaka, handle, immediate);
+      const unloaded = releaseNativePlayer(
+        video,
+        shaka,
+        handle,
+        immediate,
+        traceLabel,
+      );
       // The release is not done until the live stream is closed: the next
       // channel opens straight after, and a single tuner cannot hold both.
       const cleanup = closingLiveStream
@@ -749,24 +763,33 @@ export const PlayerScreen = ({
     ],
   );
 
-  const stopPlayback = useCallback(() => {
-    trace(
-      'session.stop',
-      `position=${(currentPositionTicks() / TICKS_PER_SECOND).toFixed(1)}`,
-    );
-    latestPositionTicks.current = currentPositionTicks();
-    seekController.current?.cancel();
-    sessionController.current.invalidate();
-    sessionReady.current = false;
-    countdownRef.current?.cancel();
-    void shakaPlayerRef.current?.cancelLoad().catch(() => undefined);
-    const handle = statsPlayback.current;
-    const disposed = sessionController.current.dispose(releaseMedia);
-    void Promise.resolve(disposed)
-      .catch(() => undefined)
-      .then(() => endPlayback(handle));
-    return disposed;
-  }, [currentPositionTicks, releaseMedia]);
+  // `immediate` releases in Amazon's documented order, as the background
+  // switch does. Leaving the player used the other order (Shaka unloaded
+  // while the video player still ran), and 1.6.3 crash tails cluster in the
+  // 30 s after a Back; Amazon's stacks are media pipeline heap faults.
+  const stopPlayback = useCallback(
+    (immediate = false) => {
+      trace(
+        'session.stop',
+        `position=${(currentPositionTicks() / TICKS_PER_SECOND).toFixed(1)}`,
+      );
+      latestPositionTicks.current = currentPositionTicks();
+      seekController.current?.cancel();
+      sessionController.current.invalidate();
+      sessionReady.current = false;
+      countdownRef.current?.cancel();
+      void shakaPlayerRef.current?.cancelLoad().catch(() => undefined);
+      const handle = statsPlayback.current;
+      const disposed = sessionController.current.dispose(() =>
+        releaseMedia(immediate, 'session.exit'),
+      );
+      void Promise.resolve(disposed)
+        .catch(() => undefined)
+        .then(() => endPlayback(handle));
+      return disposed;
+    },
+    [currentPositionTicks, releaseMedia],
+  );
   stopPlaybackRef.current = stopPlayback;
 
   const returnToLibrary = useCallback(() => {
@@ -791,8 +814,13 @@ export const PlayerScreen = ({
   }, []);
 
   const handleBack = useCallback(() => {
-    void stopPlayback()
-      .then(returnToLibrary)
+    void stopPlayback(true)
+      .then(() => {
+        // What the player freed goes back to the system before the next
+        // screen allocates, as on the background path.
+        collectGarbage();
+        returnToLibrary();
+      })
       .catch(() => {
         setStatusText(t('player.releaseFailed'));
       });
@@ -1396,7 +1424,12 @@ export const PlayerScreen = ({
       context?: PlaybackSessionContext,
     ) =>
       loadSourceIntoVideo(
-        {isLive, isPluginLive, refs: playerRefs},
+        {
+          isLive,
+          isPluginLive,
+          heavyPassthrough: heavyPassthrough.current,
+          refs: playerRefs,
+        },
         video,
         stream,
         startTimeSeconds,
@@ -1537,6 +1570,8 @@ export const PlayerScreen = ({
         serverCanTranscodeVideo,
       );
       forcedDecoderTranscode.current = transcodeForDecoder;
+      heavyPassthrough.current =
+        decoderRisk.risk === 'heavy' && !transcodeForDecoder;
       // Spend the probe here, where the request is genuinely going out.
       const probing = transcodeForDecoder && transcodeProbeArmed.current;
       if (probing) {
@@ -1739,9 +1774,21 @@ export const PlayerScreen = ({
       );
       const transition = sessionController.current.replace(async (context) => {
         context.assertCurrent();
+        // Where a start got to, for the failure telemetry if it goes no further.
+        let startStage = 'release';
+        const errorsBeforeStart =
+          playbackEventDiagnostics.current.errorEventCount;
         try {
           await releaseMedia();
           context.assertCurrent();
+          // Crash report 2026-11-06: a 31 Mbps 4K Dolby Vision passthrough
+          // failed, and the app died seconds after the recovery reload built a
+          // second 4K pipeline on top of the first one's leftovers. Hand the
+          // freed native memory back before asking for it again.
+          if (reason === 'recovery' && heavyPassthrough.current) {
+            collectGarbage();
+            trace('memory.trim', 'before heavy passthrough recovery');
+          }
           await audioPlayback.stop();
           context.assertCurrent();
           if (audioTrack) {
@@ -1776,6 +1823,7 @@ export const PlayerScreen = ({
           mediaTimelineOffsetSeconds.current = 0;
           pendingAdaptiveResumeSeconds.current = null;
           applyPosition(target);
+          startStage = 'player';
           const video = await createFreshVideoPlayer(context);
           context.assertCurrent();
           trace(
@@ -1787,6 +1835,7 @@ export const PlayerScreen = ({
               ' position=' +
               target.toFixed(1),
           );
+          startStage = 'stream';
           const stream = await loadStream(targetTicks, context, sourceId);
           context.assertCurrent();
 
@@ -1816,9 +1865,11 @@ export const PlayerScreen = ({
           initialSeekApplied.current =
             isAdaptiveStream(stream.url) || reason === 'seek' || target === 0;
           addSelectedSubtitleTrack(video, stream);
+          startStage = 'load';
           await loadVideoSource(video, stream, target, context);
           context.assertCurrent();
           sessionReady.current = true;
+          startStage = 'play';
           // The sleep timer ran out while this was loading: hold the picture
           // and leave the session unreported until the viewer presses Play.
           if (sleepingRef.current) {
@@ -1867,6 +1918,17 @@ export const PlayerScreen = ({
         } catch (error) {
           const cancelled = !context.isCurrent() || isPlaybackCancelled(error);
           sessionFailed.current = !cancelled;
+          // An error event during this start already says why, more exactly.
+          if (
+            !cancelled &&
+            playbackEventDiagnostics.current.errorEventCount ===
+              errorsBeforeStart
+          ) {
+            playbackEventDiagnostics.current.lastError = formatStartFailure(
+              startStage,
+              error,
+            );
+          }
           await releaseMedia();
           if (cancelled) {
             return;
