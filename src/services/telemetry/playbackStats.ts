@@ -574,6 +574,11 @@ const playbackSummary = (
   live: record.live,
   ...record.stream,
   ttffMs: record.ttffMs,
+  // A play that never showed a picture: how long the viewer waited on it.
+  waitedMs:
+    record.ttffMs === undefined && !open
+      ? Date.now() - record.openedAtMs
+      : undefined,
   sessions: record.sessions,
   watchedMin: Math.round(record.watchedSec / 60),
   bufferingSec: Math.round(record.bufferingSec),
