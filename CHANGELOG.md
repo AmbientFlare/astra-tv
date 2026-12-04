@@ -3,7 +3,7 @@
 Code from outside contributors is credited on its entry and, permanently,
 in [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
-## Unreleased
+## 1.7.1 - 2026-12-04
 
 ### Added
 
@@ -12,6 +12,20 @@ in [CONTRIBUTORS.md](CONTRIBUTORS.md).
 - Next episode from the player at any time: with the controls up, an
   episode that has a next one shows "Next Episode", and Down plays it.
   (#53)
+
+### Fixed
+
+- Fewer crashes when leaving the player: Astra now releases the video
+  decoder before the stream, in the order Amazon documents.
+- A very large 4K title played without conversion no longer runs the
+  stick out of memory, and recovering from an error mid-film no longer
+  builds a second 4K pipeline on top of the first.
+
+### Changed
+
+- Usage stats also note the video frame rate and audio profile of what
+  plays, and why a play failed to start, so playback problems can be traced
+  to a format. Stalls are now counted correctly.
 
 ## 1.7.0 - 2026-11-17
 
