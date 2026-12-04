@@ -68,6 +68,7 @@ import {
   isMediaFailure,
   PlaybackFailure,
   formatPlaybackFailure,
+  formatStartFailure,
   PlaybackHealthMonitor,
   shouldAbandonForcedDecoderTranscode,
   shouldForceVideoConversion,
@@ -1739,6 +1740,10 @@ export const PlayerScreen = ({
       );
       const transition = sessionController.current.replace(async (context) => {
         context.assertCurrent();
+        // Where a start got to, for the failure telemetry if it goes no further.
+        let startStage = 'release';
+        const errorsBeforeStart =
+          playbackEventDiagnostics.current.errorEventCount;
         try {
           await releaseMedia();
           context.assertCurrent();
@@ -1776,6 +1781,7 @@ export const PlayerScreen = ({
           mediaTimelineOffsetSeconds.current = 0;
           pendingAdaptiveResumeSeconds.current = null;
           applyPosition(target);
+          startStage = 'player';
           const video = await createFreshVideoPlayer(context);
           context.assertCurrent();
           trace(
@@ -1787,6 +1793,7 @@ export const PlayerScreen = ({
               ' position=' +
               target.toFixed(1),
           );
+          startStage = 'stream';
           const stream = await loadStream(targetTicks, context, sourceId);
           context.assertCurrent();
 
@@ -1816,9 +1823,11 @@ export const PlayerScreen = ({
           initialSeekApplied.current =
             isAdaptiveStream(stream.url) || reason === 'seek' || target === 0;
           addSelectedSubtitleTrack(video, stream);
+          startStage = 'load';
           await loadVideoSource(video, stream, target, context);
           context.assertCurrent();
           sessionReady.current = true;
+          startStage = 'play';
           // The sleep timer ran out while this was loading: hold the picture
           // and leave the session unreported until the viewer presses Play.
           if (sleepingRef.current) {
@@ -1867,6 +1876,17 @@ export const PlayerScreen = ({
         } catch (error) {
           const cancelled = !context.isCurrent() || isPlaybackCancelled(error);
           sessionFailed.current = !cancelled;
+          // An error event during this start already says why, more exactly.
+          if (
+            !cancelled &&
+            playbackEventDiagnostics.current.errorEventCount ===
+              errorsBeforeStart
+          ) {
+            playbackEventDiagnostics.current.lastError = formatStartFailure(
+              startStage,
+              error,
+            );
+          }
           await releaseMedia();
           if (cancelled) {
             return;
