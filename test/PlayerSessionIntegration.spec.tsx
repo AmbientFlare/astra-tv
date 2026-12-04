@@ -158,6 +158,8 @@ import {
 import {getSleepTimer, setSleepTimer} from '../src/services/sleepTimer';
 import {getUserPreferences, recordPlayback} from '../src/services/storage';
 import {createPositionStore} from '../src/screens/PlayerScreen/positionStore';
+import * as playbackStats from '../src/services/telemetry/playbackStats';
+import {ServerResponseError} from '../src/services/jellyfin/http';
 import {
   getAdjacentEpisodes,
   getStreamUrl,
@@ -577,6 +579,88 @@ describe('PlayerScreen native session integration', () => {
     (getStreamUrl as jest.Mock).mockResolvedValue({...stream});
     (reportPlaybackStart as jest.Mock).mockResolvedValue(undefined);
     (reportPlaybackStopped as jest.Mock).mockResolvedValue(undefined);
+  });
+
+  describe('a start that fails before the first frame', () => {
+    const failedSessions = () =>
+      (playbackStats.notePlaybackSession as jest.Mock).mock.calls
+        .map(([session]) => session)
+        .filter((session) => session.failed);
+    let noteSession: jest.SpyInstance;
+    beforeEach(() => {
+      noteSession = jest.spyOn(playbackStats, 'notePlaybackSession');
+    });
+    afterEach(() => noteSession.mockRestore());
+
+    it('records why the server request failed, without its message', async () => {
+      (getStreamUrl as jest.Mock).mockRejectedValue(
+        new ServerResponseError(
+          'Server request failed 500: /Items/secret-id/PlaybackInfo',
+          500,
+        ),
+      );
+      const view = mount();
+      await start(view);
+      await act(async () => {
+        await flush();
+      });
+
+      expect(failedSessions()[0]?.lastError).toBe(
+        'source=start stage=stream kind=ServerResponseError http=500',
+      );
+      await act(async () => {
+        view.unmount();
+        await flush();
+      });
+    });
+
+    it('keeps the detail of an error event seen during the start', async () => {
+      let rejectLoad!: (reason: unknown) => void;
+      mockLoadGate = new Promise<void>((_, reject) => {
+        rejectLoad = reject;
+      });
+      const view = mount();
+      await act(async () => {
+        const starting = view
+          .getByTestId('player-video-surface')
+          .props.onSurfaceViewCreated('surface');
+        await flush();
+        mockShakas[0].settings.onError({
+          source: 'native',
+          code: 7,
+          severity: 2,
+        });
+        rejectLoad({code: 4032, category: 4, severity: 2});
+        await starting;
+        await flush();
+      });
+
+      expect(failedSessions()[0]?.lastError).toBe(
+        'source=native code=7 category=? severity=2',
+      );
+      await act(async () => {
+        view.unmount();
+        await flush();
+      });
+    });
+
+    it('records the Shaka code when the stream engine turns the load down', async () => {
+      mockLoadGate = Promise.reject({code: 4032, category: 4, severity: 2});
+      mockLoadGate.catch(() => undefined);
+      const view = mount();
+      await start(view);
+      await act(async () => {
+        await flush();
+      });
+
+      expect(failedSessions()[0]?.lastError).toBe(
+        'source=shaka code=4032 category=4 severity=2 stage=load',
+      );
+      await act(async () => {
+        view.unmount();
+        await flush();
+      });
+    });
   });
 
   it('holds video engagement for as long as the player is open', async () => {
