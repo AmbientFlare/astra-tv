@@ -3,6 +3,16 @@
 Code from outside contributors is credited on its entry and, permanently,
 in [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
+## Unreleased
+
+### Added
+
+- The time of day in the top right of the player whenever the controls
+  are up, including while paused. (#53)
+- Next episode from the player at any time: with the controls up, an
+  episode that has a next one shows "Next Episode", and Down plays it.
+  (#53)
+
 ## 1.7.0 - 2026-11-17
 
 ### Added
