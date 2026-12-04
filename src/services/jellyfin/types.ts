@@ -180,6 +180,8 @@ export interface JellyfinStreamInfo {
   sourceAudioSampleRate?: number;
   sourceVideoCodec?: string;
   sourceVideoRangeType?: string;
+  /** Source frame rate; a mismatch with the TV can force an HDMI mode switch. */
+  sourceFrameRate?: number;
   outputAudioBitrate?: number;
   outputAudioCodec?: string;
   outputVideoCodec?: string;

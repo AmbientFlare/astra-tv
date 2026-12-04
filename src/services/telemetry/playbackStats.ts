@@ -465,6 +465,11 @@ export const notePlaybackStream = (
     acodec: clip(stream.sourceAudioCodec, 16),
     outAcodec: clip(stream.outputAudioCodec, 16),
     range: clip(stream.sourceVideoRangeType, 24),
+    fps:
+      typeof stream.sourceFrameRate === 'number' &&
+      Number.isFinite(stream.sourceFrameRate)
+        ? Math.round(stream.sourceFrameRate * 1000) / 1000
+        : undefined,
     width: stream.width,
     height: stream.height,
     bitrateKbps: stream.bitrate ? Math.round(stream.bitrate / 1000) : undefined,

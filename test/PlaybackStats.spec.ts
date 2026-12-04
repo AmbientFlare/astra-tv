@@ -31,6 +31,7 @@ const stream = {
   sourceAudioCodec: 'truehd',
   outputAudioCodec: 'aac',
   sourceVideoRangeType: 'HDR10',
+  sourceFrameRate: 23.976023,
   width: 3840,
   height: 2160,
   bitrate: 18_000_000,
@@ -270,6 +271,7 @@ describe('playback stats', () => {
     expect(ctx).toMatchObject({screen: 'player', memoryWarnings: 1});
     expect(ctx.playback).toMatchObject({
       vcodec: 'hevc',
+      fps: 23.976,
       ahead: 12.5,
       ready: false,
       droppedFrames: 3,

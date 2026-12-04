@@ -170,6 +170,7 @@ export const getStreamUrl = async (
         DeliveryUrl?: string;
         DeliveryMethod?: string;
         VideoRangeType?: string;
+        RealFrameRate?: number;
       }>;
     }>;
   };
@@ -603,6 +604,7 @@ export const getStreamUrl = async (
     sourceAudioSampleRate: deliveredAudioStream?.SampleRate,
     sourceVideoCodec: selectedVideoStream?.Codec,
     sourceVideoRangeType: selectedVideoStream?.VideoRangeType,
+    sourceFrameRate: selectedVideoStream?.RealFrameRate,
     outputAudioBitrate,
     outputAudioCodec: audioDelivery.codec,
     outputVideoCodec: videoDelivery.codec,
