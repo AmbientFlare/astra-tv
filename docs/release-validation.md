@@ -1,0 +1,22 @@
+# Release validation
+
+How each Astra release was checked before it shipped. Every release also
+passes the automated checks: Jest, ESLint, TypeScript, the Vega manifest
+check and the Vega ABI check. The full list of changes in each release is in
+the [changelog](../CHANGELOG.md).
+
+| Release | Checked on a device |
+| --- | --- |
+| 1.7.1 | The scripted on-stick suite (`scripts/stick/`) passed 12 steps on a Vega OS 2.0 stick with the final build. The 2 steps that need server access were skipped. |
+| 1.7.0 | The on-stick suite passed all 14 steps on a Vega OS 2.0 stick with the Live TV build, including the server clean-up after Astra is closed mid-film. The final build with the new look passed the playback, seek, Playback Options, leave and resume steps. |
+| 1.6.3 | Crash reports, playback stats and feature counts were received from a Vega OS 2.0 stick. Two sticks stayed open in the background after leaving a playing or paused video and after five minutes of screensaver. |
+| 1.6.2 | Sign-in across the update, libraries, Settings, the connection test, the player's menus and autoplay into the next episode were rechecked. |
+| 1.6.1 | Converted episodes played to their end into the next episode. Holding Right to the end worked, and playback resumed from the sleep timer with one press. |
+| 1.6.0 | Quick play, music Stop, per-series track picks, the sleep timer menu, the still-watching setting and music on a Jellyfin 12.0 server were checked on a Fire TV Stick 4K (3rd Gen) running Vega OS 2.0. |
+| 1.5.1 | The crash fixes were exercised: fast focus moves on Home and the grids, pressing Home mid-playback, and leaving playback twice in a row. |
+| 1.5.0 | SyncPlay was exercised on a Vega OS 2.0 stick alongside Jellyfin Web: joining, hosting, play, pause, seek, rejoining after a restart, and each SyncPlay permission level. |
+| 1.4.0 | An uninterrupted 130-minute film was played start to finish to confirm the engagement fix. |
+| 1.3.0 | HDR picture quality, playback recovery, resume, track selection, library navigation and music browsing were accepted on a physical Fire TV Stick. |
+
+Older releases have their own notes in this folder, for example
+[1.2.1](release-1.2.1.md) and [1.2.0](release-1.2.0.md).
