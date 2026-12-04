@@ -2303,6 +2303,13 @@ export const PlayerScreen = ({
         }
         togglePlayPause();
         break;
+      case 'down':
+        // The first Down only brings the controls, and their hint, back.
+        if (showControls && nextEpisode && onPlayNext) {
+          trace('next.manual', 'down');
+          playNextEpisode(nextEpisode);
+        }
+        break;
     }
   });
 
@@ -2583,6 +2590,7 @@ export const PlayerScreen = ({
       {controlsVisible && !isLive ? (
         <ControlsBar
           durationSeconds={durationSeconds}
+          hasNextEpisode={Boolean(nextEpisode && onPlayNext)}
           positionSeconds={positionSeconds}
           seekInProgress={seekInProgress}
           seekPreview={seekPreview}

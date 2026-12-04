@@ -1665,6 +1665,58 @@ describe('PlayerScreen next episode', () => {
     });
   });
 
+  const press = async (eventType: string) => {
+    await act(async () => {
+      mockRemote({eventType});
+      await flush();
+    });
+    // Repeats of one key inside 350 ms are dropped as duplicates.
+    await settle(400);
+  };
+
+  it('plays the next episode with Down once the controls are up', async () => {
+    const onPlayNext = jest.fn();
+    const view = mountEpisode(onPlayNext);
+    await start(view);
+    await settle();
+    // Let the controls hide, so the first Down only brings them back.
+    await settle(10_000);
+    expect(view.queryByTestId('player-next-episode-hint')).toBeNull();
+
+    await press('down');
+    expect(onPlayNext).not.toHaveBeenCalled();
+    expect(view.getByTestId('player-next-episode-hint')).toBeTruthy();
+
+    await press('down');
+    await settle();
+    expect(onPlayNext).toHaveBeenCalledTimes(1);
+    expect(onPlayNext).toHaveBeenCalledWith(
+      expect.objectContaining({id: 'ep-2'}),
+      {automatic: false},
+    );
+    await act(async () => {
+      view.unmount();
+      await flush();
+    });
+  });
+
+  it('offers no next episode on the last one, and Down does nothing', async () => {
+    (getAdjacentEpisodes as jest.Mock).mockResolvedValue([episode]);
+    const onPlayNext = jest.fn();
+    const view = mountEpisode(onPlayNext);
+    await start(view);
+    await settle();
+    await press('down');
+    await press('down');
+    await settle();
+    expect(view.queryByTestId('player-next-episode-hint')).toBeNull();
+    expect(onPlayNext).not.toHaveBeenCalled();
+    await act(async () => {
+      view.unmount();
+      await flush();
+    });
+  });
+
   it('asks instead of counting down once the still-watching run is reached', async () => {
     const onPlayNext = jest.fn();
     const view = render(

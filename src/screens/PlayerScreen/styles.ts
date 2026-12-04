@@ -56,7 +56,32 @@ export const styles = StyleSheet.create({
   },
   status: {
     color: colors.text.secondary,
+    flexShrink: 1,
     fontSize: 20,
+  },
+  statusRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  nextEpisodeHint: {
+    backgroundColor: colors.surface.control,
+    borderRadius: 6,
+    color: colors.text.primary,
+    fontSize: 18,
+    fontWeight: '700',
+    marginLeft: 16,
+    overflow: 'hidden',
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+  },
+  wallClock: {
+    color: colors.text.primary,
+    fontSize: 30,
+    fontWeight: '700',
+    position: 'absolute',
+    right: 72,
+    top: 44,
   },
   scrubRow: {
     alignItems: 'center',
