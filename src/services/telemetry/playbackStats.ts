@@ -463,6 +463,8 @@ export const notePlaybackStream = (
     vcodec: clip(stream.sourceVideoCodec, 16),
     outVcodec: clip(stream.outputVideoCodec, 16),
     acodec: clip(stream.sourceAudioCodec, 16),
+    // HE-AAC and plain AAC share the codec name; issue #83 needs them apart.
+    aprofile: clip(stream.sourceAudioProfile, 16),
     outAcodec: clip(stream.outputAudioCodec, 16),
     range: clip(stream.sourceVideoRangeType, 24),
     fps:

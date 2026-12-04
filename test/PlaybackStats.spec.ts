@@ -28,7 +28,8 @@ const stream = {
   outputContainer: 'ts',
   sourceVideoCodec: 'hevc',
   outputVideoCodec: 'h264',
-  sourceAudioCodec: 'truehd',
+  sourceAudioCodec: 'aac',
+  sourceAudioProfile: 'HE-AAC',
   outputAudioCodec: 'aac',
   sourceVideoRangeType: 'HDR10',
   sourceFrameRate: 23.976023,
@@ -297,6 +298,8 @@ describe('playback stats', () => {
     expect(ctx.playback).toMatchObject({
       vcodec: 'hevc',
       fps: 23.976,
+      acodec: 'aac',
+      aprofile: 'HE-AAC',
       ahead: 12.5,
       ready: false,
       droppedFrames: 3,
