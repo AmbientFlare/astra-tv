@@ -52,6 +52,20 @@ describe('AstraCardArt', () => {
     expect('progress' in props).toBe(false);
   });
 
+  it('passes the poster-on-blur fit, its fill and the dim flag', () => {
+    const props = nativeProps(
+      <AstraCardArt
+        {...base}
+        fit="posterOnBlur"
+        fillUrl="https://x/Items/1/Images/Primary?fillWidth=96"
+        dim
+      />,
+    );
+    expect(props.fit).toBe('posterOnBlur');
+    expect(props.fillUrl).toBe('https://x/Items/1/Images/Primary?fillWidth=96');
+    expect(props.dim).toBe(true);
+  });
+
   it('sizes itself and tells native its size in dp', () => {
     const props = nativeProps(<AstraCardArt {...base} />);
     expect(props.dpWidth).toBe(80);

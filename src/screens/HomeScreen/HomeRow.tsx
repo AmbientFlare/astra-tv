@@ -1,4 +1,4 @@
-import React, {useCallback, useRef} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {FlashList, FlashListRef, ListRenderItem} from '@shopify/flash-list';
@@ -14,6 +14,8 @@ import {colors} from '../../theme';
 import {formatRuntimeShort} from '../../utils/duration';
 import {CARD_GAP, CARD_SIZES, CardFocusTarget, HomeCard} from './HomeCard';
 import {HomeRowModel, ROW_HEIGHT} from './rows';
+import {RowStrip} from './RowStrip';
+import {SeeAllTarget, clampColumn, isSeeAllColumn} from './rowStrip';
 
 const episodeCode = (item: JellyfinMediaItem): string | undefined => {
   if (item.type !== 'Episode') {
@@ -53,9 +55,118 @@ interface HomeRowProps {
     scroll: ((column: number) => void) | null,
   ): void;
   onNow?: ReadonlyMap<string, OnNowProgram>;
+  /** File badges in the focused row's details. */
+  badges?: boolean;
+  onSeeAll?(target: SeeAllTarget): void;
+  onEdgeLeft?(): void;
 }
 
-export const HomeRow = React.memo(function HomeRow({
+/** Poster and landscape rows expand where focus sits; see RowStrip. */
+const usesStrip = (row: HomeRowModel) =>
+  row.shape === 'poster' || row.shape === 'landscape';
+
+const noop = () => undefined;
+
+const StripRow = ({
+  row,
+  preferredItemId,
+  accent,
+  nextUpIds,
+  spoiler,
+  onCardFocus,
+  onCardBlur,
+  onActivate,
+  onOpenItem,
+  registerCard,
+  registerRow,
+  badges = true,
+  onSeeAll = noop,
+  onEdgeLeft = noop,
+}: HomeRowProps) => {
+  const preferredIndex = preferredItemId
+    ? row.items.findIndex(({id}) => id === preferredItemId)
+    : -1;
+  const [column, setColumn] = useState(Math.max(0, preferredIndex));
+  const [focused, setFocused] = useState(false);
+  const current = clampColumn(row, column);
+  const itemId = isSeeAllColumn(row, current)
+    ? undefined
+    : row.items[current]?.id;
+
+  // Home moves focus by item: the spot answers for whichever item it holds.
+  const spot = useRef<CardFocusTarget | null>(null);
+  const setSpot = useCallback((target: CardFocusTarget | null) => {
+    spot.current = target;
+  }, []);
+  useEffect(() => {
+    if (!itemId || !spot.current) {
+      return;
+    }
+    registerCard(row.id, itemId, spot.current);
+    return () => registerCard(row.id, itemId, null);
+  }, [itemId, registerCard, row.id]);
+  useEffect(() => {
+    registerRow(row.id, (col) => setColumn(col));
+    return () => registerRow(row.id, null);
+  }, [registerRow, row.id]);
+
+  const changeColumn = useCallback(
+    (next: number) => {
+      setColumn(next);
+      if (!isSeeAllColumn(row, next)) {
+        onCardFocus(row, next);
+      }
+    },
+    [onCardFocus, row],
+  );
+
+  return (
+    <View style={styles.row} testID={`home-row-${row.id}`}>
+      <Text style={styles.heading} numberOfLines={1}>
+        {row.title}
+      </Text>
+      <RowStrip
+        row={row}
+        column={current}
+        focused={focused}
+        accent={accent}
+        badges={badges}
+        spoiler={spoiler}
+        nextUpIds={nextUpIds}
+        onColumnChange={changeColumn}
+        onSelect={(item) => onActivate(row, item)}
+        onSeeAll={onSeeAll}
+        onMenu={onOpenItem}
+        onEdgeLeft={onEdgeLeft}
+        onFocus={() => {
+          setFocused(true);
+          if (itemId) {
+            onCardFocus(row, current);
+          }
+        }}
+        onBlur={() => {
+          setFocused(false);
+          if (itemId) {
+            onCardBlur(row.id, itemId);
+          }
+        }}
+        spotRef={setSpot}
+        preferredFocus={preferredIndex >= 0}
+      />
+    </View>
+  );
+};
+
+export const HomeRow = React.memo(function HomeRow(props: HomeRowProps) {
+  // The row list recycles cells across rows; a new row starts fresh.
+  return usesStrip(props.row) ? (
+    <StripRow key={props.row.id} {...props} />
+  ) : (
+    <CardRow {...props} />
+  );
+});
+
+const CardRow = function CardRow({
   row,
   preferredItemId,
   accent,
@@ -164,7 +275,7 @@ export const HomeRow = React.memo(function HomeRow({
       </TVFocusGuideView>
     </View>
   );
-});
+};
 
 const styles = StyleSheet.create({
   row: {paddingTop: 4, paddingBottom: 5},

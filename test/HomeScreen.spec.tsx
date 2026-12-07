@@ -59,9 +59,14 @@ it('merges the first row, plays on Select and opens details on long Select', asy
       onOpenItem={onOpenItem}
     />,
   );
-  const resumeCard = await screen.findByTestId('home-card-resume');
-  expect(screen.getByTestId('home-card-next')).toBeTruthy();
-  const latestCard = await screen.findByTestId('home-card-latest');
+  // Each row's wide spot holds its first item; the strip holds the rest.
+  const resumeCard = await screen.findByTestId('row-wide-continue');
+  const latestCard = await screen.findByTestId('row-wide-latestMovies');
+  expect(
+    React.Children.toArray(
+      screen.getByTestId('row-track-continue').props.children,
+    ),
+  ).toHaveLength(2);
   fireEvent.press(resumeCard);
   fireEvent(resumeCard, 'longPress');
   fireEvent.press(latestCard);

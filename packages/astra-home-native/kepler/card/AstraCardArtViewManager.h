@@ -46,7 +46,9 @@ struct CardState {
   Ptr<IView> root;     // scales on focus; not clipped, so the outline shows
   Ptr<IView> outline;  // accent ring just outside the card
   Ptr<IView> card;     // rounded, clipped, placeholder colour behind the art
+  Ptr<IImageView> backing;  // poster-on-blur: the blurred fill behind the art
   Ptr<IImageView> image;
+  Ptr<IView> dimmer;        // darkens a card shown beside the selection
   Ptr<IView> track;
   Ptr<IView> fill;
   Ptr<IView> cornerBg;
@@ -56,6 +58,8 @@ struct CardState {
 
   Ptr<IImageLoadListener> imageListener;
   Ptr<IImageLoadRequest> imageRequest;
+  Ptr<IImageLoadListener> backingListener;
+  Ptr<IImageLoadRequest> backingRequest;
   Ptr<IAnimator> animator;
   Ptr<IAnimatorListener> animatorListener;
   Ptr<ISubscription> animatorSubscription;
@@ -63,6 +67,10 @@ struct CardState {
   Ptr<ISubscription> lifecycleSubscription;
 
   std::string imageUrl;
+  std::string fillUrl;
+  bool posterOnBlur{false};
+  bool dim{false};
+  bool backingShown{false};
   std::string accent{"#7B61FF"};
   std::string placeholder{"#1A1D24"};
   std::string cornerPill;
@@ -109,6 +117,8 @@ struct AstraCardArtViewManager
   void applyBlur(CardState& s);
   void loadImage(CardState& s);
   void cancelImage(CardState& s);
+  void loadBacking(CardState& s);
+  void cancelBacking(CardState& s);
   void park(IView* key);
   void sweepParked();
   Ptr<ITextLayout> pillText(std::string const& label, float fontPx);

@@ -305,6 +305,9 @@ export const it: Messages = {
   'home.latestShows': 'Ultime serie',
   'home.latestMusic': 'Ultima musica',
   'home.onNow': 'In onda ora',
+  'home.timeLeft': '{time} rimanenti',
+  'home.seeAll': 'Vedi tutto',
+  'home.position': '{index} di {total}',
   'home.spoilerHidden':
     'Descrizione dell’episodio nascosta per evitare spoiler.',
   'settings.imageSize': 'Dimensione immagine',

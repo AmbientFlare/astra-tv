@@ -185,6 +185,15 @@ export const mapItem = (
   })),
   imageUrl: cardImageUrl(baseUrl, accessToken, item, imageType),
   primaryImageAspectRatio: item.PrimaryImageAspectRatio,
+  seriesPosterUrl:
+    item.SeriesId && item.SeriesPrimaryImageTag
+      ? buildUrl(baseUrl, `/Items/${item.SeriesId}/Images/Primary`, {
+          fillWidth: 360,
+          quality: 90,
+          tag: item.SeriesPrimaryImageTag,
+          ...tokenQuery(accessToken),
+        })
+      : undefined,
   thumbUrl:
     item.Id && item.ImageTags?.Thumb
       ? buildUrl(baseUrl, `/Items/${item.Id}/Images/Thumb`, {

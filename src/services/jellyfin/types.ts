@@ -53,6 +53,8 @@ export interface JellyfinMediaItem {
   imageUrl?: string;
   /** Width over height of the Primary image, when the server knows it. */
   primaryImageAspectRatio?: number;
+  /** An episode's series poster, for poster-shaped rows. */
+  seriesPosterUrl?: string;
   /** The wide Thumb image at hero size, when the item has one. */
   thumbUrl?: string;
   backdropUrl?: string;

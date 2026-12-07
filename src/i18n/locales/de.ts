@@ -311,6 +311,9 @@ export const de: Messages = {
   'home.latestShows': 'Neueste Serien',
   'home.latestMusic': 'Neueste Musik',
   'home.onNow': 'Jetzt läuft',
+  'home.timeLeft': '{time} übrig',
+  'home.seeAll': 'Alle anzeigen',
+  'home.position': '{index} von {total}',
   'home.spoilerHidden':
     'Episodenbeschreibung ausgeblendet, um Spoiler zu vermeiden.',
   'settings.imageSize': 'Bildgröße',

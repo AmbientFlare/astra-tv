@@ -312,6 +312,9 @@ export const fr: Messages = {
   'home.latestShows': 'Séries récentes',
   'home.latestMusic': 'Musique récente',
   'home.onNow': 'En ce moment',
+  'home.timeLeft': '{time} restantes',
+  'home.seeAll': 'Tout voir',
+  'home.position': '{index} sur {total}',
   'home.spoilerHidden':
     'Description de l’épisode masquée pour éviter les spoilers.',
   'settings.imageSize': 'Taille d’image',
