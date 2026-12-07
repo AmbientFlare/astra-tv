@@ -49,8 +49,19 @@ export const cardImageUrl = (
   dpWidth: number,
   dpHeight: number,
 ): string => {
+  const fragmentIndex = base.indexOf('#');
+  const fragment = fragmentIndex === -1 ? '' : base.slice(fragmentIndex);
+  const url = fragmentIndex === -1 ? base : base.slice(0, fragmentIndex);
+  const queryIndex = url.indexOf('?');
+  const path = queryIndex === -1 ? url : url.slice(0, queryIndex);
+  const query = queryIndex === -1 ? '' : url.slice(queryIndex + 1);
+  const size =
+    /^(?:fillwidth|fillheight|maxwidth|maxheight|width|height|quality)=/i;
+  const existing = query
+    .split('&')
+    .filter((param) => param && !size.test(param));
   const params = `fillWidth=${Math.round(dpWidth * 2)}&fillHeight=${Math.round(
     dpHeight * 2,
   )}&quality=80`;
-  return `${base}${base.includes('?') ? '&' : '?'}${params}`;
+  return `${path}?${[...existing, params].join('&')}${fragment}`;
 };
