@@ -85,3 +85,56 @@ it('makes one request per row with no parent when nothing is hidden', async () =
   expect(jest.mocked(getItems).mock.calls.map((call) => call[2])).toEqual(['']);
   expect(jest.mocked(getLatestItemsInLibrary).mock.calls[0][3]).toBe('L4');
 });
+
+describe('the Latest Music row', () => {
+  const music: JellyfinLibrary = {id: 'M', name: 'Music', type: 'music'};
+  const withMusic = [...libraries, music];
+  const musicSettings: HomeRowSetting[] = [
+    {id: 'latestShows', visible: true},
+    {id: 'latestMusic', visible: true},
+    {id: 'lib:M', visible: true},
+  ];
+  const albumCalls = () =>
+    jest
+      .mocked(getLatestItems)
+      .mock.calls.filter((call) => call[3] === 'MusicAlbum');
+
+  it('loads albums when a music library is visible', async () => {
+    jest
+      .mocked(getLatestItems)
+      .mockImplementation(async (_u, _t, _id, types) =>
+        types === 'MusicAlbum'
+          ? [{id: 'album', name: 'Sample Album', type: 'MusicAlbum'}]
+          : [],
+      );
+    const {result} = renderHook(() =>
+      useHomeContent(profile, musicSettings, withMusic, false, 'en', []),
+    );
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(albumCalls()).toHaveLength(1);
+    expect(
+      result.current.rows.find(({id}) => id === 'latestMusic'),
+    ).toMatchObject({shape: 'square'});
+  });
+
+  it('asks nothing for albums when the music library is hidden', async () => {
+    const {result} = renderHook(() =>
+      useHomeContent(profile, musicSettings, withMusic, false, 'en', ['M']),
+    );
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(albumCalls()).toHaveLength(0);
+    expect(
+      jest.mocked(getLatestItemsInLibrary).mock.calls.map((call) => call[3]),
+    ).not.toContain('M');
+    expect(result.current.rows.map(({id}) => id)).not.toContain('latestMusic');
+    expect(result.current.rows.map(({id}) => id)).not.toContain('lib:M');
+  });
+
+  it('asks nothing for albums when there is no music library', async () => {
+    const {result} = renderHook(() =>
+      useHomeContent(profile, musicSettings, libraries, false, 'en', []),
+    );
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(albumCalls()).toHaveLength(0);
+  });
+});

@@ -376,6 +376,11 @@ export const RootNavigator = () => {
     (item: JellyfinMediaItem) => {
       const target = detailRouteForItem(item);
 
+      if (target === 'musicAlbum') {
+        push({route: 'musicAlbum', albumId: item.id});
+        return;
+      }
+
       if (target === 'library') {
         push({
           route: target,

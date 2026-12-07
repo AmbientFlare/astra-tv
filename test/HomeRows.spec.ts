@@ -77,6 +77,41 @@ describe('buildHomeRows', () => {
   });
 });
 
+describe('the Latest Music row', () => {
+  it('is built square, after Latest Shows, from album data', () => {
+    const rows = buildHomeRows(
+      [setting('latestShows'), setting('latestMusic'), setting('favorites')],
+      {
+        latestShows: [item('s')],
+        latestMusic: [item('a')],
+        favorites: [item('f')],
+      },
+      [],
+    );
+    expect(rows.map(({id}) => id)).toEqual([
+      'latestShows',
+      'latestMusic',
+      'favorites',
+    ]);
+    expect(rows[1]).toMatchObject({shape: 'square', title: 'Latest Music'});
+  });
+
+  it('sends See all to the Albums tab', () => {
+    const albums = Array.from({length: 21}, (_, i) => item(`a${i}`));
+    const [row] = buildHomeRows(
+      [setting('latestMusic')],
+      {latestMusic: albums},
+      [],
+      {
+        libraries: [{id: 'M', name: 'Music', type: 'music'}],
+        hiddenIds: [],
+      },
+    );
+    expect(row.seeAll).toEqual({kind: 'music', tab: 'albums'});
+    expect(row.items).toHaveLength(20);
+  });
+});
+
 describe('row measurements', () => {
   it('sizes cards to read from across a room', () => {
     // Enlarged from the spec's 140 x 79 and 80 x 120 after viewing at 7 ft.

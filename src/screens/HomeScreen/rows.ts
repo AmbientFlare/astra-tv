@@ -36,6 +36,7 @@ const rowInfo: Partial<
   onNow: {titleKey: 'home.onNow', shape: 'channel'},
   latestMovies: {titleKey: 'home.latestMovies', shape: 'poster'},
   latestShows: {titleKey: 'home.latestShows', shape: 'poster'},
+  latestMusic: {titleKey: 'home.latestMusic', shape: 'square'},
   favorites: {titleKey: 'library.favorites', shape: 'poster'},
 };
 

@@ -36,10 +36,12 @@ describe('detailRouteForItem: every type the API can return', () => {
       {type: 'ChannelFolderItem', isFolder: true},
     ],
 
-    // Music and photos are reached through their own screens, so these
-    // fall through to the generic detail screen. Recorded, not endorsed —
-    // see the note below this table.
-    ['MusicAlbum', 'detail', {type: 'MusicAlbum', isFolder: true}],
+    // An album opens the album screen, from Home's music row or anywhere.
+    ['MusicAlbum', 'musicAlbum', {type: 'MusicAlbum', isFolder: true}],
+
+    // Other music and photos are reached through their own screens, so
+    // these fall through to the generic detail screen. Recorded, not
+    // endorsed — see the note below this table.
     ['MusicArtist', 'detail', {type: 'MusicArtist', isFolder: true}],
     ['Audio', 'detail', {type: 'Audio'}],
     ['Playlist', 'detail', {type: 'Playlist', isFolder: true}],
@@ -60,7 +62,9 @@ describe('detailRouteForItem: every type the API can return', () => {
     const routes = new Set(cases.map(([, , item]) => detailRouteForItem(item)));
 
     routes.forEach((route) => {
-      expect(['detail', 'episodeDetail', 'library']).toContain(route);
+      expect(['detail', 'episodeDetail', 'library', 'musicAlbum']).toContain(
+        route,
+      );
     });
   });
 

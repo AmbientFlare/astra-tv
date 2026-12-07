@@ -64,13 +64,24 @@ export const useHomeContent = (
       all: scopeParentIds(libraries, hiddenIds),
       movies: scopeParentIds(libraries, hiddenIds, ['movies', '']),
       shows: scopeParentIds(libraries, hiddenIds, ['tvshows', '']),
+      music: scopeParentIds(libraries, hiddenIds, ['music']),
       visible: visibleLibraries(libraries, hiddenIds),
     }),
     // hiddenKey stands in for the array, which may be rebuilt each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [libraries, hiddenKey],
   );
-  const scopeKey = JSON.stringify([scope.all, scope.movies, scope.shows]);
+  // Albums are asked for only while a music library is there to show.
+  const hasMusic = scope.visible.some(
+    ({type}) => type?.toLowerCase() === 'music',
+  );
+  const scopeKey = JSON.stringify([
+    scope.all,
+    scope.movies,
+    scope.shows,
+    scope.music,
+    hasMusic,
+  ]);
   const [revision, setRevision] = useState(0);
   const retry = useCallback(() => setRevision((value) => value + 1), []);
   const [core, setCore] = useState<{
@@ -122,6 +133,19 @@ export const useHomeContent = (
             {compare: newestFirst, limit: ROW_LIMIT},
           ),
       },
+      ...(hasMusic
+        ? [
+            {
+              id: 'latestMusic' as const,
+              load: () =>
+                acrossLibraries(
+                  scope.music,
+                  (parentId) => getLatestItems(...args, 'MusicAlbum', parentId),
+                  {compare: newestFirst, limit: ROW_LIMIT},
+                ),
+            },
+          ]
+        : []),
       {
         id: 'favorites',
         load: () =>
