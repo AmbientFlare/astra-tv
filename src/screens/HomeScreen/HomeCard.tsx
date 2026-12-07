@@ -5,9 +5,9 @@ import {audioIdleGate} from '../../services/audioIdleGate';
 import {colors} from '../../theme';
 
 export const CARD_SIZES = {
-  landscape: {width: 140, height: 79},
-  poster: {width: 80, height: 120},
-  channel: {width: 140, height: 79},
+  landscape: {width: 176, height: 99},
+  poster: {width: 100, height: 150},
+  channel: {width: 176, height: 99},
 } as const;
 
 export const CARD_GAP = 8;
@@ -120,9 +120,9 @@ export const HomeCard = React.memo(function HomeCard({
 const styles = StyleSheet.create({
   title: {
     color: colors.text.primary,
-    fontSize: 9,
+    fontSize: 13,
     fontWeight: '600',
-    marginTop: 2,
+    marginTop: 4,
   },
-  subtitle: {color: colors.text.secondary, fontSize: 8},
+  subtitle: {color: colors.text.secondary, fontSize: 11},
 });

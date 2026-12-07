@@ -15,9 +15,10 @@ export interface HomeRowModel {
 }
 
 export const ROW_HEIGHT: Record<HomeRowModel['shape'], number> = {
-  landscape: 79 + 22,
-  poster: 120 + 22,
-  channel: 79 + 22,
+  // Card art plus its title and subtitle lines.
+  landscape: 99 + 34,
+  poster: 150 + 34,
+  channel: 99 + 34,
 };
 
 const rowInfo: Partial<

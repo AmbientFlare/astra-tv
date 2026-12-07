@@ -170,7 +170,7 @@ const styles = StyleSheet.create({
   row: {paddingTop: 4, paddingBottom: 5},
   heading: {
     color: colors.text.primary,
-    fontSize: 12,
+    fontSize: 17,
     fontWeight: '600',
     marginLeft: 5,
     marginBottom: 5,

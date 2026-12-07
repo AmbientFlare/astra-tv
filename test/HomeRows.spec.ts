@@ -3,6 +3,7 @@ import {
   ROW_HEIGHT,
   rowAnchorOffset,
 } from '../src/screens/HomeScreen/rows';
+import {CARD_SIZES} from '../src/screens/HomeScreen/HomeCard';
 import type {HomeRowModel} from '../src/screens/HomeScreen/rows';
 import type {JellyfinMediaItem} from '../src/services/jellyfin/types';
 import type {HomeRowId} from '../src/services/storage/appearance';
@@ -77,8 +78,17 @@ describe('buildHomeRows', () => {
 });
 
 describe('row measurements', () => {
+  it('sizes cards to read from across a room', () => {
+    // Enlarged from the spec's 140 x 79 and 80 x 120 after viewing at 7 ft.
+    expect(CARD_SIZES).toEqual({
+      landscape: {width: 176, height: 99},
+      poster: {width: 100, height: 150},
+      channel: {width: 176, height: 99},
+    });
+  });
+
   it('uses card dimensions plus the footer for each row shape', () => {
-    expect(ROW_HEIGHT).toEqual({landscape: 101, poster: 142, channel: 101});
+    expect(ROW_HEIGHT).toEqual({landscape: 133, poster: 184, channel: 133});
   });
 
   it('adds the top bar height to each stage anchor', () => {
