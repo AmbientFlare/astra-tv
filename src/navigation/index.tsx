@@ -1,4 +1,5 @@
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {onTailnetRoutingChange, routeServerUrl} from '../services/tailnet';
 import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
 import {
   TVFocusGuideView,
@@ -156,8 +157,23 @@ export const RootNavigator = () => {
   const [askLanguage, setAskLanguage] = useState(false);
   const changeLanguage = useChangeLanguage();
   const [exitPromptVisible, setExitPromptVisible] = useState(false);
-  const [serverProfile, setServerProfile] = useState<ServerProfile | null>(
-    null,
+  // The saved profile, with the server's real address.
+  const [savedProfile, setServerProfile] = useState<ServerProfile | null>(null);
+  // What the screens use: a tailnet server's address goes through Astra's own
+  // tunnel while Tailscale is on, so it is re-derived when that changes.
+  const [routingVersion, setRoutingVersion] = useState(0);
+  useEffect(
+    () => onTailnetRoutingChange(() => setRoutingVersion((v) => v + 1)),
+    [],
+  );
+  const serverProfile = useMemo(
+    () =>
+      savedProfile && {
+        ...savedProfile,
+        serverUrl: routeServerUrl(savedProfile.serverUrl),
+      },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [savedProfile, routingVersion],
   );
   const [stack, setStack] = useState<RouteEntry[]>([{route: 'home'}]);
   const [libraryMenuVisible, setLibraryMenuVisible] = useState(false);
@@ -993,6 +1009,7 @@ export const RootNavigator = () => {
       <SettingsScreen
         onAddServer={() => push({route: 'addServer'})}
         onBack={pop}
+        onProfileUpdated={setServerProfile}
         serverProfile={serverProfile}
       />,
     );

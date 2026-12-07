@@ -35,10 +35,14 @@ jest.mock('../src/components/FocusableItem', () => {
     FocusableItem: ({
       children,
       focusedStyle: _focusedStyle,
-      hasTVPreferredFocus: _hasTVPreferredFocus,
+      hasTVPreferredFocus,
       ...props
     }: Record<string, unknown>) =>
-      MockReact.createElement(View, props, children),
+      MockReact.createElement(
+        View,
+        {...props, 'data-preferred-focus': hasTVPreferredFocus},
+        children,
+      ),
   };
 });
 
@@ -163,6 +167,21 @@ describe('LoadingOrError precedence', () => {
 
     fireEvent.press(empty.getByTestId('e-retry'));
     expect(onRetry).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets a screen with nothing else to focus put focus on Retry', () => {
+    const screen = render(
+      <LoadingOrError
+        errorText="Broke"
+        hasTVPreferredFocus={true}
+        onRetry={jest.fn()}
+        testID="s"
+      />,
+    );
+
+    expect(screen.getByTestId('s-retry').props['data-preferred-focus']).toBe(
+      true,
+    );
   });
 
   it('omits Retry when the caller has no way to retry', () => {

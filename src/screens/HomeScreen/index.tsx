@@ -385,6 +385,9 @@ export const HomeScreen = ({
         <LoadingOrError
           emptyText={t('home.noLibraries')}
           errorText={errorText}
+          // Without libraries the nav below never draws, and it is what
+          // normally takes focus, so the remote would have nothing to move.
+          hasTVPreferredFocus={true}
           isEmpty={libraries.length === 0}
           isLoading={isLoading}
           loadingText={t('home.loadingLibraries')}

@@ -58,6 +58,21 @@ SOFTWARE.
 
 ---
 
+## tailscale-rs and its Rust dependencies
+
+Astra's Tailscale support is a prebuilt native module
+(`packages/astra-tailnet/dist/`) built on
+[tailscale-rs](https://github.com/tailscale/tailscale-rs), BSD 3-Clause,
+Copyright (c) 2026 Tailscale Inc & contributors, with small local changes.
+The module also includes a number of open source Rust crates. Their
+licenses, with every crate name and version, are in
+[packages/astra-tailnet/THIRD_PARTY_LICENSES.md](packages/astra-tailnet/THIRD_PARTY_LICENSES.md).
+
+Tailscale is a trademark of Tailscale Inc. Astra is not affiliated with,
+endorsed by, or sponsored by Tailscale Inc.
+
+---
+
 ## Compatibility disclosure (not a license dependency)
 
 Astra connects to Jellyfin media servers over their publicly documented

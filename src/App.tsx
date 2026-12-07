@@ -16,6 +16,7 @@ import {
   getDeliveryRouteSupport,
 } from './services/mediaCapabilities/deliveryRoute';
 import {RootNavigator} from './navigation';
+import {startTailnetIfEnabled} from './services/tailnet';
 import {LanguageContext, Locale, setActiveLocale, storeLocale} from './i18n';
 
 export const App = () => {
@@ -30,6 +31,8 @@ export const App = () => {
   }, []);
 
   useEffect(() => {
+    // Before anything talks to the server: a tailnet server is only reachable through it.
+    startTailnetIfEnabled().catch(() => undefined);
     void bootstrapTelemetry()
       .then(async () => {
         // Observational only -- nothing branches on this. It answers whether

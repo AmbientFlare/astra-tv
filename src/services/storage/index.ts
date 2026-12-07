@@ -600,6 +600,25 @@ export const removeServerProfilesByUrl = async (
   );
 };
 
+/**
+ * Point every account saved for one server at a new address, keeping the
+ * server's name, its accounts and their sign-ins. Returns the updated list.
+ */
+export const changeServerAddress = async (
+  oldUrl: string,
+  newUrl: string,
+): Promise<ServerProfile[]> => {
+  const from = normalizeServerUrl(oldUrl);
+  const to = normalizeServerUrl(newUrl);
+  const profiles = (await readServerProfiles()).map((profile) =>
+    normalizeServerUrl(profile.serverUrl) === from
+      ? {...profile, serverUrl: to}
+      : profile,
+  );
+  await writeServerProfiles(profiles);
+  return profiles;
+};
+
 export const removeServerProfile = async (profileId: string): Promise<void> => {
   const profiles = await readServerProfiles();
 

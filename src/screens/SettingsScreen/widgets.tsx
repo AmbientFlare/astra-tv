@@ -11,10 +11,13 @@ export const Page = ({
   onBack,
   subtitle,
   title,
+  wide,
 }: React.PropsWithChildren<{
   onBack?: () => void;
   subtitle?: string;
   title: string;
+  /** Use the full screen width, for pages read rather than navigated. */
+  wide?: boolean;
 }>) => (
   <ScrollView style={styles.screen} testID="settings-screen">
     <Text style={styles.title}>{title}</Text>
@@ -25,7 +28,7 @@ export const Page = ({
       testID="settings-back-button">
       <Text style={styles.backText}>{t('common.back')}</Text>
     </FocusableItem>
-    <View style={styles.group}>{children}</View>
+    <View style={wide ? styles.wideGroup : styles.group}>{children}</View>
   </ScrollView>
 );
 

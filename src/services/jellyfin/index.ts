@@ -41,6 +41,7 @@ export {isMissingItemError} from './http';
 export {getJson} from './http';
 export {connect} from './auth';
 export {authenticate} from './auth';
+export {verifyServerAddress} from './auth';
 export type {QuickConnectInitiateResult} from './types';
 export {isQuickConnectEnabled} from './auth';
 export {initiateQuickConnect} from './auth';

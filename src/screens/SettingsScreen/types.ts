@@ -7,11 +7,13 @@ export type SettingsRoute =
   | {route: 'playback'}
   | {route: 'telemetry'}
   | {route: 'about'}
+  | {route: 'tailscale'}
   | {route: 'language'}
   | {route: 'autoSignIn'}
   | {route: 'accountSort'}
   | {route: 'manageServers'}
   | {route: 'serverDetail'; serverUrl: string; serverName: string}
+  | {route: 'editServerAddress'; serverUrl: string; serverName: string}
   | {route: 'accountDetail'; profile: ServerProfile}
   | {route: 'homeSections'}
   | {route: 'displayPreferences'}

@@ -1,5 +1,6 @@
 import {getDeviceId, initializeDeviceIdentity} from '../deviceIdentity';
 import {APP_VERSION} from '../../config/app';
+import {routeRequestUrl} from '../tailnet';
 export {getServerUrlCandidates, normalizeServerUrl} from '../serverUrl';
 
 const authHeader = () =>
@@ -109,8 +110,12 @@ export const getJson = async <ResponseBody>(
   const abortExternal = () => controller.abort();
   options.signal?.addEventListener('abort', abortExternal, {once: true});
 
+  // A server on the tailnet is reached through Astra's own tunnel.
+  const routed = routeRequestUrl(url);
   try {
-    if (options.signal?.aborted) controller.abort();
+    if (options.signal?.aborted) {
+      controller.abort();
+    }
     const requestOptions = {...options};
     // Headers may have been assembled synchronously before identity storage
     // finished loading. Refresh only our own token-bearing headers; callers'
@@ -126,7 +131,7 @@ export const getJson = async <ResponseBody>(
         ...getAuthHeaders(tokenMatch[1]),
       };
     }
-    const response = await fetch(url, {
+    const response = await fetch(routed.url, {
       ...requestOptions,
       signal: controller.signal,
     });
@@ -147,5 +152,6 @@ export const getJson = async <ResponseBody>(
   } finally {
     clearTimeout(timeout);
     options.signal?.removeEventListener('abort', abortExternal);
+    routed.done();
   }
 };

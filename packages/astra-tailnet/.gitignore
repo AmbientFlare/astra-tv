@@ -1,0 +1,7 @@
+/CMakeUserPresets.json
+/build/*
+# The Rust tunnel library is built outside this repo; only the linked module
+# in dist/ is published.
+/rust-lib/
+!/dist/
+/dist/**/*.debug

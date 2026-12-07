@@ -21,38 +21,40 @@ const EASTER_EGG_TEXT =
 const QR_SIZE = 148;
 
 export const AboutPage = ({onBack}: {onBack: () => void}) => (
-  <Page title={t('settings.about')} onBack={onBack}>
+  <Page title={t('settings.about')} onBack={onBack} wide>
     <View style={styles.about}>
-      <Text style={styles.aboutText}>Astra {APP_VERSION}</Text>
-      <Text style={styles.aboutText}>
-        {t('about.build', {build: BUILD_NUMBER})}
-      </Text>
-      <Text style={styles.aboutText}>
-        {t('about.buildDate', {date: BUILD_DATE})}
-      </Text>
-      {readDeviceModel().model ? (
-        <Text style={styles.aboutText} testID="about-device">
-          {t('about.device', {
-            device: describeDeviceModel(readDeviceModel()),
-          })}
+      <View style={styles.column}>
+        <Text style={styles.aboutText}>Astra {APP_VERSION}</Text>
+        <Text style={styles.aboutText}>
+          {t('about.build', {build: BUILD_NUMBER})}
         </Text>
-      ) : null}
-      <Text style={styles.aboutText}>{t('about.license')}</Text>
-      <Text style={styles.aboutText}>{t('about.openSource')}</Text>
-      <Text style={styles.aboutText}>{t('about.compatible')}</Text>
-      <Text style={styles.aboutText}>{t('about.support')}</Text>
-      <Text style={styles.aboutText}>{t('about.website')}</Text>
-      <Text style={styles.aboutText}>{t('about.source')}</Text>
-      <View style={styles.qrRow}>
-        <View style={styles.qrImage}>
-          <QrCode size={QR_SIZE} testID="about-kofi-qr" value={KOFI_URL} />
+        <Text style={styles.aboutText}>
+          {t('about.buildDate', {date: BUILD_DATE})}
+        </Text>
+        {readDeviceModel().model ? (
+          <Text style={styles.aboutText} testID="about-device">
+            {t('about.device', {
+              device: describeDeviceModel(readDeviceModel()),
+            })}
+          </Text>
+        ) : null}
+        <Text style={styles.aboutText}>{t('about.license')}</Text>
+        <Text style={styles.aboutText}>{t('about.openSource')}</Text>
+        <Text style={styles.aboutText}>{t('about.compatible')}</Text>
+        <Text style={styles.aboutText}>{t('about.support')}</Text>
+        <Text style={styles.aboutText}>{t('about.website')}</Text>
+        <Text style={styles.aboutText}>{t('about.source')}</Text>
+        <View style={styles.qrRow}>
+          <View style={styles.qrImage}>
+            <QrCode size={QR_SIZE} testID="about-kofi-qr" value={KOFI_URL} />
+          </View>
+          <Image
+            source={require('../../assets/source-qr.png')}
+            style={styles.qrImage}
+          />
         </View>
-        <Image
-          source={require('../../assets/source-qr.png')}
-          style={styles.qrImage}
-        />
       </View>
-      <View style={styles.releaseNotes}>
+      <View style={[styles.column, styles.releaseNotes]}>
         <Text style={styles.releaseNotesTitle}>
           {t('about.whatsNewIn', {version: APP_VERSION})}
         </Text>
@@ -61,17 +63,24 @@ export const AboutPage = ({onBack}: {onBack: () => void}) => (
             {`\u2022 ${highlight}`}
           </Text>
         ))}
+        <Text style={styles.easterEgg}>{EASTER_EGG_TEXT}</Text>
       </View>
-      <Text style={styles.easterEgg}>{EASTER_EGG_TEXT}</Text>
     </View>
   </Page>
 );
 
 const styles = StyleSheet.create({
+  // Two columns, so everything fits on one screen: the page has nothing to
+  // focus below Back, so the remote cannot scroll it.
   about: {
     backgroundColor: colors.surface.card,
     borderRadius: 8,
+    flexDirection: 'row',
+    gap: 40,
     padding: 22,
+  },
+  column: {
+    flex: 1,
   },
   aboutText: {
     color: colors.text.body,
@@ -79,10 +88,9 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   releaseNotes: {
-    borderTopColor: colors.border.subtle,
-    borderTopWidth: 1,
-    marginTop: 22,
-    paddingTop: 18,
+    borderLeftColor: colors.border.subtle,
+    borderLeftWidth: 1,
+    paddingLeft: 40,
   },
   releaseNotesTitle: {
     color: colors.text.accentSoft,
