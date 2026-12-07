@@ -1,4 +1,4 @@
-import {AsyncStorage} from '@amazon-devices/react-native-kepler';
+import AsyncStorage from '@amazon-devices/react-native-async-storage__async-storage';
 import {en, MessageKey, Messages} from './locales/en';
 import {de} from './locales/de';
 import {es} from './locales/es';

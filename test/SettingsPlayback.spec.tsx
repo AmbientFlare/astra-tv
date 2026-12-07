@@ -220,12 +220,12 @@ describe('playback diagnostics entry points', () => {
       StyleSheet.flatten(
         screen.getByText('This is how your subtitles will look.').props.style,
       );
-    expect(preview().fontSize).toBe(30);
+    expect(preview().fontSize).toBe(15);
     expect(preview().color).toBe('#FFFFFF');
 
     // The storage mock answers with only the patch, so check one at a time.
     fireEvent.press(screen.getByText('Extra large'));
-    await waitFor(() => expect(preview().fontSize).toBe(48));
+    await waitFor(() => expect(preview().fontSize).toBe(24));
     expect(mockUpdateUserPreferences).toHaveBeenCalledWith({
       subtitleSize: 'extraLarge',
     });
@@ -458,22 +458,22 @@ describe('playback diagnostics entry points', () => {
     );
 
     expect(screen.getByText(/DTS DTS-HD MA → AAC/)).toBeTruthy();
-    expect(screen.getByText(/Transcode {3}6 ch/)).toBeTruthy();
-    expect(screen.getByText(/HEVC → HEVC {3}Copy/)).toBeTruthy();
+    expect(screen.getByText(/Transcode\s+6 ch/)).toBeTruthy();
+    expect(screen.getByText(/HEVC → HEVC\s+Copy/)).toBeTruthy();
     expect(
-      screen.getByText(/Resolution {2}source 3840x2160 → active 3840x2160/),
+      screen.getByText(/Resolution\s+source 3840x2160 → active 3840x2160/),
     ).toBeTruthy();
     expect(screen.getByText(/MKV → HLS\/MP4/)).toBeTruthy();
-    expect(screen.getByText(/HLS target 2s {3}min segments 1/)).toBeTruthy();
+    expect(screen.getByText(/HLS target 2s\s+min segments 1/)).toBeTruthy();
     expect(screen.getByText(/Astra 1\.7\.1 \(20261204\.05\)/)).toBeTruthy();
     expect(
       screen.getByText(
-        /Buffer map {2}ranges 2 {3}total ahead 25\.3s {3}next gap 0\.083s/,
+        /Buffer map\s+ranges 2\s+total ahead 25\.3s\s+next gap 0\.083s/,
       ),
     ).toBeTruthy();
     expect(
       screen.getByText(
-        /Events {2}waiting 1 \/ stalled 0 \/ errors 0 {3}last playing @ 0:14/,
+        /Events\s+waiting 1 \/ stalled 0 \/ errors 0\s+last playing @ 0:14/,
       ),
     ).toBeTruthy();
     expect(screen.getByText(/AudioCodecNotSupported/)).toBeTruthy();

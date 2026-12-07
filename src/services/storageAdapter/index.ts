@@ -1,4 +1,4 @@
-import {AsyncStorage} from '@amazon-devices/react-native-kepler';
+import AsyncStorage from '@amazon-devices/react-native-async-storage__async-storage';
 
 /** Strict async storage boundary: missing values are null, failures reject. */
 export const getItem = (key: string): Promise<string | null> =>

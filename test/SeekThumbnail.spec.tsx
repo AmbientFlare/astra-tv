@@ -46,8 +46,8 @@ describe('seek thumbnails', () => {
     let image = view.getByTestId('player-seek-thumbnail-image');
     const source = image.props.source;
     expect(StyleSheet.flatten(image.props.style)).toMatchObject({
-      left: -240,
-      top: -135,
+      left: -120,
+      top: -67.5,
       opacity: 0,
     });
     await act(async () => {
@@ -62,8 +62,8 @@ describe('seek thumbnails', () => {
     image = view.getByTestId('player-seek-thumbnail-image');
     expect(image.props.source).toBe(source);
     expect(StyleSheet.flatten(image.props.style)).toMatchObject({
-      left: -480,
-      top: -135,
+      left: -240,
+      top: -67.5,
     });
     expect(getTrickplayInfo).toHaveBeenCalledTimes(1);
     view.unmount();
@@ -79,7 +79,7 @@ describe('seek thumbnails', () => {
       StyleSheet.flatten(
         view.getByTestId('player-seek-thumbnail-image').props.style,
       ),
-    ).toMatchObject({left: -960, top: -135, height: 270, opacity: 1});
+    ).toMatchObject({left: -480, top: -67.5, height: 135, opacity: 1});
     view.unmount();
   });
 

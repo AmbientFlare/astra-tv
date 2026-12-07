@@ -1,4 +1,4 @@
-import {AsyncStorage} from '@amazon-devices/react-native-kepler';
+import AsyncStorage from '@amazon-devices/react-native-async-storage__async-storage';
 
 import {capabilityNoticeWarranted, defaultServerCapabilities} from './defaults';
 import {ServerCapabilities, VideoTranscodeCapability} from './types';

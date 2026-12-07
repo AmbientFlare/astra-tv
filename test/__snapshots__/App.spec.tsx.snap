@@ -3,7 +3,7 @@
 exports[`App matches snapshot 1`] = `
 <View
   style={
-    Object {
+    {
       "backgroundColor": "#0c1116",
       "flex": 1,
     }
@@ -11,34 +11,34 @@ exports[`App matches snapshot 1`] = `
 >
   <View
     style={
-      Object {
+      {
         "flex": 1,
       }
     }
   >
     <View
       style={
-        Object {
+        {
           "backgroundColor": "#0c1116",
           "flex": 1,
-          "paddingHorizontal": 144,
-          "paddingVertical": 76,
+          "paddingHorizontal": 72,
+          "paddingVertical": 38,
         }
       }
       testID="setup-screen"
     >
       <View
         style={
-          Object {
-            "marginBottom": 36,
+          {
+            "marginBottom": 18,
           }
         }
       >
         <Text
           style={
-            Object {
+            {
               "color": "#ffffff",
-              "fontSize": 82,
+              "fontSize": 41,
               "fontWeight": "800",
               "letterSpacing": 0,
             }
@@ -48,10 +48,10 @@ exports[`App matches snapshot 1`] = `
         </Text>
         <Text
           style={
-            Object {
+            {
               "color": "#b8c5cc",
-              "fontSize": 30,
-              "marginTop": 8,
+              "fontSize": 15,
+              "marginTop": 4,
             }
           }
         >
@@ -60,18 +60,18 @@ exports[`App matches snapshot 1`] = `
       </View>
       <View
         style={
-          Object {
-            "width": 840,
+          {
+            "width": 420,
           }
         }
       >
         <Text
           style={
-            Object {
+            {
               "color": "#ffffff",
-              "fontSize": 34,
+              "fontSize": 17,
               "fontWeight": "700",
-              "marginBottom": 12,
+              "marginBottom": 6,
             }
           }
         >
@@ -79,12 +79,12 @@ exports[`App matches snapshot 1`] = `
         </Text>
         <Text
           style={
-            Object {
+            {
               "color": "#b8c5cc",
-              "fontSize": 26,
-              "lineHeight": 36,
-              "marginBottom": 26,
-              "maxWidth": 840,
+              "fontSize": 13,
+              "lineHeight": 18,
+              "marginBottom": 13,
+              "maxWidth": 420,
             }
           }
         >
@@ -92,9 +92,9 @@ exports[`App matches snapshot 1`] = `
         </Text>
         <View
           style={
-            Object {
+            {
               "flexDirection": "row",
-              "gap": 16,
+              "gap": 8,
             }
           }
         >
@@ -103,23 +103,23 @@ exports[`App matches snapshot 1`] = `
             disabled={false}
             onPress={[Function]}
             style={
-              Array [
-                Object {
+              [
+                {
                   "alignItems": "center",
                   "backgroundColor": "#182027",
-                  "borderRadius": 8,
-                  "height": 100,
+                  "borderRadius": 4,
+                  "height": 50,
                   "justifyContent": "center",
-                  "width": 250,
+                  "width": 125,
                 },
-                Object {
+                {
                   "borderColor": "rgba(255,255,255,0.2)",
-                  "borderWidth": 1,
+                  "borderWidth": 0.5,
                 },
-                Object {
+                {
                   "backgroundColor": "#1d2530",
                   "borderColor": "#2e5a72",
-                  "borderWidth": 2,
+                  "borderWidth": 1,
                 },
                 false,
               ]
@@ -128,10 +128,10 @@ exports[`App matches snapshot 1`] = `
           >
             <Text
               style={
-                Array [
-                  Object {
+                [
+                  {
                     "color": "#ffffff",
-                    "fontSize": 24,
+                    "fontSize": 12,
                     "fontWeight": "700",
                   },
                   false,
@@ -142,11 +142,11 @@ exports[`App matches snapshot 1`] = `
             </Text>
             <Text
               style={
-                Array [
-                  Object {
+                [
+                  {
                     "color": "#8b97a5",
-                    "fontSize": 18,
-                    "marginTop": 6,
+                    "fontSize": 9,
+                    "marginTop": 3,
                   },
                   false,
                 ]
@@ -159,21 +159,21 @@ exports[`App matches snapshot 1`] = `
             accessibilityLabel="Emby, coming soon"
             disabled={true}
             style={
-              Array [
-                Object {
+              [
+                {
                   "alignItems": "center",
                   "backgroundColor": "#182027",
-                  "borderRadius": 8,
-                  "height": 100,
+                  "borderRadius": 4,
+                  "height": 50,
                   "justifyContent": "center",
-                  "width": 250,
+                  "width": 125,
                 },
-                Object {
+                {
                   "borderColor": "rgba(255,255,255,0.2)",
-                  "borderWidth": 1,
+                  "borderWidth": 0.5,
                 },
                 false,
-                Object {
+                {
                   "backgroundColor": "#12171d",
                   "borderColor": "rgba(255,255,255,0.08)",
                   "opacity": 0.55,
@@ -184,13 +184,13 @@ exports[`App matches snapshot 1`] = `
           >
             <Text
               style={
-                Array [
-                  Object {
+                [
+                  {
                     "color": "#ffffff",
-                    "fontSize": 24,
+                    "fontSize": 12,
                     "fontWeight": "700",
                   },
-                  Object {
+                  {
                     "color": "#6f7d8c",
                   },
                 ]
@@ -200,13 +200,13 @@ exports[`App matches snapshot 1`] = `
             </Text>
             <Text
               style={
-                Array [
-                  Object {
+                [
+                  {
                     "color": "#8b97a5",
-                    "fontSize": 18,
-                    "marginTop": 6,
+                    "fontSize": 9,
+                    "marginTop": 3,
                   },
-                  Object {
+                  {
                     "color": "#6f7d8c",
                   },
                 ]

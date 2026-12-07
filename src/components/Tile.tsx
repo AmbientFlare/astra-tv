@@ -57,11 +57,11 @@ export const Tile = ({
 
 const styles = StyleSheet.create({
   tile: {
-    width: 320,
-    height: 320,
-    borderRadius: 44,
+    width: 160,
+    height: 160,
+    borderRadius: 22,
     overflow: 'hidden',
-    padding: 20,
+    padding: 10,
   },
   topHalf: {
     flex: 1,
@@ -82,16 +82,16 @@ const styles = StyleSheet.create({
     opacity: 1,
   },
   icon: {
-    width: 80,
-    height: 80,
+    width: 40,
+    height: 40,
     tintColor: colors.text.primary,
   },
   label: {
     color: colors.text.primary,
-    fontSize: 52,
+    fontSize: 26,
     fontWeight: 'bold',
     textAlign: 'center',
-    lineHeight: 52,
+    lineHeight: 26,
     includeFontPadding: false,
   },
 });

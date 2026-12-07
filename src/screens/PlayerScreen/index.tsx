@@ -234,7 +234,7 @@ export const PlayerScreen = ({
   const surfaceHandle = useRef<string | null>(null);
   const streamInfo = useRef<JellyfinStreamInfo | null>(null);
   // Survives releaseMedia, which clears streamInfo before the error is shown.
-  const sourceVideoRangeType = useRef<string | undefined>();
+  const sourceVideoRangeType = useRef<string | undefined>(undefined);
   const sessionController = useRef(new PlaybackSessionController());
   const activeContext = useRef<PlaybackSessionContext | null>(null);
   const reporter = useRef<OrderedPlaybackReporter<PlaybackReportInput> | null>(
@@ -253,12 +253,12 @@ export const PlayerScreen = ({
   const sessionFailed = useRef(false);
   const navigationSent = useRef(false);
   const firstAvailableSeconds = useRef(0);
-  const selectedAudioIndex = useRef<number | undefined>();
+  const selectedAudioIndex = useRef<number | undefined>(undefined);
   const selectedAllowAudioStreamCopy = useRef(true);
-  const selectedBitrate = useRef<number | undefined>();
+  const selectedBitrate = useRef<number | undefined>(undefined);
   const decoderRequiresConversion = useRef(false);
   const selectedSubtitleBurnIn = useRef(false);
-  const selectedSubtitleIndex = useRef<number | undefined>();
+  const selectedSubtitleIndex = useRef<number | undefined>(undefined);
   // False only until the first stream resolves. From then on every reload
   // carries the session's subtitle choice explicitly (Off as -1 on the wire)
   // instead of re-running the global preference against the server.

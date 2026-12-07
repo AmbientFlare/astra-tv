@@ -109,33 +109,33 @@ const styles = StyleSheet.create({
   // Room on every side for the focus ring, which the scroller would clip.
   rail: {
     flexGrow: 0,
-    marginBottom: 14,
-    marginHorizontal: -6,
+    marginBottom: 7,
+    marginHorizontal: -3,
   },
   sections: {
     flexDirection: 'row',
-    gap: 36,
-    paddingBottom: 6,
-    paddingHorizontal: 6,
+    gap: 18,
+    paddingBottom: 3,
+    paddingHorizontal: 3,
   },
   row: {
     flexDirection: 'row',
-    gap: 18,
+    gap: 9,
   },
   sectionTitle: {
     color: colors.text.secondary,
-    fontSize: 20,
+    fontSize: 10,
     fontWeight: '700',
-    height: 28,
-    marginBottom: 8,
+    height: 14,
+    marginBottom: 4,
   },
   item: {
     backgroundColor: colors.surface.card,
-    borderRadius: 12,
-    height: 158,
+    borderRadius: 6,
+    height: 79,
     justifyContent: 'flex-end',
     overflow: 'hidden',
-    width: 256,
+    width: 128,
   },
   collage: {
     ...StyleSheet.absoluteFillObject,
@@ -149,7 +149,7 @@ const styles = StyleSheet.create({
   },
   logoCell: {
     height: '50%',
-    padding: 12,
+    padding: 6,
     width: '33.333%',
   },
   logo: {
@@ -159,16 +159,16 @@ const styles = StyleSheet.create({
   scrim: {
     backgroundColor: colors.scrim.hero,
     bottom: 0,
-    height: 58,
+    height: 29,
     left: 0,
     position: 'absolute',
     right: 0,
   },
   label: {
     color: colors.text.primary,
-    fontSize: 24,
+    fontSize: 12,
     fontWeight: '800',
-    paddingBottom: 13,
-    paddingHorizontal: 16,
+    paddingBottom: 6.5,
+    paddingHorizontal: 8,
   },
 });

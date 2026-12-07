@@ -58,7 +58,7 @@ export const SupportCard = ({onDismiss}: SupportCardProps) => {
           </TouchableOpacity>
         </View>
         <View style={styles.code}>
-          <QrCode size={260} testID="support-card-qr" value={KOFI_URL} />
+          <QrCode size={130} testID="support-card-qr" value={KOFI_URL} />
           <Text style={styles.link}>{KOFI_URL.replace('https://', '')}</Text>
         </View>
       </TVFocusGuideView>
@@ -82,52 +82,52 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.surface.sunken,
     borderColor: colors.border.subtle,
-    borderRadius: 18,
-    borderWidth: 1,
+    borderRadius: 9,
+    borderWidth: 0.5,
     flexDirection: 'row',
-    maxWidth: 1100,
-    paddingHorizontal: 48,
-    paddingVertical: 40,
+    maxWidth: 550,
+    paddingHorizontal: 24,
+    paddingVertical: 20,
   },
   text: {
     flex: 1,
-    marginRight: 48,
+    marginRight: 24,
   },
   title: {
     color: colors.text.primary,
-    fontSize: 34,
+    fontSize: 17,
     fontWeight: '700',
-    marginBottom: 24,
+    marginBottom: 12,
   },
   body: {
     color: colors.text.secondary,
-    fontSize: 22,
-    lineHeight: 32,
-    marginBottom: 18,
+    fontSize: 11,
+    lineHeight: 16,
+    marginBottom: 9,
   },
   note: {
     color: colors.text.secondary,
-    fontSize: 18,
-    lineHeight: 26,
-    marginBottom: 18,
+    fontSize: 9,
+    lineHeight: 13,
+    marginBottom: 9,
   },
   signature: {
     color: colors.text.muted,
-    fontSize: 22,
-    marginBottom: 32,
+    fontSize: 11,
+    marginBottom: 16,
   },
   button: {
     alignSelf: 'flex-start',
     backgroundColor: colors.surface.control,
     borderColor: 'transparent',
-    borderRadius: 10,
+    borderRadius: 5,
     borderWidth: FOCUS_BORDER_WIDTH,
-    paddingHorizontal: 44 - FOCUS_BORDER_WIDTH,
-    paddingVertical: 16 - FOCUS_BORDER_WIDTH,
+    paddingHorizontal: 22 - FOCUS_BORDER_WIDTH,
+    paddingVertical: 8 - FOCUS_BORDER_WIDTH,
   },
   buttonLabel: {
     color: colors.text.primary,
-    fontSize: 24,
+    fontSize: 12,
     fontWeight: '600',
   },
   code: {
@@ -135,7 +135,7 @@ const styles = StyleSheet.create({
   },
   link: {
     color: colors.text.secondary,
-    fontSize: 18,
-    marginTop: 12,
+    fontSize: 9,
+    marginTop: 6,
   },
 });

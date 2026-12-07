@@ -7,13 +7,13 @@ id = "com.astra.tv"
 icon = "@image/icon_512x512.png"
 
 [os.version]
-min = "1.2"
-target = "1.2"
+min = "2.0"
+target = "2.0"
 
 [components]
 [[components.interactive]]
 id = "com.astra.tv.main"
-runtime-module = "/com.amazon.kepler.keplerscript.runtime.loader_2@IKeplerScript_2_0"
+runtime-module = "/com.amazon.kepler.runtime.react_native_kepler_4@IReactNativeKepler_0"
 launch-type = "singleton"
 categories = ["com.amazon.category.main", "com.amazon.category.kepler.media"]
 
@@ -85,5 +85,3 @@ attribute_options = ["AudioAdvanceMuted"]
 features = ["AdvancedSeek", "VariableSpeed", "AudioTracks", "TextTracks"]
 
 [needs]
-[[needs.module]]
-id = "/com.amazon.vega.os@IVega_1_2"

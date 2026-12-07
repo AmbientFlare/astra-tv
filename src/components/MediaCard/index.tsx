@@ -55,8 +55,8 @@ export const MediaCard = ({
     style={[
       styles.card,
       {
-        width: Math.round(248 * imageScale),
-        height: Math.round(412 * imageScale),
+        width: Math.round(124 * imageScale),
+        height: Math.round(206 * imageScale),
       },
     ]}
     testID={`media-card-${title}`}>
@@ -64,13 +64,13 @@ export const MediaCard = ({
       <Image
         resizeMode="cover"
         source={{uri: imageUrl}}
-        style={[styles.image, {height: Math.round(330 * imageScale)}]}
+        style={[styles.image, {height: Math.round(165 * imageScale)}]}
       />
     ) : (
       <View
         style={[
           styles.imagePlaceholder,
-          {height: Math.round(330 * imageScale)},
+          {height: Math.round(165 * imageScale)},
         ]}>
         <Text numberOfLines={10} style={styles.placeholderText}>
           {title}
@@ -84,7 +84,7 @@ export const MediaCard = ({
     ) : null}
     {progress && progress > 0 ? (
       <View
-        style={[styles.progressTrack, {top: Math.round(330 * imageScale) - 6}]}
+        style={[styles.progressTrack, {top: Math.round(165 * imageScale) - 3}]}
         testID={`media-card-progress-${title}`}>
         <View
           style={[
@@ -109,72 +109,72 @@ export const MediaCard = ({
 
 const styles = StyleSheet.create({
   card: {
-    width: 248,
-    height: 412,
-    borderRadius: 8,
+    width: 124,
+    height: 206,
+    borderRadius: 4,
     backgroundColor: colors.surface.control,
     overflow: 'hidden',
   },
   badge: {
     alignItems: 'center',
     backgroundColor: colors.fill.badge,
-    height: 50,
+    height: 25,
     justifyContent: 'center',
     left: 0,
     position: 'absolute',
     top: 0,
-    width: 50,
+    width: 25,
   },
   // Lies along the bottom edge of the poster.
   progressTrack: {
     backgroundColor: colors.fill.trackOnArt,
-    height: 6,
+    height: 3,
     left: 0,
     position: 'absolute',
     right: 0,
   },
   progressFill: {backgroundColor: colors.fill.accent, height: '100%'},
-  badgeText: {color: colors.text.primary, fontSize: 18, fontWeight: '800'},
+  badgeText: {color: colors.text.primary, fontSize: 9, fontWeight: '800'},
   image: {
     width: '100%',
-    height: 330,
+    height: 165,
     backgroundColor: colors.surface.card,
   },
   imagePlaceholder: {
     width: '100%',
-    height: 330,
+    height: 165,
     backgroundColor: colors.surface.card,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 18,
+    padding: 9,
   },
   placeholderText: {
     // A card with no artwork has the whole poster area free, so a long name
     // (a release filename, say) is shown in full rather than clipped to the
     // two lines that suit a title sitting under a poster.
     color: colors.text.muted,
-    fontSize: 18,
+    fontSize: 9,
     fontWeight: '700',
-    lineHeight: 24,
+    lineHeight: 12,
     textAlign: 'center',
   },
   caption: {
-    height: 82,
+    height: 41,
     justifyContent: 'center',
-    paddingHorizontal: 14,
+    paddingHorizontal: 7,
   },
   // Two title lines and the subtitle fill the caption; set line heights so
   // they fit inside it rather than running into the card's bottom edge.
   title: {
     color: colors.text.primary,
-    fontSize: 22,
+    fontSize: 11,
     fontWeight: '700',
-    lineHeight: 26,
+    lineHeight: 13,
   },
   subtitle: {
     color: colors.text.secondary,
-    fontSize: 18,
-    lineHeight: 22,
-    marginTop: 2,
+    fontSize: 9,
+    lineHeight: 11,
+    marginTop: 1,
   },
 });

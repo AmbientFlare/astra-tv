@@ -10,8 +10,8 @@ import {
 import {colors} from '../../theme';
 
 // Large enough to scan from the couch: a sign-in link is a version 3 or 4
-// code, so this gives modules of 9 to 10 pixels.
-const QR_SIZE = 360;
+// code, so this gives modules of 9 to 10 physical pixels.
+const QR_SIZE = 180;
 const POLL_MS = 1500;
 
 export const describeTailnet = (status: TailnetStatus | null): string => {
@@ -97,24 +97,24 @@ export const TailscaleSignIn = ({
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface.card,
-    borderRadius: 8,
-    marginTop: 6,
-    padding: 22,
+    borderRadius: 4,
+    marginTop: 3,
+    padding: 11,
   },
   status: {
     color: colors.text.primary,
-    fontSize: 26,
+    fontSize: 13,
     fontWeight: '700',
-    marginBottom: 16,
+    marginBottom: 8,
   },
   approval: {
     alignItems: 'center',
     flexDirection: 'row',
-    gap: 28,
-    marginBottom: 18,
+    gap: 14,
+    marginBottom: 9,
   },
   qr: {
-    borderRadius: 8,
+    borderRadius: 4,
     height: QR_SIZE,
     overflow: 'hidden',
     width: QR_SIZE,
@@ -124,13 +124,13 @@ const styles = StyleSheet.create({
   },
   scan: {
     color: colors.text.primary,
-    fontSize: 28,
+    fontSize: 14,
     fontWeight: '800',
-    marginBottom: 14,
+    marginBottom: 7,
   },
   description: {
     color: colors.text.secondary,
-    fontSize: 22,
-    marginBottom: 18,
+    fontSize: 11,
+    marginBottom: 9,
   },
 });

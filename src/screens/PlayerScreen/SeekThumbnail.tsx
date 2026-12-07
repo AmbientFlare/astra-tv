@@ -101,7 +101,7 @@ const Sprite = ({
   const [size, setSize] = useState<{width: number; height: number} | null>(
     null,
   );
-  const scale = Math.min(240 / info.Width, 180 / info.Height);
+  const scale = Math.min(120 / info.Width, 90 / info.Height);
   if (
     size &&
     (frame.left + info.Width > size.width ||
@@ -163,18 +163,18 @@ const styles = StyleSheet.create({
   hidden: {opacity: 0},
   position: {
     position: 'absolute',
-    bottom: 200,
+    bottom: 100,
     left: 0,
     right: 0,
     alignItems: 'center',
     zIndex: 3,
   },
   viewport: {
-    width: 240,
+    width: 120,
     alignSelf: 'center',
     overflow: 'hidden',
-    borderRadius: 6,
+    borderRadius: 3,
     backgroundColor: colors.surface.card,
-    marginBottom: 12,
+    marginBottom: 6,
   },
 });

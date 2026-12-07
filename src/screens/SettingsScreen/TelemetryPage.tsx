@@ -18,7 +18,7 @@ export const TelemetryPage = ({onBack}: {onBack: () => void}) => {
 
   return (
     <Page title="Developer telemetry" onBack={onBack}>
-      <Text style={{color: 'white', fontSize: 22}}>
+      <Text style={{color: 'white', fontSize: 11}}>
         Off by default. Enabling sends viewing diagnostics to the configured
         operator collector. Enter the operator phrase only on your own test
         device. Logs contain private viewing information.
@@ -34,9 +34,9 @@ export const TelemetryPage = ({onBack}: {onBack: () => void}) => {
         style={{
           color: 'white',
           borderColor: colors.border.control,
-          borderWidth: 1,
-          padding: 16,
-          fontSize: 24,
+          borderWidth: 0.5,
+          padding: 8,
+          fontSize: 12,
         }}
       />
       <MenuRow
@@ -62,7 +62,7 @@ export const TelemetryPage = ({onBack}: {onBack: () => void}) => {
           );
         }}
       />
-      <Text style={{color: 'white', fontSize: 22}}>
+      <Text style={{color: 'white', fontSize: 11}}>
         {telemetryMessage || telemetryStatus().reason}
       </Text>
     </Page>

@@ -8,6 +8,9 @@ describe('normalizeKeyEvent', () => {
     // Vega delivers both phases of one physical press; some keys emit a
     // separate "<key>_up" type.
     expect(normalizeKeyEvent('select')).toBe('select');
+    // Vega OS 1.3 raw names on RN 0.83.
+    expect(normalizeKeyEvent('enter')).toBe('select');
+    expect(normalizeKeyEvent('fastforward')).toBe('seekForward');
     expect(normalizeKeyEvent('select_up')).toBe(normalizeKeyEvent('select'));
     expect(normalizeKeyEvent('right_up')).toBe('right');
   });

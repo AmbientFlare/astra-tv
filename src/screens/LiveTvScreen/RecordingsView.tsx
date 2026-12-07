@@ -594,33 +594,33 @@ const Card = ({
   </FocusableItem>
 );
 
-const CARD_WIDTH = 240;
+const CARD_WIDTH = 120;
 
 const styles = StyleSheet.create({
   root: {flex: 1},
-  content: {paddingBottom: 40},
-  spinner: {marginTop: 40},
+  content: {paddingBottom: 20},
+  spinner: {marginTop: 20},
   status: {
     color: colors.text.secondary,
-    fontSize: 20,
-    marginTop: 40,
+    fontSize: 10,
+    marginTop: 20,
     textAlign: 'center',
   },
   rowTitle: {
     color: colors.text.primary,
-    fontSize: 26,
+    fontSize: 13,
     fontWeight: '800',
-    marginBottom: 2,
-    marginLeft: 10,
-    marginTop: 12,
+    marginBottom: 1,
+    marginLeft: 5,
+    marginTop: 6,
   },
-  scroller: {flexGrow: 0, marginBottom: 8},
+  scroller: {flexGrow: 0, marginBottom: 4},
   // The padding is room for a focused card to grow into: the scroller clips
   // anything that leaves it.
-  row: {flexDirection: 'row', gap: 24, padding: 10},
+  row: {flexDirection: 'row', gap: 12, padding: 5},
   card: {
     backgroundColor: colors.surface.control,
-    borderRadius: 8,
+    borderRadius: 4,
     overflow: 'hidden',
     width: CARD_WIDTH,
   },
@@ -629,30 +629,30 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface.card,
     height: CARD_WIDTH,
     justifyContent: 'center',
-    padding: 20,
+    padding: 10,
     width: CARD_WIDTH,
   },
   fallbackText: {
     color: colors.text.muted,
-    fontSize: 20,
+    fontSize: 10,
     fontWeight: '700',
     textAlign: 'center',
   },
   image: {...StyleSheet.absoluteFillObject, resizeMode: 'cover'},
   badge: {
     backgroundColor: colors.fill.live,
-    borderRadius: 4,
+    borderRadius: 2,
     color: colors.text.primary,
-    fontSize: 15,
+    fontSize: 7.5,
     fontWeight: '800',
-    left: 10,
+    left: 5,
     overflow: 'hidden',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingHorizontal: 4,
+    paddingVertical: 1.5,
     position: 'absolute',
-    top: 10,
+    top: 5,
   },
-  caption: {alignItems: 'center', paddingHorizontal: 12, paddingVertical: 10},
-  title: {color: colors.text.primary, fontSize: 20, fontWeight: '700'},
-  subtitle: {color: colors.text.secondary, fontSize: 16, marginTop: 3},
+  caption: {alignItems: 'center', paddingHorizontal: 6, paddingVertical: 5},
+  title: {color: colors.text.primary, fontSize: 10, fontWeight: '700'},
+  subtitle: {color: colors.text.secondary, fontSize: 8, marginTop: 1.5},
 });

@@ -1,5 +1,5 @@
 import React, {useMemo} from 'react';
-import {StyleSheet, View} from 'react-native';
+import {PixelRatio, StyleSheet, View} from 'react-native';
 
 import {encodeQr} from '../../services/qr';
 
@@ -37,7 +37,12 @@ export const QrCode = ({value, size, testID}: QrCodeProps) => {
     return {count: modules.length, result};
   }, [value]);
 
-  const module = Math.max(1, Math.floor(size / (runs.count + QUIET_ZONE * 2)));
+  // Whole physical pixels per module keeps every edge sharp; in dp that is a
+  // multiple of 1 / PixelRatio.
+  const ratio = PixelRatio.get();
+  const module =
+    Math.max(1, Math.floor((size * ratio) / (runs.count + QUIET_ZONE * 2))) /
+    ratio;
   const side = module * (runs.count + QUIET_ZONE * 2);
 
   return (
