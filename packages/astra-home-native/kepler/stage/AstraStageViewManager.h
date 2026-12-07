@@ -108,6 +108,9 @@ struct StageState {
   std::string fillUrl;
   std::string factsLine;
   int pageCount{0};
+  // Hero only: extra left room for the text block, in dp, so it clears the
+  // menu floating over the art.
+  float textInset{0};
   int pageIndex{0};
 
   // Backdrop crossfade: `front` is the layer on show, -1 for none.

@@ -55,6 +55,8 @@ export interface AstraStageProps {
   /** The compact bar's clock, already formatted. */
   clockText?: string;
   onFullyDrawn?: () => void;
+  /** Hero only: extra left room for the text, so it clears the menu. */
+  textInset?: number;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -146,6 +148,7 @@ const AstraStageBase = ({
   notice,
   clockText,
   onFullyDrawn,
+  textInset,
   style,
 }: AstraStageProps) => {
   const announced = useRef<string | null>(null);
@@ -173,6 +176,7 @@ const AstraStageBase = ({
       variant={variant}
       accent={accent}
       clockText={clockText ?? ''}
+      textInset={textInset ?? 0}
       focusable={false}
       accessible={!!label}
       accessibilityLabel={label}

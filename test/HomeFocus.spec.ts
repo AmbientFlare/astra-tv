@@ -1,4 +1,5 @@
 import {launchFocus, verticalTarget} from '../src/screens/HomeScreen/focus';
+import {homeBack} from '../src/screens/HomeScreen/homeFocus';
 import type {HomeRowModel} from '../src/screens/HomeScreen/rows';
 import type {JellyfinMediaItem} from '../src/services/jellyfin/types';
 
@@ -12,25 +13,41 @@ const row = (id: string, count: number): HomeRowModel => ({
 });
 
 describe('launchFocus', () => {
-  it('starts at the first card of Row 1 when populated', () => {
-    expect(launchFocus([row('continue', 2), row('latestMovies', 3)])).toEqual({
-      row: 0,
-      col: 0,
-    });
+  it('starts on the hero when there are hero titles', () => {
+    expect(launchFocus([row('continue', 2)], true)).toBe('hero');
+  });
+
+  it('starts on the hero even with no rows', () => {
+    expect(launchFocus([row('continue', 0)], true)).toBe('hero');
+  });
+
+  it('starts at the first card of Row 1 without a hero', () => {
+    expect(
+      launchFocus([row('continue', 2), row('latestMovies', 3)], false),
+    ).toEqual({row: 0, col: 0});
   });
 
   it('starts at the first non-empty row when Row 1 is empty', () => {
     expect(
-      launchFocus([
-        row('continue', 0),
-        row('onNow', 0),
-        row('latestMovies', 2),
-      ]),
+      launchFocus(
+        [row('continue', 0), row('onNow', 0), row('latestMovies', 2)],
+        false,
+      ),
     ).toEqual({row: 2, col: 0});
   });
 
-  it('returns rail when there are no populated rows', () => {
-    expect(launchFocus([row('continue', 0)])).toBe('rail');
+  it('returns rail with neither a hero nor a populated row', () => {
+    expect(launchFocus([row('continue', 0)], false)).toBe('rail');
+  });
+});
+
+describe('homeBack', () => {
+  it('returns to the hero from the rows', () => {
+    expect(homeBack('rows')).toBe('toHero');
+  });
+
+  it('asks to exit from the hero', () => {
+    expect(homeBack('hero')).toBe('exitPrompt');
   });
 });
 

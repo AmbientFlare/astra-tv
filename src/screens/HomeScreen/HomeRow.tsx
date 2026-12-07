@@ -62,7 +62,7 @@ interface HomeRowProps {
 }
 
 /** Poster and landscape rows expand where focus sits; see RowStrip. */
-const usesStrip = (row: HomeRowModel) =>
+export const usesStrip = (row: HomeRowModel) =>
   row.shape === 'poster' || row.shape === 'landscape';
 
 const noop = () => undefined;

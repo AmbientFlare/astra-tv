@@ -32,7 +32,7 @@ import {
   type LibraryInitialSort,
   type LibraryScope,
 } from '../screens/LibraryScreen/libraryQuery';
-import {favoritesScope} from '../screens/HomeScreen/rowStrip';
+import {favoritesScope, SeeAllTarget} from '../screens/HomeScreen/rowStrip';
 import {SetupScreen} from '../screens/SetupScreen';
 import {LanguagePickerScreen} from '../screens/LanguagePickerScreen';
 import {ServerCapabilitiesScreen} from '../screens/ServerCapabilitiesScreen';
@@ -392,6 +392,42 @@ export const RootNavigator = () => {
       push({route: target, item});
     },
     [push],
+  );
+
+  // A Home row's See all opens the page the row was cut from.
+  const seeAll = useCallback(
+    (target: SeeAllTarget) => {
+      switch (target.kind) {
+        case 'library': {
+          const library = libraries.find(({id}) => id === target.libraryId);
+          if (library) {
+            push({route: 'library', library, initialSort: target.sort});
+          }
+          break;
+        }
+        case 'scope':
+          push({
+            route: 'library',
+            library: target.scope,
+            initialSort: target.sort,
+            initialFilters: target.filters,
+          });
+          break;
+        case 'item':
+          push({
+            route: 'library',
+            library: {id: target.itemId, name: target.title ?? ''},
+          });
+          break;
+        case 'music':
+          push({route: 'music', tab: target.tab});
+          break;
+        case 'liveTv':
+          push({route: 'liveTv'});
+          break;
+      }
+    },
+    [libraries, push],
   );
 
   const pop = useCallback(
@@ -907,9 +943,11 @@ export const RootNavigator = () => {
         librariesReady={librariesReady}
         hasLiveTv={hasLiveTv}
         preferences={preferences}
+        hiddenLibraryIds={preferences.hiddenRailLibraryIds}
         onPlayItem={playItem}
         onOpenItem={openItem}
         onPlayChannel={playChannel}
+        onSeeAll={seeAll}
         registerBack={registerHomeBack}
       />,
       true,

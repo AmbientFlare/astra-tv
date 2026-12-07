@@ -1,11 +1,15 @@
-import React from 'react';
-import {fireEvent, render} from '@testing-library/react-native';
+import React, {useEffect, useRef} from 'react';
+import {View} from 'react-native';
+import {act, fireEvent, render, waitFor} from '@testing-library/react-native';
+import {useTVEventHandler} from '@amazon-devices/react-native-kepler';
 import {HomeScreen} from '../src/screens/HomeScreen';
+import {getRandomTitles} from '../src/services/jellyfin/itemCollections';
 import {
   getLatestItems,
   getNextUp,
   getResumeItems,
 } from '../src/services/jellyfin';
+import type {JellyfinLibrary} from '../src/services/jellyfin';
 import {defaultUserPreferences, ServerProfile} from '../src/services/storage';
 
 jest.mock('../src/services/jellyfin', () => ({
@@ -13,6 +17,10 @@ jest.mock('../src/services/jellyfin', () => ({
   getLatestItems: jest.fn(async () => []),
   getNextUp: jest.fn(async () => []),
   getResumeItems: jest.fn(async () => []),
+}));
+
+jest.mock('../src/services/jellyfin/itemCollections', () => ({
+  getRandomTitles: jest.fn(async () => []),
 }));
 
 const profile: ServerProfile = {
@@ -72,4 +80,135 @@ it('merges the first row, plays on Select and opens details on long Select', asy
   fireEvent.press(latestCard);
   expect(onPlayItem.mock.calls).toEqual([[resume]]);
   expect(onOpenItem.mock.calls).toEqual([[resume], [latest]]);
+});
+
+describe('the hero and the rows', () => {
+  // Every mounted key handler hears a press, as on the device.
+  const handlers = new Map<object, (event: never) => void>();
+  // The test renderer has no focus engine: record what Home asks to focus.
+  const focusRequests: string[] = [];
+  beforeAll(() => {
+    jest
+      .mocked(useTVEventHandler)
+      .mockImplementation((handler: (event: never) => void) => {
+        const id = useRef({}).current;
+        handlers.set(id, handler);
+        useEffect(() => () => void handlers.delete(id), [id]);
+      });
+    (
+      View as unknown as {prototype: {requestTVFocus?: () => void}}
+    ).prototype.requestTVFocus = function (this: {
+      props: {testID?: string};
+    }) {
+      focusRequests.push(this.props.testID ?? '');
+    };
+  });
+  afterAll(() => {
+    jest.mocked(useTVEventHandler).mockReset();
+    delete (View as unknown as {prototype: {requestTVFocus?: () => void}})
+      .prototype.requestTVFocus;
+  });
+  beforeEach(() => {
+    focusRequests.length = 0;
+  });
+
+  const press = (eventType: string) =>
+    act(() => {
+      [...handlers.values()].forEach((handler) =>
+        handler({eventType, eventKeyAction: 0} as never),
+      );
+    });
+  const lastFocus = () => focusRequests.at(-1);
+
+  const film = (id: string) => ({
+    id,
+    name: `Sample ${id}`,
+    type: 'Movie',
+    backdropUrl: `https://example.test/${id}.jpg`,
+  });
+  const films: JellyfinLibrary[] = [{id: 'L1', name: 'Films', type: 'movies'}];
+  const homeRows = [
+    {id: 'continue' as const, visible: true},
+    {id: 'latestMovies' as const, visible: true},
+  ];
+
+  const renderHome = (
+    heroTitles: ReturnType<typeof film>[],
+    extra: Partial<React.ComponentProps<typeof HomeScreen>> = {},
+  ) => {
+    jest.mocked(getRandomTitles).mockResolvedValue(heroTitles);
+    jest.mocked(getResumeItems).mockResolvedValue([film('resume')]);
+    jest.mocked(getNextUp).mockResolvedValue([]);
+    jest.mocked(getLatestItems).mockResolvedValue([film('latest')]);
+    let back: (() => boolean) | undefined;
+    const screen = render(
+      <HomeScreen
+        // A fresh profile per test: the hero picks its titles once per profile.
+        serverProfile={{...profile}}
+        libraries={films}
+        preferences={{...defaultUserPreferences, homeRows}}
+        registerBack={(handler) => {
+          back = handler;
+          return () => undefined;
+        }}
+        {...extra}
+      />,
+    );
+    return {screen, back: () => back?.()};
+  };
+
+  it('launches on the More Info pill and opens the shown title on Select', async () => {
+    const onOpenItem = jest.fn();
+    const {screen} = renderHome([film('h1'), film('h2')], {onOpenItem});
+    const pill = await screen.findByTestId('home-hero-more-info');
+    await waitFor(() => expect(lastFocus()).toBe('home-hero-more-info'));
+    fireEvent.press(pill);
+    // The titles are shuffled, so check it opened the one the pill names.
+    expect(onOpenItem).toHaveBeenCalledTimes(1);
+    const opened = onOpenItem.mock.calls[0][0];
+    expect(['h1', 'h2']).toContain(opened.id);
+    expect(pill.props.accessibilityLabel).toContain(opened.name);
+  });
+
+  it('moves Down to Row 1 and Up from Row 1 back to the pill', async () => {
+    const {screen} = renderHome([film('h1')]);
+    const pill = await screen.findByTestId('home-hero-more-info');
+    fireEvent(pill, 'focus');
+    press('down');
+    await waitFor(() => expect(lastFocus()).toBe('row-wide-continue'));
+    fireEvent(pill, 'blur');
+    fireEvent(screen.getByTestId('row-wide-continue'), 'focus');
+    press('up');
+    await waitFor(() => expect(lastFocus()).toBe('home-hero-more-info'));
+  });
+
+  it('goes back to the hero from Row 2, and asks to exit from the hero', async () => {
+    const {screen, back} = renderHome([film('h1')]);
+    const pill = await screen.findByTestId('home-hero-more-info');
+    fireEvent(pill, 'focus');
+    press('down');
+    fireEvent(pill, 'blur');
+    const row2 = await screen.findByTestId('row-wide-latestMovies');
+    fireEvent(row2, 'focus');
+    focusRequests.length = 0;
+    let handled: boolean | undefined;
+    act(() => {
+      handled = back();
+    });
+    expect(handled).toBe(true);
+    await waitFor(() => expect(lastFocus()).toBe('home-hero-more-info'));
+    fireEvent(row2, 'blur');
+    fireEvent(pill, 'focus');
+    expect(back()).toBe(false);
+  });
+
+  it('starts on Row 1 card 1 and reports no hero when there are no titles', async () => {
+    const onReady = jest.fn();
+    const {screen} = renderHome([], {onReady});
+    await waitFor(() => expect(lastFocus()).toBe('row-wide-continue'));
+    expect(screen.queryByTestId('home-hero-more-info')).toBeNull();
+    await waitFor(() =>
+      expect(onReady).toHaveBeenCalledWith({heroReady: 'none', rowsReady: true}),
+    );
+  });
 });

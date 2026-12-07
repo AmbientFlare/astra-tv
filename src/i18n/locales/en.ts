@@ -302,6 +302,7 @@ export const en = {
   'home.onNow': 'On Now',
   'home.timeLeft': '{time} left',
   'home.seeAll': 'See all',
+  'home.moreInfo': 'More Info',
   'home.position': '{index} of {total}',
   'home.spoilerHidden': 'Episode description hidden to prevent spoilers.',
   'settings.imageSize': 'Image size',

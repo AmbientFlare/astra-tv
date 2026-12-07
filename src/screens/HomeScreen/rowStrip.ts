@@ -37,7 +37,7 @@ export type SeeAllTarget =
       sort: Sort;
       filters?: Partial<LibraryFilters>;
     }
-  | {kind: 'item'; itemId: string}
+  | {kind: 'item'; itemId: string; title?: string}
   | {kind: 'music'; tab: 'albums'}
   | {kind: 'liveTv'};
 
@@ -89,13 +89,19 @@ export const seeAllFor = (
     libraries: JellyfinLibrary[];
     hiddenIds: readonly string[];
     pinItemId?: string;
+    /** The row's heading, which names a pinned collection's page. */
+    title?: string;
   },
 ): SeeAllTarget | undefined => {
   if (rowId.startsWith('lib:')) {
     return {kind: 'library', libraryId: rowId.slice(4), sort: NEWEST};
   }
   if (rowId.startsWith('pin:')) {
-    return {kind: 'item', itemId: ctx.pinItemId ?? rowId.slice(4)};
+    return {
+      kind: 'item',
+      itemId: ctx.pinItemId ?? rowId.slice(4),
+      title: ctx.title,
+    };
   }
   switch (rowId) {
     case 'latestMovies':

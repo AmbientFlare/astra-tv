@@ -307,6 +307,7 @@ export const es: Messages = {
   'home.onNow': 'Ahora en directo',
   'home.timeLeft': 'quedan {time}',
   'home.seeAll': 'Ver todo',
+  'home.moreInfo': 'Más info',
   'home.position': '{index} de {total}',
   'home.spoilerHidden': 'Descripción del episodio oculta para evitar spoilers.',
   'settings.imageSize': 'Tamaño de imagen',

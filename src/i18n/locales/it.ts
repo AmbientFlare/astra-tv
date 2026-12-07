@@ -307,6 +307,7 @@ export const it: Messages = {
   'home.onNow': 'In onda ora',
   'home.timeLeft': '{time} rimanenti',
   'home.seeAll': 'Vedi tutto',
+  'home.moreInfo': 'Più info',
   'home.position': '{index} di {total}',
   'home.spoilerHidden':
     'Descrizione dell’episodio nascosta per evitare spoiler.',

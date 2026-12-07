@@ -313,6 +313,7 @@ export const de: Messages = {
   'home.onNow': 'Jetzt läuft',
   'home.timeLeft': '{time} übrig',
   'home.seeAll': 'Alle anzeigen',
+  'home.moreInfo': 'Mehr Infos',
   'home.position': '{index} von {total}',
   'home.spoilerHidden':
     'Episodenbeschreibung ausgeblendet, um Spoiler zu vermeiden.',

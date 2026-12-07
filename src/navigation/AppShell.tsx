@@ -40,7 +40,7 @@ export const ShellContext = createContext<ShellContextValue>({
 export const SAFE_X = 24;
 export const SAFE_Y = 16;
 /** Between the collapsed rail and the content. */
-const CONTENT_GAP = 16;
+export const CONTENT_GAP = 16;
 /** How often the open rail's clock is redrawn. */
 const CLOCK_MS = 15000;
 

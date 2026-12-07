@@ -314,6 +314,7 @@ export const fr: Messages = {
   'home.onNow': 'En ce moment',
   'home.timeLeft': '{time} restantes',
   'home.seeAll': 'Tout voir',
+  'home.moreInfo': "Plus d'infos",
   'home.position': '{index} sur {total}',
   'home.spoilerHidden':
     'Description de l’épisode masquée pour éviter les spoilers.',

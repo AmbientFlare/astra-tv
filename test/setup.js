@@ -19,7 +19,13 @@ jest.mock('@shopify/flash-list', () => {
         listRef.current?.recordInteraction?.(...args),
       getNativeScrollRef: () => listRef.current?.getNativeScrollRef?.(),
     }));
-    return React.createElement(FlatList, {...props, ref: listRef});
+    // FlashList measures its own rows; FlatList needs to be told what to do
+    // with an index it has not laid out yet, which in a test is all but row 0.
+    return React.createElement(FlatList, {
+      onScrollToIndexFailed: () => undefined,
+      ...props,
+      ref: listRef,
+    });
   });
   FlashList.displayName = 'FlashListTestMock';
   return {FlashList};

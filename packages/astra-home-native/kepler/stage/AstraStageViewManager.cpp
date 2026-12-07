@@ -410,6 +410,7 @@ Ptr<IPropsRegistry> AstraStageViewManager::registerProps(
   builder->stringPropWithDefault("accent", "#7B61FF");
   builder->doublePropWithDefault("pageCount", 0);
   builder->doublePropWithDefault("pageIndex", 0);
+  builder->doublePropWithDefault("textInset", 0);
   return builder->build();
 }
 
@@ -476,6 +477,8 @@ void AstraStageViewManager::updateProps(View<IView> view,
       s->pageCount = unset ? 0 : static_cast<int>(props->getDouble(key));
     } else if (key == "pageIndex") {
       s->pageIndex = unset ? 0 : static_cast<int>(props->getDouble(key));
+    } else if (key == "textInset") {
+      s->textInset = unset ? 0.0f : static_cast<float>(props->getDouble(key));
     }
   }
 
@@ -602,7 +605,7 @@ void AstraStageViewManager::layout(StageState& s) {
 // Hero text, bottom-up above the More Info pill: synopsis, facts, then the
 // logo or the title.
 void AstraStageViewManager::layoutHero(StageState& s, float k) {
-  float const x = kPadX * k;
+  float const x = (kPadX + s.textInset) * k;
   float const blockW = std::max(1.0f, s.size.width * kBlockShare - x);
   float const gap = kHeroGap * k;
   float y = s.size.height - (kHeroPillBottom + kHeroPillH + kHeroPillGap) * k;

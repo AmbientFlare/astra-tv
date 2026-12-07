@@ -22,6 +22,8 @@ import type {
   HomeRowSetting,
   ServerProfile,
 } from '../../services/storage';
+import {heroLibraries, loadHeroCandidates} from './hero';
+import {heroEntry, HeroEntry, peekHeroEntry} from './heroSession';
 import {selectExtraLibraryRows} from './libraryRows';
 import {mergeRowOne} from './rowOne';
 import {buildHomeRows, HomeRowModel} from './rows';
@@ -82,6 +84,41 @@ export const useHomeContent = (
     scope.music,
     hasMusic,
   ]);
+  // The hero waits for the library list: it picks only from visible movie
+  // and show libraries.
+  const heroKey = JSON.stringify(
+    heroLibraries(libraries, hiddenIds).map(({id}) => id),
+  );
+  const [hero, setHero] = useState<HeroEntry | undefined>(() => {
+    const entry = peekHeroEntry(profile, heroKey);
+    return entry?.items ? entry : undefined;
+  });
+  useEffect(() => {
+    if (!profile || !librariesReady) {
+      return;
+    }
+    let active = true;
+    const entry = heroEntry(profile, heroKey, () =>
+      loadHeroCandidates(profile, libraries, hiddenIds),
+    );
+    if (entry.items) {
+      setHero(entry);
+    } else {
+      entry.promise.then(() => {
+        if (active) {
+          setHero(entry);
+        }
+      });
+    }
+    return () => {
+      active = false;
+    };
+    // heroKey covers the libraries and hidden ids the hero picks from.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile, heroKey, librariesReady]);
+  const heroShown =
+    hero && hero === peekHeroEntry(profile, heroKey) ? hero : undefined;
+
   const [revision, setRevision] = useState(0);
   const retry = useCallback(() => setRevision((value) => value + 1), []);
   const [core, setCore] = useState<{
@@ -385,6 +422,40 @@ export const useHomeContent = (
       settings,
     ],
   );
+  // Rows 1-2 are ready once the first two non-empty rows, in the order the
+  // user set, have arrived with nothing still loading above them; or once
+  // every row has settled, when there are fewer than two.
+  let rowsReady = !profile;
+  if (profile && scopeReady) {
+    let shown = 0;
+    let allSettled = Boolean(additional);
+    for (const {id, visible} of settings) {
+      if (!visible) {
+        continue;
+      }
+      const settled =
+        id === 'onNow'
+          ? !onNowEnabled || live?.profile === profile
+          : id.startsWith('lib:') || id.startsWith('pin:')
+          ? Boolean(additional)
+          : id === 'latestMusic' && !hasMusic
+          ? true
+          : id === 'continue'
+          ? Boolean(current?.rowOneReady)
+          : Boolean(current && id in current.items);
+      if (!settled) {
+        allSettled = false;
+        break;
+      }
+      if (rows.some((row) => row.id === id && row.items.length > 0)) {
+        shown += 1;
+      }
+      if (shown >= 2) {
+        break;
+      }
+    }
+    rowsReady = shown >= 2 || allSettled;
+  }
   const error =
     current?.failures && rows.length === 0
       ? t('home.loadRowFailed', {title: t('home.home')})
@@ -399,6 +470,10 @@ export const useHomeContent = (
         current?.rowOneReady &&
           (rows.length || (current.pending === 0 && !extrasPending)),
       ),
+    rowsReady,
+    /** The hero's titles: null until decided, [] for no hero. */
+    heroItems: !profile ? [] : heroShown?.items ?? null,
+    heroEntry: heroShown,
     isLoading: Boolean(
       profile && (!current || current.pending > 0 || extrasPending),
     ),

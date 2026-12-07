@@ -11,9 +11,18 @@ export const HERO_INTERVAL_MS = 8000;
  */
 export const useHeroRotation = (
   count: number,
-  {active, isReady}: {active: boolean; isReady: (index: number) => boolean},
+  {
+    active,
+    isReady,
+    start = 0,
+  }: {
+    active: boolean;
+    isReady: (index: number) => boolean;
+    /** The title to open on, so a remounted hero resumes where it was. */
+    start?: number;
+  },
 ) => {
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(start);
   const [restarts, setRestarts] = useState(0);
   const current = count > 0 ? index % count : 0;
   const following = count > 1 ? (current + 1) % count : current;

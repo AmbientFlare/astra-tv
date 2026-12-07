@@ -53,7 +53,7 @@ const withSeeAll = (
   if (row.items.length <= ROW_VISIBLE_ITEMS) {
     return row;
   }
-  const seeAll = seeAllFor(row.id, ctx);
+  const seeAll = seeAllFor(row.id, {...ctx, title: row.title});
   return seeAll
     ? {...row, items: row.items.slice(0, ROW_VISIBLE_ITEMS), seeAll}
     : row;

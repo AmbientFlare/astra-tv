@@ -33,6 +33,8 @@ export interface AstraStageNativeProps extends ViewProps {
   factsLine: string;
   pageCount: number;
   pageIndex: number;
+  /** Hero only: extra left room for the text, in dp. */
+  textInset?: number;
   accent: string;
   clockText: string;
   noticeId?: string;
@@ -67,6 +69,7 @@ register(NAME, {
     factsLine: true,
     pageCount: true,
     pageIndex: true,
+    textInset: true,
     accent: true,
     clockText: true,
     noticeId: true,
