@@ -108,6 +108,8 @@ struct GuideState {
   int row{0};
   int top{0};
   bool focused{false};
+  // Select was pressed while the grid had focus; it fires on release.
+  bool selectArmed{false};
   bool parked{false};
   bool initialChannelFound{false};
   GuideDemand lastDemand;

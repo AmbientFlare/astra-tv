@@ -791,7 +791,14 @@ bool AstraRailViewManager::onKey(IView* key, View<IUIKeyEvent> event) {
   }
   if (code == KeyCode::SELECT.value || code == KeyCode::ENTER.value ||
       code == KeyCode::OK.value) {
-    if (down && !s->items.empty()) {
+    // Select on release, not on press: navigating on the press moves focus
+    // to the next screen before the release, and the release would then
+    // press whatever button that screen focuses first.
+    if (down) {
+      s->selectArmed = true;
+    } else if (phase == KeyState::UP && s->selectArmed &&
+               !s->items.empty()) {
+      s->selectArmed = false;
       std::string const id = s->items[s->highlight].id;
       setOpen(*s, false);
       emitString(*s, "onSelect", "id", id);

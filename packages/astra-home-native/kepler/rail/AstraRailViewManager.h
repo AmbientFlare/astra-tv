@@ -99,6 +99,8 @@ struct RailState {
   float t{0};
   bool open{false};
   float scroll{0};
+  // Select was pressed while the rail had focus; it fires on release.
+  bool selectArmed{false};
 
   Ptr<IAnimator> animator;
   Ptr<IAnimatorListener> animatorListener;

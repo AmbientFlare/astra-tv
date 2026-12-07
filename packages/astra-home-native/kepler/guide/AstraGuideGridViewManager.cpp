@@ -465,7 +465,12 @@ bool AstraGuideGridViewManager::onKey(IView* key, View<IUIKeyEvent> event) {
   bool const down = phase == KeyState::DOWN;
   bool const move = down || phase == KeyState::REPEAT;
   if (code == KeyCode::SELECT.value || code == KeyCode::ENTER.value || code == KeyCode::OK.value) {
+    // On release, as in the rail: acting on the press lets the release
+    // land on the first button of whatever opens next.
     if (down) {
+      state->selectArmed = true;
+    } else if (phase == KeyState::UP && state->selectArmed) {
+      state->selectArmed = false;
       auto const cell = currentCell(*state);
       if (cell && !cell->gap) emitCell(*state, "onSelectProgram");
     }
