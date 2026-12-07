@@ -8,7 +8,7 @@ Part 1 rebuilt Home's plumbing (native stage, card art, rail, FlashList rows) an
 
 Three changes:
 
-1. A **rotating hero** at the top of Home, showing random movies from the user's movie libraries, with Play and More Info.
+1. A **rotating hero** at the top of Home, showing random movies and TV shows from the user's libraries. Selecting it opens that title's page, for when you're not sure what to watch.
 2. **Rows where the selected card opens up to a wide 16:9 picture** with its details underneath, while every other card is a narrow portrait case of the same height.
 3. A **side menu** with a short list of destinations and a **Libraries** entry that folds out in place to list every library.
 
@@ -18,7 +18,7 @@ The Library page (sorting, grouping, filters, display options) is the **next** p
 
 ### Reference apps
 
-- **Netflix:** the hero (logo, one line of facts, short synopsis, Play and More Info), the darker edge behind the text, the side menu that slides over the page.
+- **Netflix:** the hero (logo, one line of facts, short synopsis), the darker edge behind the text, the side menu that slides over the page.
 - **Moonfin:** the row behaviour. The selected card sits wide at the row's left edge, the row slides under it, and a sliver of the previous card stays visible at the edge so the row feels connected. The side menu's collapsed icons, labels, clock, and the Libraries fold-out. Reject Moonfin's blank black hero when an item has no fan art, and its hero picks from every library.
 - **Jellyfin web (current):** the Libraries entry with a down arrow that fills in the library list below it when selected.
 
@@ -26,7 +26,7 @@ The Library page (sorting, grouping, filters, display options) is the **next** p
 
 **Goals**
 
-- Launch lands on the hero's **Play** button. One Select plays the movie shown.
+- Launch lands on the hero. One Select opens the page of the movie or show it is showing.
 - One press of Down hides the hero and lands on Row 1.
 - Holding Right along a row and Down through rows stays smooth on a Fire TV Stick.
 - Every hero frame is filled with good-looking art. Never an empty black frame.
@@ -87,7 +87,7 @@ Home has two states. Moving between them is one animated slide (~250 ms, native 
    │♡  Synopsis, two to three lines, on a darker                   │
    │👥 edge so it reads cleanly …                                    │
    │▤                                                               │
-   │   [ ▶ Play ]  [ More Info ]                    ● ○ ○ ○ ○ ○ ○ ○ ○ ○ │
+   │   [ ⓘ More Info ]                              ● ○ ○ ○ ○ ○ ○ ○ ○ ○ │
    │⚙  Continue Watching                                             │  ← Row 1 title
 540└────────────────────────────────────────────────────────────────┘     peeks
 ```
@@ -116,11 +116,11 @@ The side menu floats over both states, as in Part 1 (collapsed footprint 64 dp).
 
 **What it picks**
 
-- Up to **10 random movies**, picked once per app launch, no repeats within the set.
-- Only from libraries whose collection type is `movies` **and** that the user has not hidden in Astra's library settings (`hiddenRailLibraryIds`). _My call: other library types and hidden libraries are excluded so the hero never surfaces test or unwanted content._
-- Query: one `Items` request per eligible library in parallel (`IncludeItemTypes=Movie`, `Recursive=true`, `SortBy=Random`, `Limit=10`, `Fields` with `Overview`, `Genres`, `PrimaryImageAspectRatio`, and image tags). Pool the results, drop duplicates, shuffle, take 10. The server's own parental controls still apply.
+- Up to **10 random titles**, movies and TV shows mixed, picked once per app launch, no repeats within the set. ("Movie" below means either.)
+- Only from libraries whose collection type is `movies` or `tvshows` (owner, 2026-12-07) **and** that are not hidden in Astra (section 5.7).
+- Query: one `Items` request per eligible library in parallel (`IncludeItemTypes=Movie` for movie libraries, `Series` for TV libraries, `Recursive=true`, `SortBy=Random`, `Limit=10`, `Fields` with `Overview`, `Genres`, `PrimaryImageAspectRatio`, and image tags). Pool the results, drop duplicates, shuffle, take 10. Every library gets the same chance, whatever its size. The server's own parental controls still apply.
 - Skip items with no usable art at all (no backdrop, thumb or primary image).
-- If there are no eligible movies, the hero is not shown and launch focus goes to Row 1 card 1 (Part 1's rule, falling back to the menu if there are no rows).
+- If there are no eligible titles, the hero is not shown and launch focus goes to Row 1 card 1 (Part 1's rule, falling back to the menu if there are no rows).
 
 **Art, in order of preference**
 
@@ -134,9 +134,9 @@ Requests are sized: backdrops at `maxWidth=1280`, `quality=80`; the blurred fill
 
 - Left side, at most ~55% of the width, on a gradient scrim (dark at the left and bottom, clear at the top right), drawn natively as in Part 1:
   - clearlogo, at most ~64 dp tall and ~360 dp wide; or the title at 26 dp bold, two lines at most;
-  - one facts line at 15 dp: genre(s) · year · runtime · official rating · ★ community rating, skipping any that are missing;
+  - one facts line at 15 dp: genre(s) · year · runtime (or season count for a show) · official rating · ★ community rating, skipping any that are missing;
   - synopsis at 15 dp, three lines at most;
-  - **[▶ Play]** and **[More Info]** buttons: React Native focusables, 40 dp tall, pill-shaped, filled white with dark text when focused, translucent when not.
+  - one **[ⓘ More Info]** pill: the hero's single React Native focus target, 40 dp tall, filled white with dark text while the hero has focus, translucent when not. There is **no Play button**: the hero is for browsing, and the page it opens has Play.
 - Page dots at the bottom right: one per movie, the current one filled. Not focusable.
 
 **Behaviour**
@@ -148,17 +148,14 @@ Requests are sized: backdrops at `maxWidth=1280`, `quality=80`; the blurred fill
 
 **Keys**
 
-| Where         | Key    | Result                                                                                              |
-| ------------- | ------ | --------------------------------------------------------------------------------------------------- |
-| Play          | Select | Plays the movie through the existing `playItem` (Watch Together-aware), resuming any saved position |
-| More Info     | Select | Opens the movie's detail page (existing `openItem`)                                                 |
-| Play          | Right  | More Info                                                                                           |
-| More Info     | Right  | Next movie (restarts the count). _My call: gives a manual way through the set._                     |
-| More Info     | Left   | Play                                                                                                |
-| Play          | Left   | Side menu                                                                                           |
-| Either button | Down   | Rows state, Row 1, remembered column or column 0                                                    |
-| Either button | Up     | Nothing                                                                                             |
-| Either button | Back   | Existing exit prompt                                                                                |
+| Where | Key    | Result                                                                                      |
+| ----- | ------ | ------------------------------------------------------------------------------------------- |
+| Hero  | Select | Opens the title's page: the movie page, or the series page for a show (existing `openItem`) |
+| Hero  | Right  | Next title (restarts the count). _My call: a manual way through the set._                   |
+| Hero  | Left   | Side menu                                                                                   |
+| Hero  | Down   | Rows state, Row 1, remembered column or column 0                                            |
+| Hero  | Up     | Nothing                                                                                     |
+| Hero  | Back   | Existing exit prompt                                                                        |
 
 **Notice slot above the hero**
 
@@ -191,8 +188,8 @@ The Part 1 stage notice layer moves to a slot **above** the hero. It reserves a 
 - Right or Left changes the selected index. The wide spot swaps its art (crossfade ~150 ms) and its details; the narrow strip and the sliver slide one step (~180 ms, native driver). **No card changes size and the row's list does not re-lay-out on a Right or Left press.**
 - Image requests for the wide spot and the details' badge lookup wait 120 ms after the last press, as the Part 1 stage does, so holding the D-pad costs nothing. The strip moves immediately.
 - Left at column 0 opens the side menu.
-- Up and Down move to the row above or below, landing on that row's remembered column. Up from Row 1 returns to the hero (Play focused). On a row change only the two rows involved re-render.
-- Back on any row returns to the hero (Play focused). _My call, replacing Part 1's "jump to Row 1"._
+- Up and Down move to the row above or below, landing on that row's remembered column. Up from Row 1 returns to the hero. On a row change only the two rows involved re-render.
+- Back on any row returns to the hero. _My call, replacing Part 1's "jump to Row 1"._
 - VoiceView reads the selected item (title, facts, position "3 of 20") whenever it changes.
 
 **Length and See all**
@@ -233,15 +230,16 @@ Built on Part 1's native `<AstraRail>` (floating rounded panel, 40 dp rows, 24 d
 3. Search
 4. Favorites (heart)
 5. Live TV (only when the server has live TV)
-6. **Watch Together** (people icon): opens the existing Watch Together (SyncPlay) page. The `settings` route gains `page: 'syncPlay'` so it opens straight there; Back returns to Home.
-7. **Libraries ▾**
-8. Bottom group: Tailscale status (hidden when Tailscale is off), Settings
+6. **Music** (music note): opens Astra's Music screen. Shown when a visible music library exists. Astra keeps its own music player because Fire TV has no good one, so Music stays a top-level destination (owner, 2026-12-07).
+7. **Watch Together** (people icon): opens the existing Watch Together (SyncPlay) page. The `settings` route gains `page: 'syncPlay'` so it opens straight there; Back returns to Home.
+8. **Libraries ▾**
+9. Bottom group: Tailscale status (hidden when Tailscale is off), Settings
 
 **Libraries fold-out**
 
 - Select on Libraries toggles it open or closed; the arrow flips. Right on Libraries opens it, and does nothing more when it is already open.
 - The menu still opens with its highlight on the current destination (Part 1). _My call: Libraries keeps its place in the order the owner gave._
-- When open, the libraries appear directly below it as **text-only, indented** rows (no icons), in the user's library order, minus hidden libraries. Music and Playlists are listed here too and open today's Music screens. _My call: they leave the top level to keep the list short._
+- When open, the libraries appear directly below it as **text-only, indented** rows (no icons), in the user's library order, minus hidden libraries. Music and playlist libraries are not repeated here: Music has its own item, and playlists are a tab on the Music screen. _My call: Playlists loses its separate menu item for that reason._
 - Up and Down move through the libraries natively. If the list is longer than the panel, the panel's main group scrolls; the bottom group stays pinned (Part 1 rule).
 - Select on a library opens it and closes the menu. It lands on the same Library page a See all tile opens, with that library's saved sort and filters.
 - The open or closed state is remembered for the session. The current library is highlighted when it is open.
@@ -281,14 +279,15 @@ The owner's ruling (2026-12-07): a library hidden in Astra's library settings is
 
 | Where                | Key              | Result                                      |
 | -------------------- | ---------------- | ------------------------------------------- |
-| Launch               | –                | Hero Play                                   |
+| Launch               | –                | Hero                                        |
 | Hero                 | Down             | Row 1                                       |
-| Row                  | Up from Row 1    | Hero Play                                   |
+| Hero                 | Select           | The title's page                            |
+| Row                  | Up from Row 1    | Hero                                        |
 | Row                  | Left at column 0 | Side menu                                   |
-| Hero Play            | Left             | Side menu                                   |
+| Hero                 | Left             | Side menu                                   |
 | Side menu            | Right or Back    | Closes; focus returns to where it came from |
 | Side menu, Libraries | Select or Right  | Fold out or fold in                         |
-| Row                  | Back             | Hero Play                                   |
+| Row                  | Back             | Hero                                        |
 | Hero                 | Back             | Existing exit prompt                        |
 
 ## 7. Memory and performance budgets
@@ -306,18 +305,18 @@ Record before-and-after numbers in the PR.
 ## 8. Testing
 
 - **Jest:**
-  - hero picking: only visible `movies` libraries, at most 10, no duplicates, items without art skipped, empty case;
+  - hero picking: only visible `movies` and `tvshows` libraries, both types mixed, at most 10, no duplicates, items without art skipped, empty case;
   - hero art choice: backdrop, then Thumb, then wide Primary (aspect ≥ 1.3), then poster-with-fill;
   - the rotation hook: 8 s advance, restart on key press, pause when hidden, resume on the same movie, wrap after 10, waits when the next art isn't ready;
   - the row focus model: index clamping, sliver item (none at column 0), See all tile placement and targets, remembered column per row;
   - `library` route `initialSort` and `initialFilters` override restored state for one visit;
-  - menu item list: order, Live TV gating, Watch Together present, libraries as children (hidden ones excluded, Music and Playlists included), Tailscale off;
+  - menu item list: order, Live TV gating, Music present only with a visible music library, Watch Together present, libraries as children (hidden ones excluded, music and playlist libraries not repeated), Tailscale off;
   - splash gate: hides when all three are ready, hides at the 3 s cap, hides immediately for non-Home launches;
   - settings: removed keys ignored, others unchanged, `latestMusic` added to old saved row orders;
   - hidden libraries: `visibleLibraries`; with a library hidden, Row 1, the recently added rows, Favorites, Search and the cross-library view leave out its items, and with nothing hidden they use one query;
   - Recently Added Music: built only when a visible music library exists, square shape, See all target;
   - native component wrappers with the native side mocked.
-- **On stick:** `npm run test:stick` passes. Update its steps: launch focus on hero Play; Select on Play starts playback; Down lands on Row 1; the menu opens, Libraries folds out, and a library opens.
+- **On stick:** `npm run test:stick` passes. Update its steps: launch focus on the hero; Select opens a detail page; the menu's Music item opens the Music screen; Down lands on Row 1; the menu opens, Libraries folds out, and a library opens.
 - **Manual on the stick** (the owner photographs the TV): hero with fan art, with a wide Jellyfin image, and with a poster-only movie; rows with the sliver; badges on and off; menu open with Libraries folded out; launch with no pop-in. Shared screenshots are downscaled or blurred, with no titles.
 
 ## 9. Build order
@@ -333,18 +332,18 @@ Record before-and-after numbers in the PR.
 
 ## 10. Calls made in this design (for the owner to check)
 
-- The hero only uses movie libraries that aren't hidden in Astra.
+- Hero titles are picked evenly per library; the hero has one More Info pill and no Play button.
 - Hidden libraries are also left out of Search, not only Home and the menu.
 - Recently Added Music shows albums, on square cards, after the TV row.
 - Poster-only hero art uses a blurred copy of the poster for the fill, not a blurhash (no new dependency).
-- Right on More Info steps to the next movie; any key press restarts the 8 s count.
+- Right on the hero steps to the next title; any key press restarts the 8 s count.
 - Back from any row returns to the hero.
 - Rows use a plain background (no backdrop following focus), so the details under the card do the work.
 - Episodes use their series poster in the narrow cases.
 - On Now keeps its channel cards; Continue Watching has no See all tile.
 - Recently Added Movies and TV Shows open a cross-library view when there's more than one library of that type; the TV one lists series.
 - Watch Together opens straight to its page, and Back goes to Home.
-- Music and Playlists move into the Libraries fold-out.
+- Playlists loses its own menu item; it's the playlists tab inside Music.
 - Favorites opens the Library screen filtered to favorites across all libraries.
 - The top bar layout and the three header styles are removed.
 
