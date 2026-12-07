@@ -1,0 +1,31 @@
+#include "ViewManagerFactory.h"
+
+#include "card/AstraCardArtViewManager.h"
+
+#include <apmf/component.h>
+#include <apmf/iface/com/amazon/apmf/InvalidArgumentError.h>
+#include <apmf/process.h>
+
+namespace astrahome {
+
+apmf::Ptr<IViewManager> ViewManagerFactory::makeViewManager(
+    apmf::StringView name) {
+  auto const viewModule =
+      apmf::GetProcessObject()
+          ->getComponent("/com.amazon.kepler.uitoolkit.view")
+          .TryQueryInterface<IViewModule>();
+  auto const graphicsModule =
+      apmf::GetProcessObject()
+          ->getComponent("/com.amazon.kepler.uitoolkit.graphics")
+          .TryQueryInterface<IGraphicsModule>();
+
+  if (name == "AstraCardArt") {
+    return apmf::Ptr<AstraCardArtViewManager>::Make(viewModule,
+                                                    graphicsModule);
+  }
+  throw apmf::InvalidArgumentError("Unknown Astra native component");
+}
+
+}  // namespace astrahome
+
+APMF_COMPONENT("/com.astra.tv.homenative", astrahome::ViewManagerFactory);

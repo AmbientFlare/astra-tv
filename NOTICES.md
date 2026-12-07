@@ -58,6 +58,20 @@ SOFTWARE.
 
 ---
 
+## FlashList
+
+`@shopify/flash-list`, MIT License
+
+Copyright 2022-present, Shopify Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+---
+
 ## tailscale-rs and its Rust dependencies
 
 Astra's Tailscale support is a prebuilt native module
@@ -84,8 +98,8 @@ with, endorsed by, or sponsored by the Jellyfin project.
 
 ## A note on the Fire TV/Vega SDK
 
-Astra also uses Amazon's `@amazon-devices/react-native-kepler` package for
-Fire TV/Vega OS platform integration. This is proprietary Amazon developer
-SDK software, not open source, and is used under the terms of Amazon's
-Fire TV developer program rather than an open source license. It is
+Astra also uses Amazon's `@amazon-devices/react-native-kepler` and
+`@amazon-devices/vega-carousel` packages for Fire TV/Vega OS platform
+integration. These are proprietary Amazon developer SDK software, not open source, and is used under the terms of Amazon's
+Fire TV developer program rather than an open source license. They are
 listed here for transparency, not as an open source credit.
