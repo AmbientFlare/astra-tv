@@ -71,10 +71,21 @@ import {
 } from '../services/serverCapabilities';
 import {defaultServerCapabilities} from '../services/serverCapabilities/defaults';
 import type {ServerCapabilities} from '../services/serverCapabilities/types';
-import {readStoredLocale, setActiveLocale, t, useChangeLanguage} from '../i18n';
+import {
+  getLocale,
+  readStoredLocale,
+  setActiveLocale,
+  t,
+  useChangeLanguage,
+} from '../i18n';
 import {ConnectionNotice} from '../components/ConnectionNotice';
 import {useConnectionLoss} from '../services/network/connection';
-import {colors} from '../theme';
+import {accentHex, colors} from '../theme';
+import {resolveStartupScreen} from '../services/storage/appearance';
+import {AppShell} from './AppShell';
+import {buildRailItems} from './railItems';
+import {railIdForRoute, routeForRailItem} from './shellFocus';
+import {useRailTailnet, useShellServerData} from './useShellData';
 
 const EXIT_BACK_PRESS_COUNT = 3;
 const EXIT_BACK_PRESS_WINDOW_MS = 2200;
@@ -110,7 +121,7 @@ type RouteEntry =
       title: string;
     }
   | {route: 'search'}
-  | {route: 'settings'}
+  | {route: 'settings'; page?: 'tailscale'}
   | {route: 'addServer'}
   | {route: 'personDetail'; personId: string; personName?: string};
 
@@ -176,6 +187,9 @@ export const RootNavigator = () => {
     [savedProfile, routingVersion],
   );
   const [stack, setStack] = useState<RouteEntry[]>([{route: 'home'}]);
+  const [preferences, setPreferences] = useState(defaultUserPreferences);
+  const [startupLibrary, setStartupLibrary] = useState<string | null>(null);
+  const [screenKey, setScreenKey] = useState(0);
   const [libraryMenuVisible, setLibraryMenuVisible] = useState(false);
   const [profileSwitcherVisible, setProfileSwitcherVisible] = useState(false);
   const [noticeVisible, setNoticeVisible] = useState(false);
@@ -236,6 +250,40 @@ export const RootNavigator = () => {
   }, []);
   const exitBackPressState = useRef({count: 0, lastPressedAt: 0});
   const current = stack[stack.length - 1] ?? {route: 'home'};
+  const inPrimaryRoute =
+    current.route === 'home' ||
+    current.route === 'library' ||
+    current.route === 'search' ||
+    current.route === 'liveTv' ||
+    current.route === 'music';
+  const {libraries, librariesReady, hasLiveTv} = useShellServerData(
+    serverProfile,
+    screenKey,
+  );
+  const tailscale = useRailTailnet(Boolean(serverProfile) && inPrimaryRoute);
+  const profileName = serverProfile?.username || serverProfile?.name || '';
+  const locale = getLocale();
+  const railItems = useMemo(
+    () =>
+      buildRailItems({
+        profileName,
+        libraries,
+        order: preferences.railLibraryOrder,
+        hidden: preferences.hiddenRailLibraryIds,
+        hasLiveTv,
+        musicVisible:
+          preferences.musicEnabled &&
+          libraries.some(({type}) => type === 'music'),
+        tailscale,
+      }),
+    // The labels are translated when the item list is built.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [profileName, libraries, preferences, hasLiveTv, tailscale, locale],
+  );
+  const activeRailId = railIdForRoute(current.route, {
+    libraryId: current.route === 'library' ? current.library.id : undefined,
+    tab: current.route === 'music' ? current.tab : undefined,
+  });
   // The player shows its own connection panel, so it can pause first.
   const inPlayer = current.route === 'player';
   // Where the viewer was, for the crash tail. Route names only, no items.
@@ -245,7 +293,6 @@ export const RootNavigator = () => {
   }, [current.route, stack.length]);
   const connection = useConnectionLoss(!inPlayer);
   const [stillOffline, setStillOffline] = useState(false);
-  const [screenKey, setScreenKey] = useState(0);
   const {retry: retryConnectionCheck} = connection;
   const retryConnection = useCallback(async () => {
     const online = await retryConnectionCheck();
@@ -301,9 +348,12 @@ export const RootNavigator = () => {
 
   const pop = useCallback(
     () =>
-      setStack((entries) =>
-        entries.length > 1 ? entries.slice(0, -1) : entries,
-      ),
+      setStack((entries) => {
+        if (entries.length > 1) {
+          return entries.slice(0, -1);
+        }
+        return entries[0]?.route === 'home' ? entries : [{route: 'home'}];
+      }),
     [],
   );
 
@@ -318,6 +368,39 @@ export const RootNavigator = () => {
   const resetStack = useCallback(
     (entry: RouteEntry = {route: 'home'}) => setStack([entry]),
     [],
+  );
+
+  const selectRailItem = useCallback(
+    (id: string) => {
+      if (!railItems.some((item) => item.id === id)) {
+        return;
+      }
+      const destination = routeForRailItem(id);
+      setLibraryMenuVisible(false);
+      switch (destination.name) {
+        case 'profileSwitcher':
+          setProfileSwitcherVisible(true);
+          break;
+        case 'library': {
+          const library = libraries.find(
+            (entry) => entry.id === destination.params.libraryId,
+          );
+          if (library) {
+            resetStack({route: 'library', library});
+          }
+          break;
+        }
+        case 'music':
+          resetStack({route: 'music', tab: destination.params.tab});
+          break;
+        case 'settings':
+          resetStack({route: 'settings', page: destination.params?.page});
+          break;
+        default:
+          resetStack({route: destination.name});
+      }
+    },
+    [libraries, railItems, resetStack],
   );
 
   const exitPromptShownAt = useRef(0);
@@ -337,6 +420,7 @@ export const RootNavigator = () => {
 
       const nextProfile = {...profile, lastUsed: Date.now()};
       await upsertServerProfile(nextProfile);
+      setStartupLibrary(null);
       setServerProfile(nextProfile);
       resetStack();
     },
@@ -506,6 +590,29 @@ export const RootNavigator = () => {
   }, [serverId]);
 
   const atHome = current.route === 'home';
+  const interviewCompleted = capabilities?.interviewCompleted;
+  useEffect(() => {
+    if (!startupLibrary || !librariesReady || !interviewCompleted || !atHome) {
+      return;
+    }
+    const visibleLibraryIds = railItems
+      .filter(({id}) => id.startsWith('lib:'))
+      .map(({id}) => id.slice(4));
+    const target = resolveStartupScreen(startupLibrary, visibleLibraryIds);
+    const library = libraries.find(({id}) => id === target);
+    if (target !== 'home' && library) {
+      resetStack({route: 'library', library});
+    }
+    setStartupLibrary(null);
+  }, [
+    atHome,
+    interviewCompleted,
+    libraries,
+    librariesReady,
+    railItems,
+    resetStack,
+    startupLibrary,
+  ]);
 
   // Checked on every return to Home, because playback is what moves the count.
   const [supportCardVisible, setSupportCardVisible] = useState(false);
@@ -576,17 +683,23 @@ export const RootNavigator = () => {
     const bootstrap = async () => {
       const profiles = await readServerProfiles();
       const storedLocale = await readStoredLocale();
-      const preferences = await getUserPreferences().catch(
+      const savedPreferences = await getUserPreferences().catch(
         () => defaultUserPreferences,
       );
       const lastUsedProfile =
-        preferences.autoSignIn === 'mostRecent'
+        savedPreferences.autoSignIn === 'mostRecent'
           ? await getLastUsedServerProfile()
           : null;
       if (!mounted) {
         return;
       }
 
+      setPreferences(savedPreferences);
+      setStartupLibrary(
+        lastUsedProfile && savedPreferences.startupScreen !== 'home'
+          ? savedPreferences.startupScreen
+          : null,
+      );
       setServerProfile(lastUsedProfile);
       // Existing users have saved servers and keep English until they pick a
       // language in Settings.
@@ -677,14 +790,28 @@ export const RootNavigator = () => {
   // press went to whatever was focused there. With nothing focusable rendered
   // behind, focus has to land on the dismiss button, and navigation cannot
   // occur while the notice is up.
-  const withExitPrompt = (screen: React.ReactElement) => (
+  const blockingNotice =
+    connectionNotice ?? developerNotice ?? capabilityNotice ?? supportCard;
+  const withExitPrompt = (screen: React.ReactElement, primary = false) => (
     <View style={styles.appShell}>
       <View key={screenKey} style={styles.appScreen}>
-        {connectionNotice ??
-          developerNotice ??
-          capabilityNotice ??
-          supportCard ??
-          screen}
+        {blockingNotice ??
+          (primary && serverProfile ? (
+            <>
+              <AppShell
+                layout={preferences.navigationLayout}
+                items={railItems}
+                activeId={activeRailId}
+                accent={accentHex(preferences.accentColor)}
+                profileName={profileName}
+                onSelect={selectRailItem}>
+                {screen}
+              </AppShell>
+              {profileSwitcher}
+            </>
+          ) : (
+            screen
+          ))}
       </View>
       <NowPlayingBar
         onOpen={() => {
@@ -765,28 +892,34 @@ export const RootNavigator = () => {
   }
 
   if (current.route === 'home') {
+    if (startupLibrary) {
+      return withExitPrompt(
+        <View style={styles.loading} testID="navigation-startup-library">
+          <ActivityIndicator color={colors.text.accent} size="large" />
+          <Text style={styles.loadingText}>{t('app.loading')}</Text>
+        </View>,
+      );
+    }
     return withExitPrompt(
-      <>
-        <HomeScreen
-          onOpenLiveTv={() => push({route: 'liveTv'})}
-          onOpenMusic={() => push({route: 'music', tab: 'artists'})}
-          onOpenPlaylists={() => push({route: 'music', tab: 'playlists'})}
-          onPlayChannel={(channel, channels) =>
-            push({
-              route: 'player',
-              item: liveChannelItem(channel),
-              liveChannels: channels,
-            })
-          }
-          onProfiles={() => setProfileSwitcherVisible(true)}
-          onSearch={() => push({route: 'search'})}
-          onSelectLibrary={(library) => push({route: 'library', library})}
-          onSelectItem={openItem}
-          onSettings={() => push({route: 'settings'})}
-          serverProfile={serverProfile}
-        />
-        {profileSwitcher}
-      </>,
+      <HomeScreen
+        onOpenLiveTv={() => push({route: 'liveTv'})}
+        onOpenMusic={() => push({route: 'music', tab: 'artists'})}
+        onOpenPlaylists={() => push({route: 'music', tab: 'playlists'})}
+        onPlayChannel={(channel, channels) =>
+          push({
+            route: 'player',
+            item: liveChannelItem(channel),
+            liveChannels: channels,
+          })
+        }
+        onProfiles={() => setProfileSwitcherVisible(true)}
+        onSearch={() => push({route: 'search'})}
+        onSelectLibrary={(library) => push({route: 'library', library})}
+        onSelectItem={openItem}
+        onSettings={() => push({route: 'settings'})}
+        serverProfile={serverProfile}
+      />,
+      true,
     );
   }
 
@@ -820,6 +953,7 @@ export const RootNavigator = () => {
         }}
         serverProfile={serverProfile}
       />,
+      true,
     );
   }
 
@@ -853,12 +987,14 @@ export const RootNavigator = () => {
         }
         serverProfile={serverProfile}
       />,
+      true,
     );
   }
 
   if (current.route === 'music' && serverProfile) {
     return withExitPrompt(
       <MusicScreen
+        key={current.tab}
         initialTab={current.tab}
         onBack={pop}
         onSelect={(tab, item) => {
@@ -877,6 +1013,7 @@ export const RootNavigator = () => {
         }}
         serverProfile={serverProfile}
       />,
+      true,
     );
   }
 
@@ -988,6 +1125,7 @@ export const RootNavigator = () => {
         onSelectItem={openItem}
         serverProfile={serverProfile}
       />,
+      true,
     );
   }
 
@@ -1007,8 +1145,10 @@ export const RootNavigator = () => {
   if (current.route === 'settings' && serverProfile) {
     return withExitPrompt(
       <SettingsScreen
+        initialPage={current.page}
         onAddServer={() => push({route: 'addServer'})}
         onBack={pop}
+        onPreferencesChanged={setPreferences}
         onProfileUpdated={setServerProfile}
         serverProfile={serverProfile}
       />,

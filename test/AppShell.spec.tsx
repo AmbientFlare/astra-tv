@@ -15,9 +15,7 @@ const items: RailItem[] = [
 
 const Content = ({onReturn}: {onReturn: () => void}) => {
   const shell = useContext(ShellContext);
-  useEffect(() => {
-    shell.registerContentReturn(onReturn);
-  }, [onReturn, shell]);
+  useEffect(() => shell.registerContentReturn(onReturn), [onReturn, shell]);
   return <Text>{`content ${shell.layout} ${shell.topInset}`}</Text>;
 };
 
@@ -71,6 +69,17 @@ describe('AppShell', () => {
       nativeEvent: {id: 'lib:1'},
     });
     expect(onSelect).toHaveBeenCalledWith('lib:1');
+  });
+
+  it('returns focus to content when selecting the active destination', () => {
+    const onSelect = jest.fn();
+    const onReturn = jest.fn();
+    const screen = renderShell('left_rail', onSelect, onReturn);
+    fireEvent(screen.getByTestId('native-host'), 'onSelect', {
+      nativeEvent: {id: 'home'},
+    });
+    expect(onSelect).toHaveBeenCalledWith('home');
+    expect(onReturn).toHaveBeenCalledTimes(1);
   });
 
   it('shows Home, Search and the libraries as top-bar tabs', () => {

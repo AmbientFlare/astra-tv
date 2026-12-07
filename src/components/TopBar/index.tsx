@@ -34,6 +34,11 @@ export const TopBar = ({
   activeRef,
 }: TopBarProps) => {
   const [focused, setFocused] = React.useState<string | null>(null);
+  const focusId = items.some(
+    (item) => item.id === activeId && (isTab(item) || item.group === 'bottom'),
+  )
+    ? activeId
+    : 'home';
 
   useTVEventHandler((event) => {
     if (focused && event.eventKeyAction !== 1) {
@@ -49,7 +54,7 @@ export const TopBar = ({
     return (
       <Pressable
         key={item.id}
-        ref={active ? activeRef : undefined}
+        ref={item.id === focusId ? activeRef : undefined}
         testID={`top-${kind}-${item.id}`}
         accessibilityLabel={item.label}
         accessibilityRole="button"

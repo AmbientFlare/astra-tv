@@ -136,6 +136,41 @@ const serverProfile = {
 describe('playback diagnostics entry points', () => {
   beforeEach(() => mockWritePlaybackPreferences.mockClear());
 
+  it('opens directly to Tailscale and returns to the caller on Back', async () => {
+    const onBack = jest.fn();
+    const screen = render(
+      <SettingsScreen
+        serverProfile={serverProfile}
+        initialPage="tailscale"
+        onBack={onBack}
+      />,
+    );
+
+    expect(screen.getByText('Tailscale')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('settings-back-button'));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports the saved preferences to its optional callback', async () => {
+    const onPreferencesChanged = jest.fn();
+    const screen = render(
+      <SettingsScreen
+        serverProfile={serverProfile}
+        onPreferencesChanged={onPreferencesChanged}
+      />,
+    );
+
+    fireEvent.press(screen.getByTestId('settings-Customization'));
+    fireEvent.press(
+      screen.getByTestId('settings-toggle-Focused backdrop blur'),
+    );
+    await waitFor(() =>
+      expect(onPreferencesChanged).toHaveBeenCalledWith({
+        focusedBackdropEnabled: false,
+      }),
+    );
+  });
+
   it('shows the persistent toggle after navigating to Settings > Playback', async () => {
     const screen = render(<SettingsScreen serverProfile={serverProfile} />);
 

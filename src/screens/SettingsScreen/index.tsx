@@ -90,6 +90,8 @@ import {
 interface SettingsScreenProps {
   onAddServer?: () => void;
   onBack?: () => void;
+  initialPage?: 'tailscale';
+  onPreferencesChanged?: (preferences: UserPreferences) => void;
   /** The signed-in profile changed in place, such as a new server address. */
   onProfileUpdated?: (profile: ServerProfile) => void;
   serverProfile: ServerProfile;
@@ -98,12 +100,18 @@ interface SettingsScreenProps {
 export const SettingsScreen = ({
   onAddServer,
   onBack,
+  initialPage,
+  onPreferencesChanged,
   onProfileUpdated,
   serverProfile,
 }: SettingsScreenProps) => {
   const keplerBackHandler = useKeplerBackHandler();
   const changeLanguage = useChangeLanguage();
-  const [stack, setStack] = useState<SettingsRoute[]>([{route: 'preferences'}]);
+  const [stack, setStack] = useState<SettingsRoute[]>(() =>
+    initialPage === 'tailscale'
+      ? [{route: 'tailscale'}]
+      : [{route: 'preferences'}],
+  );
   const [profiles, setProfiles] = useState<ServerProfile[]>([]);
   // The theme chosen for the next start, which may differ from the one drawn.
   const [theme, setTheme] = useState<ThemeId>(appliedTheme());
@@ -218,6 +226,7 @@ export const SettingsScreen = ({
   const savePreferences = async (patch: Partial<UserPreferences>) => {
     const next = await updateUserPreferences(patch);
     setPreferences(next);
+    onPreferencesChanged?.(next);
   };
 
   const saveDisplayPrefs = async (next: DisplayPreferences) => {

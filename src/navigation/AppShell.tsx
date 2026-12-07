@@ -2,22 +2,25 @@ import React, {
   createContext,
   PropsWithChildren,
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
 import {StyleSheet, View} from 'react-native';
+import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {AstraRail, RAIL_COLLAPSED, RAIL_EXPANDED} from '@astra/home-native';
 import type {AstraRailHandle} from '@astra/home-native';
 import {TOP_BAR_HEIGHT, TopBar} from '../components/TopBar';
 import type {NavigationLayout} from '../services/storage/appearance';
+import {colors} from '../theme';
 import type {RailItem} from './railItems';
 
 export interface ShellContextValue {
   /** Moves focus into the rail, or the top bar's active tab. */
   focusRail(): void;
   /** What the rail or bar calls to hand focus back to the content. */
-  registerContentReturn(fn: () => void): void;
+  registerContentReturn(fn: () => void): () => void;
   layout: NavigationLayout;
   /** dp the top bar takes above the content: 0 or 28. */
   topInset: number;
@@ -27,7 +30,7 @@ const noop = () => undefined;
 
 export const ShellContext = createContext<ShellContextValue>({
   focusRail: noop,
-  registerContentReturn: noop,
+  registerContentReturn: () => noop,
   layout: 'left_rail',
   topInset: 0,
 });
@@ -37,6 +40,11 @@ export const SAFE_X = 24;
 export const SAFE_Y = 16;
 /** Between the collapsed rail and the content. */
 const CONTENT_GAP = 16;
+
+// The Vega guide forwards its host view, which exposes this native command.
+type FocusGuideHandle = React.ElementRef<typeof TVFocusGuideView> & {
+  requestTVFocus?(): void;
+};
 
 interface AppShellProps {
   layout: NavigationLayout;
@@ -62,11 +70,33 @@ export const AppShell = ({
 }: PropsWithChildren<AppShellProps>) => {
   const rail = useRef<AstraRailHandle>(null);
   const activeTab = useRef<any>(null);
-  const contentReturn = useRef<() => void>(noop);
+  const content = useRef<FocusGuideHandle>(null);
+  const contentReturn = useRef<(() => void) | null>(null);
+  const previousActiveId = useRef(activeId);
   const [expanded, setExpanded] = useState(false);
   const topBar = layout === 'top_bar';
 
-  const returnToContent = useCallback(() => contentReturn.current(), []);
+  const returnToContent = useCallback(() => {
+    if (contentReturn.current) {
+      contentReturn.current();
+    } else {
+      content.current?.requestTVFocus?.();
+    }
+  }, []);
+
+  useEffect(() => {
+    if (previousActiveId.current !== activeId) {
+      previousActiveId.current = activeId;
+      returnToContent();
+    }
+  }, [activeId, returnToContent]);
+
+  const select = (id: string) => {
+    if (id === activeId) {
+      returnToContent();
+    }
+    onSelect(id);
+  };
 
   const value = useMemo<ShellContextValue>(
     () => ({
@@ -79,6 +109,11 @@ export const AppShell = ({
       },
       registerContentReturn: (fn) => {
         contentReturn.current = fn;
+        return () => {
+          if (contentReturn.current === fn) {
+            contentReturn.current = null;
+          }
+        };
       },
       layout,
       topInset: topBar ? TOP_BAR_HEIGHT : 0,
@@ -94,14 +129,17 @@ export const AppShell = ({
             items={items}
             activeId={activeId}
             accent={accent}
-            onSelect={onSelect}
+            onSelect={select}
             onExitDown={returnToContent}
             activeRef={activeTab}
           />
         ) : null}
-        <View style={[styles.content, !topBar && styles.besideRail]}>
+        <TVFocusGuideView
+          ref={content}
+          autoFocus
+          style={[styles.content, !topBar && styles.besideRail]}>
           {children}
-        </View>
+        </TVFocusGuideView>
         {!topBar && expanded ? (
           <View pointerEvents="none" style={styles.scrim} />
         ) : null}
@@ -113,7 +151,7 @@ export const AppShell = ({
               activeId={activeId}
               accent={accent}
               profile={{name: profileName}}
-              onSelect={onSelect}
+              onSelect={select}
               onExit={returnToContent}
               onExpandedChange={setExpanded}
             />
@@ -134,7 +172,7 @@ const styles = StyleSheet.create({
   besideRail: {marginLeft: RAIL_COLLAPSED + CONTENT_GAP},
   scrim: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(11, 13, 18, 0.55)',
+    backgroundColor: colors.scrim.medium,
   },
   railSlot: {
     position: 'absolute',

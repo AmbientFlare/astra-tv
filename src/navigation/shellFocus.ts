@@ -3,12 +3,13 @@
  * navigation/index.tsx; 'profileSwitcher' opens the switcher over the
  * current screen instead of replacing it.
  */
-export interface ShellRoute {
-  name: string;
-  params?: Record<string, string>;
-}
+export type ShellRoute =
+  | {name: 'home' | 'search' | 'liveTv' | 'profileSwitcher'}
+  | {name: 'library'; params: {libraryId: string}}
+  | {name: 'music'; params: {tab: 'artists' | 'playlists'}}
+  | {name: 'settings'; params?: {page: 'tailscale'}};
 
-const FIXED: Record<string, ShellRoute> = {
+const FIXED: Partial<Record<string, ShellRoute>> = {
   home: {name: 'home'},
   search: {name: 'search'},
   liveTv: {name: 'liveTv'},
@@ -24,7 +25,10 @@ export const routeForRailItem = (id: string): ShellRoute => {
   if (id.startsWith('lib:')) {
     return {name: 'library', params: {libraryId: id.slice(4)}};
   }
-  return FIXED[id] ?? {name: 'home'};
+  const route = Object.prototype.hasOwnProperty.call(FIXED, id)
+    ? FIXED[id]
+    : undefined;
+  return route ?? {name: 'home'};
 };
 
 /** The rail item a route belongs to, so the rail can mark it active. */
