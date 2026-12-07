@@ -19,36 +19,41 @@ the screen at the moment a step failed.
 
 ## What it checks
 
-1. A cold start reaches Home content, identified by Continue Watching. On a
-   server without that row, On Now can identify Home for the navigation step;
-   playback checks still require the test fixture.
-2. Left opens the rail. OCR of the left side must find Home, Search and
-   Settings together; Down twice and Right close it, and those labels must
-   disappear while Home content remains visible. When Continue Watching is
-   present, its Menu action also confirms focus returned to content.
-3. Select on the launch focused Continue Watching card starts playback in one
-   press.
-4. Menu on the Continue Watching card opens its detail page.
-5. Playback starts at the beginning (through Play from Start when the title
+1. A cold start reaches the Home hero, identified by its More Info pill.
+2. Select on the hero opens its film's detail page (Favorite is on screen),
+   and Back returns to the hero.
+3. Left opens the menu. OCR of the left side must find Home, Search and
+   Settings together. Down to Libraries (one more for each of Live TV and
+   Music when the server has them), Select folds it out, Down and Select
+   open the first library, whose Sort by button must show. Back returns to
+   Home with the menu closed.
+4. Music in the menu opens the Music page with its Artists and Albums tabs,
+   and Back returns to Home. Skipped when the server has no music library.
+5. Down from the hero onto Row 1, then Select on the focused Continue
+   Watching card starts playback in one press. On a server without that row,
+   On Now can still identify Home for the menu steps; playback checks require
+   the test fixture.
+6. Menu on the Continue Watching card opens its detail page.
+7. Playback starts at the beginning (through Play from Start when the title
    has saved progress), the position advances, and the build on the stick is
    the one in `src/config/app.ts`.
-6. Pause holds the position and resume moves on.
-7. Seeking forward and back lands where it should and keeps playing.
-8. Menu opens Playback Options and Back closes it.
-9. Back asks before stopping; Stay keeps playing and Leave returns to the
+8. Pause holds the position and resume moves on.
+9. Seeking forward and back lands where it should and keeps playing.
+10. Menu opens Playback Options and Back closes it.
+11. Back asks before stopping; Stay keeps playing and Leave returns to the
    detail page.
-10. A second session starts straight after the first was torn down.
-11. Leaving well into the film makes the detail page offer Resume, and Resume
+12. A second session starts straight after the first was torn down.
+13. Leaving well into the film makes the detail page offer Resume, and Resume
    picks up where it left off.
-12. Home during playback: the same Astra process is still there 20 s later,
+14. Home during playback: the same Astra process is still there 20 s later,
    returning to it shows the detail page, and it plays again.
 
-13. Astra ended mid-film: the server is left holding the whole transcode,
+15. Astra ended mid-film: the server is left holding the whole transcode,
     and the next launch of Astra makes it let go.
-14. A film left paused until the server's clean-up deletes its transcode
+16. A film left paused until the server's clean-up deletes its transcode
     still carries on when Play is pressed.
 
-Steps 13 and 14 look at the server's disk, so they need the server settings
+Steps 15 and 16 look at the server's disk, so they need the server settings
 below and are reported as skipped without them.
 
 After every step it also checks that Astra is still the process the run
@@ -80,12 +85,13 @@ saved log for both and says so.
   progress, so do not run it under a personal account. The tests read
   position, build and failure state from that panel.
 - Use the English UI labels the OCR checks. The signed-in test profile should
-  start on Home, have Continue Watching visible as the first Home row, and use
-  the left-rail layout. The runner does not change saved settings on the stick.
+  start on Home and have Continue Watching as the first row under the hero.
+  The runner does not change saved settings on the stick.
 - `tesseract` and Python 3 with Pillow on this machine.
 - A playable Continue Watching card on Home. `ASTRA_STICK_ITEM_PATH` is the
-  remote presses from a fresh Home to start it; the default, `ENTER`, selects
-  the launch focused card. The detail-page checks open that card with Menu.
+  remote presses from Row 1 (one Down from the hero) to start it; the
+  default, `ENTER`, selects the first card there. The detail-page checks
+  open that card with Menu.
 
 ## Bench connection layout
 
