@@ -13,3 +13,6 @@ export type {
   StageVariant,
   StageHeaderStyle,
 } from './AstraStage';
+export {AstraRail, RAIL_COLLAPSED, RAIL_EXPANDED} from './AstraRail';
+export type {AstraRailHandle, AstraRailProps, RailItemLike} from './AstraRail';
+export {railCommands} from './AstraRailCommands';

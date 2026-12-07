@@ -1,0 +1,872 @@
+#include "AstraRailViewManager.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+
+#include "Icons.h"
+
+#include <apmf/array.h>
+#include <apmf/iface/com/amazon/apmf/MonotonicDuration.h>
+#include <apmf/iface/com/amazon/kepler/ucc/v1_0/common/Role.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/ArcSize.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/FontSlant.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/FontWeight.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/FontWidth.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/IAttributedText.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/IDrawableLayerDelegate.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/IFontStyle.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/ILayer.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/IPaint.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/IParagraphStyleBuilder.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/IPathBuilder.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/IPathBuilder2.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/ISpan.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/ITextLayoutBuilder.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/ITextStyleBuilder.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/PaintStyle.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/Point.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/RRect.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/Rect.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/StrokeCap.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/StrokeJoin.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/TextAlignment.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/WindingDirection.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/react/IEventEmitter.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/react/IFrame.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/react/IJsObjectBuilder.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/react/IPayloadDelegate.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/view/AnimationValueType.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/view/IAccessibilityContext.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/view/IAnimationValue.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/view/IAnimationValueBuilder.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/view/IAnimatorBuilder.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/view/IEventDelegate.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/view/IFocusDelegate.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/view/IFocusState.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/view/IInterpolatorModule.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/view/IUIAxisEvent.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/view/IUIPointerEvent.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/view/IViewContext.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/view/IViewDelegate.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/view/ViewVisibility.h>
+
+namespace astrahome {
+
+using MonotonicDuration = apmf::iface::com::amazon::apmf::MonotonicDuration;
+using Role = apmf::iface::com::amazon::kepler::ucc::v1_0::common::Role;
+using KeyCode = apmf::iface::com::amazon::kepler::input::events::KeyCode;
+using KeyState = apmf::iface::com::amazon::kepler::input::events::KeyState;
+
+namespace {
+
+// Sizes in dp; multiplied by the rail's dp-to-pixel scale when drawn.
+constexpr float kCollapsed = 30.0f;  // RAIL_COLLAPSED in JS
+constexpr float kRow = 24.0f;
+constexpr float kEdge = 6.0f;  // space above the first and below the last row
+constexpr float kIcon = 12.0f;
+constexpr float kIconX = 15.0f;  // icon centre, in the collapsed strip
+constexpr float kStroke = 2.0f;  // in the icons' 24-unit grid
+constexpr float kLabelX = 30.0f;
+constexpr float kLabelSlide = 8.0f;  // labels slide in from the left this far
+constexpr float kLabelFont = 8.5f;
+constexpr float kHighlightInset = 3.0f;
+constexpr float kHighlightRadius = 4.0f;
+constexpr float kActiveBar = 2.0f;
+constexpr float kBadgeRadius = 2.5f;
+constexpr int kOpenMs = 180;
+// Rails detached from the window wait here in case they come back; past
+// this many, the oldest are freed.
+constexpr std::size_t kMaxParked = 2;
+
+Color const kPanel{0x0B / 255.0f, 0x0D / 255.0f, 0x12 / 255.0f, 0.94f};
+Color const kPanelOpen{0x0B / 255.0f, 0x0D / 255.0f, 0x12 / 255.0f, 0.98f};
+Color const kIconIdle{1, 1, 1, 0.62f};
+Color const kWhite{1, 1, 1, 1};
+Color const kOk{0x22 / 255.0f, 0xC5 / 255.0f, 0x5E / 255.0f, 1};
+Color const kWarn{0xF5 / 255.0f, 0x9E / 255.0f, 0x0B / 255.0f, 1};
+
+int hexDigit(char c) {
+  if (c >= '0' && c <= '9') return c - '0';
+  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+  return -1;
+}
+
+// '#RRGGBB' or '#RRGGBBAA'; anything else gives the fallback.
+Color parseColor(std::string const& text, Color fallback) {
+  if ((text.size() != 7 && text.size() != 9) || text[0] != '#') {
+    return fallback;
+  }
+  float parts[4] = {0, 0, 0, 1};
+  for (std::size_t i = 0; i < (text.size() - 1) / 2; ++i) {
+    int const hi = hexDigit(text[1 + i * 2]);
+    int const lo = hexDigit(text[2 + i * 2]);
+    if (hi < 0 || lo < 0) return fallback;
+    parts[i] = static_cast<float>(hi * 16 + lo) / 255.0f;
+  }
+  return Color{parts[0], parts[1], parts[2], parts[3]};
+}
+
+std::vector<std::string> splitOn(std::string const& joined, char sep) {
+  std::vector<std::string> parts;
+  std::size_t start = 0;
+  while (true) {
+    std::size_t const at = joined.find(sep, start);
+    if (at == std::string::npos) {
+      parts.push_back(joined.substr(start));
+      return parts;
+    }
+    parts.push_back(joined.substr(start, at - start));
+    start = at + 1;
+  }
+}
+
+void show(Ptr<IView> const& v, bool visible) {
+  v->setVisibility(visible ? ViewVisibility::VISIBLE
+                           : ViewVisibility::INVISIBLE);
+}
+
+float lerp(float a, float b, float t) { return a + (b - a) * t; }
+
+// The root view's delegate: it sees each key before React Native does.
+struct RailRootDelegate
+    : apmf::ApmfBase<RailRootDelegate, IViewDelegate, IEventDelegate> {
+  explicit RailRootDelegate(AstraRailViewManager* manager)
+      : manager_(manager) {}
+
+  void onCreate(View<IView>, View<IViewContext>) {}
+  bool dispatchPointerEvent(View<IView> view, View<IUIPointerEvent> event,
+                            View<IEventDelegate> fallback) {
+    return fallback->dispatchPointerEvent(view, event, fallback);
+  }
+  bool dispatchKeyEvent(View<IView> view, View<IUIKeyEvent> event,
+                        View<IEventDelegate> fallback) {
+    if (key_ && manager_->onKey(key_, event)) return true;
+    return fallback->dispatchKeyEvent(view, event, fallback);
+  }
+  bool dispatchAxisEvent(View<IView> view, View<IUIAxisEvent> event,
+                         View<IEventDelegate> fallback) {
+    return fallback->dispatchAxisEvent(view, event, fallback);
+  }
+
+  AstraRailViewManager* manager_;
+  IView* key_{nullptr};
+};
+
+// The view the panel, highlight and icons are drawn into.
+struct RailCanvasDelegate
+    : apmf::ApmfBase<RailCanvasDelegate, IViewDelegate> {
+  explicit RailCanvasDelegate(Ptr<IDrawableLayer> layer)
+      : layer_(std::move(layer)) {}
+  void onCreate(View<IView>, View<IViewContext> context) {
+    auto const attachment = context->getAttachmentLayer();
+    if (attachment) attachment->addChild(layer_);
+  }
+
+  Ptr<IDrawableLayer> layer_;
+};
+
+struct RailDrawer : apmf::ApmfBase<RailDrawer, IDrawableLayerDelegate> {
+  RailDrawer(AstraRailViewManager* manager, IView* key)
+      : manager_(manager), key_(key) {}
+  void onDraw(View<ICanvas> canvas, View<IDrawableLayer>) {
+    manager_->draw(key_, canvas);
+  }
+
+  AstraRailViewManager* manager_;
+  IView* key_;
+};
+
+struct RailFocusListener
+    : apmf::ApmfBase<RailFocusListener, IFocusChangeListener> {
+  RailFocusListener(AstraRailViewManager* manager, IView* key)
+      : manager_(manager), key_(key) {}
+  void onFocusChanged(View<IView>, bool gained) {
+    manager_->onFocusChanged(key_, gained);
+  }
+
+  AstraRailViewManager* manager_;
+  IView* key_;
+};
+
+struct RailAnimatorListener
+    : apmf::ApmfBase<RailAnimatorListener, IAnimatorListener> {
+  RailAnimatorListener(AstraRailViewManager* manager, IView* key,
+                       std::uint32_t gen)
+      : manager_(manager), key_(key), gen_(gen) {}
+
+  void onStart(View<IAnimator>) {}
+  void onEnd(View<IAnimator>) { manager_->onAnimEnd(key_, gen_); }
+  void onCancel(View<IAnimator>) {}
+  void onPause(View<IAnimator>) {}
+  void onResume(View<IAnimator>) {}
+  void onUpdate(View<IAnimator> animator) {
+    auto const value = animator->getCurrentAnimationValue();
+    if (value &&
+        value->getValueType().value == AnimationValueType::FLOAT.value) {
+      manager_->onAnimFrame(key_, gen_, *value->getFloatValue());
+    }
+  }
+
+  AstraRailViewManager* manager_;
+  IView* key_;
+  std::uint32_t gen_;
+};
+
+struct RailLifecycleListener
+    : apmf::ApmfBase<RailLifecycleListener, IViewLifecycleListener> {
+  RailLifecycleListener(AstraRailViewManager* manager, IView* key)
+      : manager_(manager), key_(key) {}
+
+  void onMount(View<IView>) { manager_->onMounted(key_); }
+  void onUnmount(View<IView>) { manager_->onUnmounted(key_); }
+
+  AstraRailViewManager* manager_;
+  IView* key_;
+};
+
+// VoiceView reads the highlighted item as a button.
+struct RailAccessibility
+    : apmf::ApmfBase<RailAccessibility, IAccessibilityDelegate> {
+  RailAccessibility(AstraRailViewManager* manager, IView* key)
+      : manager_(manager), key_(key) {}
+
+  void build(View<IAccessibilityContext> context,
+             View<IAccessibilityDelegate> fallback) {
+    if (fallback) fallback->build(context, fallback);
+    std::vector<apmf::String> names;
+    names.emplace_back(manager_->accessibleLabel(key_));
+    context->setNames(names);
+    context->setRole(Role::BUTTON);
+  }
+  void clear(View<IAccessibilityContext> context,
+             View<IAccessibilityDelegate> fallback) {
+    if (fallback) fallback->clear(context, fallback);
+  }
+
+  AstraRailViewManager* manager_;
+  IView* key_;
+};
+
+// One string or one boolean, as an event's payload.
+struct RailPayload : apmf::ApmfBase<RailPayload, IPayloadDelegate> {
+  RailPayload(std::string key, std::string text)
+      : key_(std::move(key)), text_(std::move(text)) {}
+  RailPayload(std::string key, bool flag)
+      : key_(std::move(key)), isFlag_(true), flag_(flag) {}
+
+  Ptr<IJsObject> getPayload(View<IJsObjectBuilder> builder) {
+    if (isFlag_) {
+      builder->setBool(key_, flag_);
+    } else {
+      builder->setString(key_, text_);
+    }
+    return builder->build();
+  }
+
+  std::string key_;
+  std::string text_;
+  bool isFlag_{false};
+  bool flag_{false};
+};
+
+}  // namespace
+
+AstraRailViewManager::AstraRailViewManager(View<IViewModule> viewModule,
+                                           View<IGraphicsModule> graphicsModule)
+    : viewModule_(viewModule),
+      graphicsModule_(graphicsModule),
+      accessibility_(viewModule->makeAccessibilityService()),
+      focusManager_(viewModule->makeFocusManager()) {}
+
+void AstraRailViewManager::updateContext(View<IContext> context) {
+  context_ = context;
+}
+
+Ptr<IView> AstraRailViewManager::makeView() {
+  auto s = std::make_unique<RailState>();
+  auto const rootDelegate = Ptr<RailRootDelegate>::Make(this);
+  s->root = viewModule_->makeViewWithDelegate(rootDelegate);
+  IView* const key = s->root.get();
+  rootDelegate->key_ = key;
+
+  s->layer =
+      graphicsModule_->makeDrawableLayer(Ptr<RailDrawer>::Make(this, key));
+  s->canvasView = viewModule_->makeViewWithDelegate(
+      Ptr<RailCanvasDelegate>::Make(s->layer));
+  s->root->addChild(s->canvasView);
+
+  // The rail is one focus target; the items inside it are drawn, not views.
+  auto const focus = focusManager_->getFocusState();
+  focus->setFocusable(s->root, true);
+  focus->setFocusable(s->canvasView, false);
+  s->focusListener = Ptr<RailFocusListener>::Make(this, key);
+  s->focusSubscription =
+      focusManager_->addFocusChangeListener(s->root, s->focusListener);
+  if (accessibility_) {
+    accessibility_->setDelegate(s->root,
+                                Ptr<RailAccessibility>::Make(this, key));
+  }
+  s->lifecycleListener = Ptr<RailLifecycleListener>::Make(this, key);
+  s->lifecycleSubscription = s->root->addLifecycleListener(s->lifecycleListener);
+
+  // A freed rail's address can be reused by a new one; the new one wins.
+  parked_.erase(std::remove(parked_.begin(), parked_.end(), key),
+                parked_.end());
+  auto root = s->root;
+  rails_[key] = std::move(s);
+  return root;
+}
+
+Ptr<IPropsRegistry> AstraRailViewManager::registerProps(
+    View<IPropsRegistryBuilder> builder) {
+  for (auto const* name :
+       {"items", "activeId", "profileName", "profileAvatarUrl"}) {
+    builder->stringPropWithDefault(name, "");
+  }
+  builder->stringPropWithDefault("accent", "#7B61FF");
+  builder->doublePropWithDefault("expandedWidth", 110);
+  return builder->build();
+}
+
+void AstraRailViewManager::updateProps(View<IView> view,
+                                       View<IJsObject> props) {
+  RailState* s = find(view.get());
+  if (!s) return;
+  std::string const oldItems = s->itemsText;
+  std::string const oldProfile = s->profileName;
+
+  for (auto const& key : props->getAllKeys()) {
+    // A prop JS stopped sending arrives as null: back to its default.
+    bool const unset = props->isNull(key) || props->isUndefined(key);
+    auto const str = [&](char const* fallback) {
+      return unset ? std::string(fallback) : std::string(props->getString(key));
+    };
+    if (key == "items") {
+      s->itemsText = str("");
+    } else if (key == "activeId") {
+      s->activeId = str("");
+    } else if (key == "accent") {
+      s->accent = str("#7B61FF");
+    } else if (key == "profileName") {
+      s->profileName = str("");
+    } else if (key == "profileAvatarUrl") {
+      s->profileAvatarUrl = str("");
+    } else if (key == "expandedWidth") {
+      double const w = unset ? 110.0 : props->getDouble(key);
+      s->expandedWidth = w > kCollapsed ? static_cast<float>(w) : 110.0f;
+    }
+  }
+  if (s->itemsText != oldItems || s->profileName != oldProfile) {
+    parseItems(*s);
+  }
+  layout(*s);
+}
+
+void AstraRailViewManager::updateLayout(View<IView> view,
+                                        View<ILayout> newLayout) {
+  RailState* s = find(view.get());
+  auto const size = newLayout->getContentFrame()->getSize();
+  view->setSize(size);
+  if (!s) return;
+  s->size = size;
+  layout(*s);
+}
+
+void AstraRailViewManager::dispatchCommand(View<IView> view,
+                                           apmf::StringView command,
+                                           View<IJsArray>) {
+  if (std::string(command.data(), command.size()) != "focus") return;
+  if (!find(view.get())) return;
+  auto const delegate = focusManager_->getFocusDelegate();
+  delegate->requestFocus(view, nullptr, nullptr, delegate);
+  auto const fs = focusManager_->getFocusState();
+  // The focus listener is not reliable on every OS build, so the rail
+  // opens from the request's own result too.
+  if (fs->isFocused(view)) onFocusChanged(view.get(), true);
+}
+
+RailState* AstraRailViewManager::find(IView* key) {
+  auto const it = rails_.find(key);
+  return it == rails_.end() ? nullptr : it->second.get();
+}
+
+float AstraRailViewManager::scaleOf(RailState const& s) const {
+  if (s.size.width <= 0) return 1.0f;
+  return s.size.width / s.expandedWidth;
+}
+
+// ---- Items ----------------------------------------------------------------
+
+void AstraRailViewManager::parseItems(RailState& s) {
+  std::string const highlighted =
+      s.highlight < static_cast<int>(s.items.size()) ? s.items[s.highlight].id
+                                                     : std::string();
+  std::vector<RailEntry> next;
+  if (!s.itemsText.empty()) {
+    for (auto const& line : splitOn(s.itemsText, '\n')) {
+      auto const fields = splitOn(line, '\t');
+      if (fields.size() < 4 || fields[0].empty()) continue;
+      RailEntry entry;
+      entry.id = fields[0];
+      entry.label = fields[1];
+      entry.icon = fields[2];
+      entry.bottom = fields[3] == "bottom";
+      entry.badge = fields.size() > 4 ? fields[4] : "";
+      if (entry.id == "profile" && entry.label.empty()) {
+        entry.label = s.profileName;
+      }
+      next.push_back(std::move(entry));
+    }
+  }
+  // Text views are reused by position; extra ones stay hidden.
+  for (std::size_t i = 0; i < next.size(); ++i) {
+    if (i < s.items.size()) {
+      next[i].text = s.items[i].text;
+      next[i].shownLabel = s.items[i].shownLabel;
+    }
+  }
+  for (std::size_t i = next.size(); i < s.items.size(); ++i) {
+    show(s.items[i].text, false);
+  }
+  s.items = std::move(next);
+  s.highlight = 0;
+  for (std::size_t i = 0; i < s.items.size(); ++i) {
+    if (s.items[i].id == highlighted) s.highlight = static_cast<int>(i);
+  }
+}
+
+float AstraRailViewManager::rowCenter(RailState const& s, int index,
+                                      float k) const {
+  int mainCount = 0;
+  for (auto const& item : s.items) mainCount += item.bottom ? 0 : 1;
+  int const bottomCount = static_cast<int>(s.items.size()) - mainCount;
+  float const height = s.size.height / k;
+  // The main group hangs from the top and the bottom group sits on the
+  // bottom; when they would meet, the bottom group follows the main one.
+  float const mainEnd = kEdge + kRow * mainCount;
+  float const bottomStart =
+      std::max(mainEnd, height - kEdge - kRow * bottomCount);
+  int mainSeen = 0;
+  int bottomSeen = 0;
+  for (int i = 0; i < index; ++i) {
+    if (s.items[i].bottom) {
+      ++bottomSeen;
+    } else {
+      ++mainSeen;
+    }
+  }
+  float const top = s.items[index].bottom ? bottomStart + kRow * bottomSeen
+                                          : kEdge + kRow * mainSeen;
+  return (top + kRow / 2) * k;
+}
+
+// ---- Layout ---------------------------------------------------------------
+
+void AstraRailViewManager::layout(RailState& s) {
+  if (s.size.width <= 0 || s.size.height <= 0) return;
+  s.canvasView->setOffset({0, 0});
+  s.canvasView->setSize(s.size);
+  s.layer->setSize(s.size);
+  float const k = scaleOf(s);
+  for (std::size_t i = 0; i < s.items.size(); ++i) {
+    auto& item = s.items[i];
+    float const width = (s.expandedWidth - kLabelX - kEdge) * k;
+    if (!item.text) {
+      item.text = viewModule_->makeTextView(
+          text(" ", kLabelFont * k, kWhite, width));
+      focusManager_->getFocusState()->setFocusable(item.text, false);
+      s.root->addChild(item.text);
+    }
+    if (item.shownLabel != item.label) {
+      item.text->updateTextLayout(
+          text(item.label.empty() ? " " : item.label, kLabelFont * k, kWhite,
+               width));
+      item.shownLabel = item.label;
+    }
+    float const h = kRow * k;
+    item.text->setSize({width, h});
+  }
+  layoutLabels(s);
+  s.layer->invalidate();
+}
+
+void AstraRailViewManager::layoutLabels(RailState& s) {
+  float const k = scaleOf(s);
+  for (std::size_t i = 0; i < s.items.size(); ++i) {
+    auto const& item = s.items[i];
+    if (!item.text) continue;
+    float const x = (kLabelX - kLabelSlide * (1 - s.t)) * k;
+    float const y = rowCenter(s, static_cast<int>(i), k) - kRow * k / 2;
+    // Text centres itself on the row by its own height, roughly a line.
+    item.text->setOffset({x, y + (kRow - kLabelFont * 1.3f) * k / 2});
+    item.text->setOpacity(s.t);
+    show(item.text, s.t > 0.01f);
+  }
+}
+
+Ptr<ITextLayout> AstraRailViewManager::text(std::string const& label,
+                                            float fontPx, Color color,
+                                            float width) {
+  auto paragraph = graphicsModule_->makeParagraphStyleBuilder();
+  paragraph->maxLines(1);
+  paragraph->ellipsis("…");
+  paragraph->textAlignment(TextAlignment::LEFT);
+  auto style = graphicsModule_->makeTextStyleBuilder();
+  style->color(color);
+  style->fontStyle(graphicsModule_->makeFontStyle(
+      FontWeight::NORMAL, FontWidth::NORMAL, FontSlant::UPRIGHT));
+  style->fontSize(fontPx);
+  apmf::Array<Ptr<ISpan>> spans;
+  auto const attributed = graphicsModule_->makeAttributedText(label, spans);
+  auto builder = graphicsModule_->makeTextLayoutBuilder(width, attributed);
+  builder->textStyle(style->build());
+  builder->paragraphStyle(paragraph->build());
+  return builder->build();
+}
+
+// ---- Drawing --------------------------------------------------------------
+
+Ptr<IPath> AstraRailViewManager::iconPath(RailState& s, std::string const& id,
+                                          float size) {
+  if (s.iconScale != size) {
+    s.icons.clear();
+    s.iconScale = size;
+  }
+  auto const found = s.icons.find(id);
+  if (found != s.icons.end()) return found->second;
+
+  // Commands from Icons.h: absolute M, L, C, Q, A and Z, space separated,
+  // on a 24-unit grid centred on (12, 12).
+  float const u = size / 24.0f;
+  auto const builder = graphicsModule_->makePathBuilder();
+  auto const arcs = builder.TryQueryInterface<IPathBuilder2>();
+  char const* p = railIconPath(id.c_str());
+  auto const number = [&p]() {
+    while (*p == ' ') ++p;
+    char* end = nullptr;
+    float const v = std::strtof(p, &end);
+    p = end;
+    return v;
+  };
+  auto const point = [&]() {
+    float const x = number();
+    float const y = number();
+    return Point{(x - 12) * u, (y - 12) * u};
+  };
+  Point last{0, 0};
+  while (p && *p) {
+    char const c = *p++;
+    if (c == ' ') continue;
+    if (c == 'M') {
+      last = point();
+      builder->moveTo(last);
+    } else if (c == 'L') {
+      last = point();
+      builder->lineTo(last);
+    } else if (c == 'C') {
+      Point const a = point();
+      Point const b = point();
+      last = point();
+      builder->cubicTo(a, b, last);
+    } else if (c == 'Q') {
+      Point const a = point();
+      last = point();
+      builder->quadTo(a, last);
+    } else if (c == 'A') {
+      float const rx = number() * u;
+      float const ry = number() * u;
+      float const rotation = number();
+      bool const large = number() != 0;
+      bool const sweep = number() != 0;
+      Point const end = point();
+      if (arcs) {
+        arcs->arcTo(Point{rx, ry}, rotation,
+                    large ? ArcSize::LARGE : ArcSize::SMALL,
+                    sweep ? WindingDirection::CLOCKWISE
+                          : WindingDirection::COUNTER_CLOCKWISE,
+                    end);
+      } else {
+        builder->lineTo(end);
+      }
+      last = end;
+    } else if (c == 'Z') {
+      builder->close();
+    } else {
+      break;  // not something Icons.h writes
+    }
+  }
+  auto const path = builder->build();
+  s.icons[id] = path;
+  return path;
+}
+
+void AstraRailViewManager::draw(IView* key, View<ICanvas> canvas) {
+  RailState* s = find(key);
+  if (!s || s->size.width <= 0 || s->size.height <= 0) return;
+  float const k = scaleOf(*s);
+  float const h = s->size.height;
+  float const panelW = lerp(kCollapsed, s->expandedWidth, s->t) * k;
+  Color const accent = parseColor(s->accent, Color{0x7B / 255.0f,
+                                                   0x61 / 255.0f, 1, 1});
+
+  auto const fill = [this](Color color) {
+    auto const paint = graphicsModule_->makePaint();
+    paint->setStyle(PaintStyle::FILL);
+    paint->setAntiAlias(true);
+    paint->setColor(color);
+    return paint;
+  };
+  Color panel = s->t > 0 ? kPanelOpen : kPanel;
+  canvas->drawRect(Rect{0, 0, panelW, h}, fill(panel));
+
+  // The D-pad highlight shows only while the rail is open.
+  if (s->focused && s->t > 0 && !s->items.empty()) {
+    float const cy = rowCenter(*s, s->highlight, k);
+    float const inset = kHighlightInset * k;
+    float const half = (kRow / 2 - 2) * k;
+    float const r = kHighlightRadius * k;
+    Color glow = accent;
+    glow.a = s->t;
+    RRect const box{Rect{inset, cy - half, panelW - inset, cy + half},
+                    Point{r, r}, Point{r, r}, Point{r, r}, Point{r, r}};
+    canvas->drawRRect(box, fill(glow));
+  }
+
+  auto const stroke = graphicsModule_->makePaint();
+  stroke->setStyle(PaintStyle::STROKE);
+  stroke->setAntiAlias(true);
+  stroke->setStrokeCap(StrokeCap::ROUND);
+  stroke->setStrokeJoin(StrokeJoin::ROUND);
+  float const iconPx = kIcon * k;
+  stroke->setStrokeWidth(kStroke * iconPx / 24.0f);
+
+  for (std::size_t i = 0; i < s->items.size(); ++i) {
+    auto const& item = s->items[i];
+    float const cy = rowCenter(*s, static_cast<int>(i), k);
+    bool const active = item.id == s->activeId;
+    bool const lit = s->focused && s->t > 0 &&
+                     static_cast<int>(i) == s->highlight;
+    if (active) {
+      float const half = (kRow / 2 - 5) * k;
+      canvas->drawRect(Rect{0, cy - half, kActiveBar * k, cy + half},
+                       fill(accent));
+    }
+    stroke->setColor(active || lit ? kWhite : kIconIdle);
+    canvas->save();
+    canvas->translate(Point{kIconX * k, cy});
+    canvas->drawPath(iconPath(*s, item.icon, iconPx), stroke);
+    canvas->restore();
+    if (item.badge == "ok" || item.badge == "warn") {
+      canvas->drawCircle(Point{(kIconX + 5) * k, cy - 5 * k},
+                         kBadgeRadius * k,
+                         fill(item.badge == "ok" ? kOk : kWarn));
+    }
+  }
+}
+
+// ---- Focus and keys -------------------------------------------------------
+
+std::string AstraRailViewManager::accessibleLabel(IView* key) {
+  RailState* s = find(key);
+  if (!s || s->items.empty()) return "Navigation";
+  return s->items[s->highlight].label;
+}
+
+void AstraRailViewManager::onFocusChanged(IView* key, bool gained) {
+  RailState* s = find(key);
+  if (!s || s->focused == gained) return;
+  s->focused = gained;
+  if (gained) {
+    // Focus lands on the current destination, as on the screen behind.
+    for (std::size_t i = 0; i < s->items.size(); ++i) {
+      if (s->items[i].id == s->activeId) s->highlight = static_cast<int>(i);
+    }
+    if (accessibility_) accessibility_->invalidate(s->root);
+  }
+  setOpen(*s, gained);
+}
+
+bool AstraRailViewManager::onKey(IView* key, View<IUIKeyEvent> event) {
+  RailState* s = find(key);
+  if (!s) return false;
+  // Focus can leave without the listener hearing it; trust the live state.
+  bool const focused = focusManager_->getFocusState()->isFocused(s->root);
+  if (focused != s->focused) onFocusChanged(key, focused);
+  if (!focused) return false;
+  auto const state = event->getKeyStateEvent();
+  if (!state) return false;
+  std::string const code(state->keyCode().value);
+  KeyState const phase = state->state();
+  bool const down = phase == KeyState::DOWN;
+  bool const pressed = down || phase == KeyState::REPEAT;
+
+  if (code == KeyCode::UP.value || code == KeyCode::DOWN.value) {
+    if (pressed) {
+      if (!s->open) {
+        setOpen(*s, true);
+      } else {
+        moveHighlight(*s, code == KeyCode::UP.value ? -1 : 1);
+      }
+    }
+    return true;
+  }
+  if (code == KeyCode::SELECT.value || code == KeyCode::ENTER.value ||
+      code == KeyCode::OK.value) {
+    if (down && !s->items.empty()) {
+      std::string const id = s->items[s->highlight].id;
+      setOpen(*s, false);
+      emitString(*s, "onSelect", "id", id);
+    }
+    return true;
+  }
+  if (code == KeyCode::RIGHT.value) {
+    if (down) {
+      setOpen(*s, false);
+      emitString(*s, "onExit", "reason", "right");
+    }
+    return true;
+  }
+  if (code == KeyCode::BACK.value || code == KeyCode::ESC.value) {
+    if (down) {
+      setOpen(*s, false);
+      emitString(*s, "onExit", "reason", "back");
+    }
+    return true;
+  }
+  // Left has nowhere to go from the rail.
+  return code == KeyCode::LEFT.value;
+}
+
+void AstraRailViewManager::moveHighlight(RailState& s, int step) {
+  int const next = s.highlight + step;
+  // No wrap: the ends of the list stop the highlight.
+  if (next < 0 || next >= static_cast<int>(s.items.size())) return;
+  s.highlight = next;
+  if (accessibility_) accessibility_->invalidate(s.root);
+  s.layer->invalidate();
+}
+
+// ---- Opening and closing --------------------------------------------------
+
+void AstraRailViewManager::setOpen(RailState& s, bool open) {
+  if (s.open == open) return;
+  s.open = open;
+  emitExpanded(s, open);
+
+  // Stop listening and move the generation before cancelling, so the old
+  // animation's end report cannot restart this one.
+  if (s.animatorSubscription) s.animatorSubscription->unsubscribe();
+  ++s.gen;
+  if (s.animator) s.animator->cancel();
+
+  float const target = open ? 1.0f : 0.0f;
+  if (s.parked) {
+    s.t = target;
+    return;
+  }
+  auto const value = [this](float v) {
+    auto const b = viewModule_->makeAnimationValueBuilder();
+    b->floatValue(v);
+    return b->build();
+  };
+  // A part-way animation keeps its pace: the time left matches the distance.
+  int const ms = std::max(
+      1, static_cast<int>(std::lround(kOpenMs * std::fabs(target - s.t))));
+  auto const builder = viewModule_->makeAnimatorBuilder();
+  builder->duration(MonotonicDuration{0, ms * 1000000});
+  builder->interpolator(
+      viewModule_->makeInterpolatorModule()->makeEaseOutCubicInterpolator());
+  builder->animationBounds(value(s.t), value(target));
+  s.animator = builder->build();
+  s.animatorListener =
+      Ptr<RailAnimatorListener>::Make(this, s.root.get(), s.gen);
+  s.animatorSubscription =
+      s.animator->addAnimationListener(s.animatorListener);
+  s.animator->start();
+}
+
+void AstraRailViewManager::onAnimFrame(IView* key, std::uint32_t gen,
+                                       float t) {
+  RailState* s = find(key);
+  if (!s || gen != s->gen) return;
+  s->t = std::min(1.0f, std::max(0.0f, t));
+  layoutLabels(*s);
+  s->layer->invalidate();
+}
+
+void AstraRailViewManager::onAnimEnd(IView* key, std::uint32_t gen) {
+  RailState* s = find(key);
+  if (!s || gen != s->gen) return;
+  s->t = s->open ? 1.0f : 0.0f;
+  layoutLabels(*s);
+  s->layer->invalidate();
+}
+
+void AstraRailViewManager::emitString(RailState& s, char const* event,
+                                      char const* key,
+                                      std::string const& value) {
+  if (!context_) return;
+  auto const emitter = context_->getEventEmitter();
+  if (!emitter) return;
+  emitter->emitWithPayload(s.root, event,
+                           Ptr<RailPayload>::Make(key, value));
+}
+
+void AstraRailViewManager::emitExpanded(RailState& s, bool expanded) {
+  if (!context_) return;
+  auto const emitter = context_->getEventEmitter();
+  if (!emitter) return;
+  emitter->emitWithPayload(s.root, "onExpandedChange",
+                           Ptr<RailPayload>::Make("expanded", expanded));
+}
+
+// ---- Lifetime -------------------------------------------------------------
+
+void AstraRailViewManager::onMounted(IView* key) {
+  RailState* s = find(key);
+  if (!s) return;
+  // A listener added before the view joined the window may never be called.
+  if (s->focusSubscription) s->focusSubscription->unsubscribe();
+  s->focusSubscription =
+      focusManager_->addFocusChangeListener(s->root, s->focusListener);
+  if (!s->parked) return;
+  s->parked = false;
+  parked_.erase(std::remove(parked_.begin(), parked_.end(), key),
+                parked_.end());
+  layout(*s);
+}
+
+void AstraRailViewManager::onUnmounted(IView* key) { park(key); }
+
+void AstraRailViewManager::park(IView* key) {
+  RailState* s = find(key);
+  if (!s || s->parked) return;
+  s->parked = true;
+  if (s->animatorSubscription) s->animatorSubscription->unsubscribe();
+  ++s->gen;
+  if (s->animator) s->animator->cancel();
+  s->focused = false;
+  s->open = false;
+  s->t = 0;
+  s->icons.clear();
+  parked_.push_back(key);
+  sweepParked();
+}
+
+void AstraRailViewManager::sweepParked() {
+  while (parked_.size() > kMaxParked) {
+    IView* const key = parked_.front();
+    parked_.pop_front();
+    auto const it = rails_.find(key);
+    if (it == rails_.end()) continue;
+    auto& s = *it->second;
+    if (s.lifecycleSubscription) s.lifecycleSubscription->unsubscribe();
+    if (s.focusSubscription) s.focusSubscription->unsubscribe();
+    if (s.animatorSubscription) s.animatorSubscription->unsubscribe();
+    rails_.erase(it);
+  }
+}
+
+}  // namespace astrahome

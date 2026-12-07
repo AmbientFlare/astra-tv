@@ -1,6 +1,7 @@
 #include "ViewManagerFactory.h"
 
 #include "card/AstraCardArtViewManager.h"
+#include "rail/AstraRailViewManager.h"
 #include "stage/AstraStageViewManager.h"
 
 #include <apmf/component.h>
@@ -23,6 +24,9 @@ apmf::Ptr<IViewManager> ViewManagerFactory::makeViewManager(
   if (name == "AstraCardArt") {
     return apmf::Ptr<AstraCardArtViewManager>::Make(viewModule,
                                                     graphicsModule);
+  }
+  if (name == "AstraRail") {
+    return apmf::Ptr<AstraRailViewManager>::Make(viewModule, graphicsModule);
   }
   if (name == "AstraStage") {
     return apmf::Ptr<AstraStageViewManager>::Make(viewModule, graphicsModule);

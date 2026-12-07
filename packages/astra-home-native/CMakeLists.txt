@@ -23,6 +23,7 @@ kepler_add_idl_import_library(
 kepler_add_library(${LIB_NAME} SHARED
   kepler/ViewManagerFactory.cpp
   kepler/card/AstraCardArtViewManager.cpp
+  kepler/rail/AstraRailViewManager.cpp
   kepler/stage/AstraStageViewManager.cpp
 )
 # The UI toolkit finds a component by loading <component path>.so.

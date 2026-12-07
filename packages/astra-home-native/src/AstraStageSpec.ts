@@ -41,7 +41,7 @@ register(NAME, {
   uiViewClassName: NAME,
   bubblingEventTypes: {},
   directEventTypes: {
-    topOnFullyDrawn: {registrationName: 'onFullyDrawn'},
+    topFullyDrawn: {registrationName: 'onFullyDrawn'},
   },
   validAttributes: {
     hasItem: true,
