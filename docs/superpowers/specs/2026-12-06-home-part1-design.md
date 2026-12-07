@@ -161,7 +161,7 @@ The safe zone is applied at the root: 24 dp left and right, 16 dp top and bottom
    Requests are sized to the card: Jellyfin `fillWidth` and `fillHeight` at 2× the dp size, `quality=80`. Full-size posters are never decoded.
 
 3. **`<AstraRail>`** is the left rail, a **focusable** native view. It owns:
-   - **Shape (revised 2026-12-06 after the owner viewed it on a 30-inch TV from 7 ft):** a self-contained rounded panel (18 dp radius, 1 dp hairline border) that floats 8 dp in from the safe zone, is sized to its items and centred vertically. A hairline divides the main and bottom groups. Rows are 40 dp, shrinking to no less than 30 dp only when the items cannot fit. Icons are 24 dp, labels 16 dp. The view is 228 dp wide (`RAIL_EXPANDED`), and the content leaves 64 dp (`RAIL_COLLAPSED`) for it.
+   - **Shape (revised 2026-12-06 after the owner viewed it on a 30-inch TV from 7 ft):** a self-contained rounded panel (18 dp radius, 1 dp hairline border) that floats 8 dp in from the safe zone, is sized to its items and centred vertically. A hairline divides the main and bottom groups. Rows are 40 dp, shrinking to no less than 30 dp only when the items cannot fit. Icons are 24 dp, labels 16 dp. The bottom group is pinned to the panel's foot; when the items cannot fit, only the main group scrolls, and a row that would be cut off is not drawn. The view is 228 dp wide (`RAIL_EXPANDED`), and the content leaves 64 dp (`RAIL_COLLAPSED`) for it.
    - **Collapsed state:** 56 dp wide, monochrome icons only.
    - **Expanding:** it opens to 220 dp when focus enters. The expansion is a clip and translate animation of about 180 ms on the native animator. The panel **overlays** the rows, with a background panel and a scrim over the content, so nothing re-lays-out.
    - **Up and Down inside the rail:** handled natively, with its own focus highlight. JavaScript is not involved.
@@ -219,9 +219,9 @@ The safe zone is applied at the root: 24 dp left and right, 16 dp top and bottom
 
 | # | Row | Shape | Source |
 |---|---|---|---|
-| 1 | Continue Watching & Next Up | 16:9, 140 × 79 dp, 8 dp gutter | merged, see below |
+| 1 | Continue Watching & Next Up | 16:9, 176 × 99 dp, 8 dp gutter | merged, see below |
 | – | On Now | existing live TV channel cards | only when live TV exists and the row is enabled |
-| 2 | Recently Added Movies | 2:3, 80 × 120 dp | `getLatestItems` |
+| 2 | Recently Added Movies | 2:3, 100 × 150 dp | `getLatestItems` |
 | 3 | Recently Added TV Shows | 2:3 | `getLatestItems` |
 | 4… | Pinned collections and playlists | 2:3 | one row per pin |
 | … | Favorites | 2:3 | hidden when empty |

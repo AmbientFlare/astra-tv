@@ -468,22 +468,37 @@ RailGeometry AstraRailViewManager::geometry(RailState const& s,
   g.scroll = std::clamp(s.scroll, 0.0f, g.maxScroll);
   g.top = std::max(0.0f, (height - g.height) / 2);
   g.firstBottom = count - bottomCount;
+  // The bottom group stays pinned to the panel's foot; only the main group
+  // scrolls, inside the space above it.
+  g.mainBottom = g.top + g.height - kEdge - g.gap - g.row * bottomCount;
   return g;
 }
 
 float AstraRailViewManager::rowCenter(RailState const& s, RailGeometry const& g,
                                       int index) const {
-  // Bottom items come after the main ones in the list JS sends.
-  float const gap = s.items[index].bottom ? g.gap : 0;
-  return g.top + kEdge + gap + g.row * index + g.row / 2 - g.scroll;
+  // Bottom items come after the main ones in the list JS sends, and are
+  // pinned to the foot of the panel.
+  if (s.items[index].bottom) {
+    int const count = static_cast<int>(s.items.size());
+    return g.top + g.height - kEdge - g.row * (count - index) + g.row / 2;
+  }
+  return g.top + kEdge + g.row * index + g.row / 2 - g.scroll;
+}
+
+bool AstraRailViewManager::rowShown(RailState const& s, RailGeometry const& g,
+                                    int index) const {
+  if (s.items[index].bottom) return true;
+  float const cy = rowCenter(s, g, index);
+  return cy - g.row / 2 >= g.top + kEdge - 0.5f &&
+         cy + g.row / 2 <= g.mainBottom + 0.5f;
 }
 
 void AstraRailViewManager::revealHighlight(RailState& s) {
-  if (s.items.empty()) return;
+  if (s.items.empty() || s.items[s.highlight].bottom) return;
   RailGeometry const g = geometry(s, scaleOf(s));
   float const row = rowCenter(s, g, s.highlight);
   float const first = g.top + kEdge + g.row / 2;
-  float const last = std::max(first, g.top + g.height - kEdge - g.row / 2);
+  float const last = std::max(first, g.mainBottom - g.row / 2);
   s.scroll = std::clamp(g.scroll + row - std::clamp(row, first, last),
                         0.0f, g.maxScroll);
 }
@@ -507,8 +522,7 @@ void AstraRailViewManager::layoutLabels(RailState& s) {
   for (std::size_t i = 0; i < s.items.size(); ++i) {
     auto& item = s.items[i];
     float const cy = rowCenter(s, g, static_cast<int>(i));
-    bool const visible = s.t > 0.01f && cy - g.row / 2 >= g.top + kEdge - 0.5f &&
-        cy + g.row / 2 <= g.top + g.height - kEdge + 0.5f;
+    bool const visible = s.t > 0.01f && rowShown(s, g, static_cast<int>(i));
     if (!visible) {
       if (item.text) show(item.text, false);
       continue;
@@ -667,7 +681,7 @@ void AstraRailViewManager::draw(IView* key, View<ICanvas> canvas) {
   canvas->save();
   canvas->clipRect(Rect{left, top + kEdge * k, left + panelW, bottom - kEdge * k});
   if (g.gap > 0) {
-    float const y = (g.top + kEdge + g.row * g.firstBottom + g.gap / 2 - g.scroll) * k;
+    float const y = (g.mainBottom + g.gap / 2) * k;
     float const pad = 12.0f * k;
     canvas->drawRect(Rect{left + pad, y - 0.5f * k, left + panelW - pad,
                           y + 0.5f * k},
@@ -675,7 +689,8 @@ void AstraRailViewManager::draw(IView* key, View<ICanvas> canvas) {
   }
 
   // The D-pad highlight shows only while the rail is open.
-  if (s->focused && s->t > 0 && !s->items.empty()) {
+  if (s->focused && s->t > 0 && !s->items.empty() &&
+      rowShown(*s, g, s->highlight)) {
     float const cy = rowCenter(*s, g, s->highlight) * k;
     float const inset = kHighlightInset * k;
     float const half = (g.row / 2 - 3) * k;
@@ -699,7 +714,7 @@ void AstraRailViewManager::draw(IView* key, View<ICanvas> canvas) {
   for (std::size_t i = 0; i < s->items.size(); ++i) {
     auto const& item = s->items[i];
     float const cy = rowCenter(*s, g, static_cast<int>(i)) * k;
-    if (cy < top || cy > bottom) continue;
+    if (!rowShown(*s, g, static_cast<int>(i))) continue;
     bool const active = item.id == s->activeId;
     bool const lit = s->focused && s->t > 0 &&
                      static_cast<int>(i) == s->highlight;

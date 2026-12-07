@@ -74,6 +74,7 @@ struct RailGeometry {
   float scroll{0};  // offset within the panel's item list
   float maxScroll{0};
   int firstBottom{0};
+  float mainBottom{0};  // foot of the scrolling main group
 };
 
 // Everything one <AstraRail> draws, keyed by its root view.
@@ -152,6 +153,8 @@ struct AstraRailViewManager
   void layoutLabels(RailState& s);
   RailGeometry geometry(RailState const& s, float k) const;
   float rowCenter(RailState const& s, RailGeometry const& g, int index) const;
+  // Whether a row sits wholly inside its group's visible area.
+  bool rowShown(RailState const& s, RailGeometry const& g, int index) const;
   void revealHighlight(RailState& s);
   void setOpen(RailState& s, bool open);
   void moveHighlight(RailState& s, int step);
