@@ -1,5 +1,5 @@
 import React from 'react';
-import {fireEvent, render, waitFor} from '@testing-library/react-native';
+import {act, fireEvent, render, waitFor} from '@testing-library/react-native';
 
 import {LiveTvScreen, nowAndNext} from '../src/screens/LiveTvScreen';
 import {
@@ -7,6 +7,7 @@ import {
   getGuidePrograms,
   getLiveTvChannels,
   getNextPrograms,
+  getOnNowPrograms,
 } from '../src/services/jellyfin/liveTv';
 import {ServerProfile} from '../src/services/storage';
 
@@ -27,6 +28,7 @@ jest.mock('../src/services/jellyfin/liveTv', () => ({
   getGuidePrograms: jest.fn(),
   getLiveTvChannels: jest.fn(),
   getNextPrograms: jest.fn(),
+  getOnNowPrograms: jest.fn(),
 }));
 
 const profile = {
@@ -62,6 +64,9 @@ beforeEach(() => {
   (getNextPrograms as jest.Mock).mockResolvedValue({
     'ch-1': program('p2', 'Cheers', 20, 50),
   });
+  (getOnNowPrograms as jest.Mock).mockResolvedValue([
+    {...program('p1', 'Family Ties', -10, 20), channel},
+  ]);
   (getGuidePrograms as jest.Mock).mockResolvedValue({
     'ch-1': [
       {...program('p1', 'Family Ties', -10, 20), overview: 'Alex runs.'},
@@ -71,24 +76,21 @@ beforeEach(() => {
 });
 
 describe('LiveTvScreen', () => {
-  it('lists channels with what is on now and next', async () => {
+  it('shows On Now cards and tunes the selected channel', async () => {
     const screen = render(
-      <LiveTvScreen onBack={jest.fn()} serverProfile={profile} />,
+      <LiveTvScreen
+        onBack={jest.fn()}
+        onSelectChannel={jest.fn()}
+        serverProfile={profile}
+      />,
     );
-    fireEvent.press(screen.getByTestId('livetv-view-channels'));
-
-    expect(await screen.findByTestId('livetv-channel-ch-1')).toBeTruthy();
+    expect(await screen.findByTestId('home-card-on-now:p1')).toBeTruthy();
     expect(await screen.findByText('Family Ties')).toBeTruthy();
-    expect(screen.getByText('315')).toBeTruthy();
-    expect(screen.getByText('Family Ties Channel')).toBeTruthy();
-    expect(await screen.findByText('Cheers')).toBeTruthy();
+    expect(screen.getByText(/Family Ties Channel · Ends/)).toBeTruthy();
     expect(screen.getByText('1 channel')).toBeTruthy();
-    expect(getNextPrograms).toHaveBeenCalledWith(
+    expect(getOnNowPrograms).toHaveBeenCalledWith(
       expect.objectContaining({userId: 'user'}),
-      ['ch-1'],
     );
-
-    fireEvent.press(screen.getByTestId('livetv-view-guide'));
   });
 
   it('offers only the filters the server has channels for', async () => {
@@ -109,6 +111,7 @@ describe('LiveTvScreen', () => {
   });
 
   it('says so when a filter has no channels', async () => {
+    (getOnNowPrograms as jest.Mock).mockResolvedValue([]);
     (getLiveTvChannels as jest.Mock).mockResolvedValue({
       items: [],
       startIndex: 0,
@@ -146,8 +149,7 @@ describe('LiveTvScreen', () => {
       />,
     );
 
-    fireEvent.press(screen.getByTestId('livetv-view-channels'));
-    fireEvent.press(await screen.findByTestId('livetv-channel-ch-1'));
+    fireEvent.press(await screen.findByTestId('home-card-on-now:p1'));
 
     expect(onSelectChannel).toHaveBeenCalledWith(
       expect.objectContaining({id: 'ch-1'}),
@@ -168,12 +170,30 @@ describe('LiveTvScreen', () => {
       />,
     );
 
-    expect(await screen.findByTestId('livetv-guide-row-ch-1')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('livetv-view-guide'));
+    expect(await screen.findByTestId('livetv-guide-screen')).toBeTruthy();
     await waitFor(() => expect(getGuidePrograms).toHaveBeenCalled());
+    const grid = screen
+      .getAllByTestId('native-host')
+      .find((host) => typeof host.props.cellsData === 'string');
+    expect(grid?.props.channelsData).toContain('Family Ties Channel');
+    expect(grid?.props.cellsData).toContain('Cheers');
+    const currentCellId = String(grid?.props.cellsData)
+      .split('\n')
+      .map((line) => line.split('\t'))
+      .find(([, id]) => id?.includes(':p1:'))?.[1];
+    expect(currentCellId).toBeTruthy();
+    act(() => {
+      grid?.props.onFocusProgram({
+        nativeEvent: {cellId: currentCellId, channelIndex: 0, time: now},
+      });
+    });
     expect(await screen.findByText('Alex runs.')).toBeTruthy();
-    expect(screen.getAllByText('Cheers').length).toBeGreaterThan(0);
-
-    fireEvent.press(screen.getByTestId('livetv-guide'));
+    act(() => {
+      grid?.props.onSelectProgram({
+        nativeEvent: {cellId: currentCellId, channelIndex: 0, time: now},
+      });
+    });
 
     expect(onSelectChannel).toHaveBeenCalledWith(
       expect.objectContaining({id: 'ch-1'}),
@@ -181,34 +201,24 @@ describe('LiveTvScreen', () => {
     );
   });
 
-  it('shows the channel name when its logo fails to load', async () => {
+  it('passes channel identity and logo into the native guide grid', async () => {
     (getLiveTvChannels as jest.Mock).mockResolvedValue({
       items: [{...channel, imageUrl: 'http://server/broken-logo'}],
       startIndex: 0,
       totalCount: 1,
     });
-    const {Image} = require('react-native');
     const screen = render(
       <LiveTvScreen onBack={jest.fn()} serverProfile={profile} />,
     );
 
-    expect(await screen.findByTestId('livetv-guide-row-ch-1')).toBeTruthy();
-    const namesShown = screen.queryAllByText('Family Ties Channel').length;
-    const brokenLogos = () =>
-      screen
-        .UNSAFE_queryAllByType(Image)
-        .filter(
-          (image: {props: {source?: {uri?: string}}}) =>
-            image.props.source?.uri === 'http://server/broken-logo',
-        );
-    expect(brokenLogos()).toHaveLength(1);
-
-    fireEvent(brokenLogos()[0], 'error');
-
-    await waitFor(() => expect(brokenLogos()).toHaveLength(0));
-    expect(screen.getAllByText('Family Ties Channel')).toHaveLength(
-      namesShown + 1,
-    );
+    fireEvent.press(screen.getByTestId('livetv-view-guide'));
+    expect(await screen.findByTestId('livetv-guide-screen')).toBeTruthy();
+    await waitFor(() => expect(getGuidePrograms).toHaveBeenCalled());
+    const grid = screen
+      .getAllByTestId('native-host')
+      .find((host) => typeof host.props.channelsData === 'string');
+    expect(grid?.props.channelsData).toContain('Family Ties Channel');
+    expect(grid?.props.channelsData).toContain('http://server/broken-logo');
   });
 });
 

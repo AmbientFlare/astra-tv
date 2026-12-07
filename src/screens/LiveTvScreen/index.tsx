@@ -7,14 +7,7 @@
  * screen reads the /LiveTv endpoints instead.
  */
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  Image,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
 import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {FocusableItem} from '../../components/FocusableItem';
 import {
@@ -23,11 +16,12 @@ import {
   getAvailableLiveTvFilters,
   getLiveTvChannels,
   getNextPrograms,
+  getOnNowPrograms,
   LiveTvChannel,
   LiveTvFilter,
   LiveTvProgram,
   LiveTvSession,
-  programProgress,
+  OnNowProgram,
 } from '../../services/jellyfin/liveTv';
 import {ServerProfile} from '../../services/storage';
 import type {JellyfinMediaItem} from '../../services/jellyfin/types';
@@ -35,6 +29,8 @@ import {RecordingsView} from './RecordingsView';
 import {MessageKey, t, tn} from '../../i18n';
 import {LiveTvGuide} from './LiveTvGuide';
 import {colors} from '../../theme';
+import {OnNowGrid} from './OnNowGrid';
+import {orderOnNow} from './onNow';
 
 interface Props {
   onBack: () => void;
@@ -61,11 +57,11 @@ const CLOCK_TICK_MS = 30_000;
 // The live player's banner uses it too, so it lives with the service.
 export {formatClockTime};
 
-type LiveTvView = 'channels' | 'guide' | 'recordings';
+type LiveTvView = 'onNow' | 'guide' | 'recordings';
 
 // Playing a channel leaves this screen, so coming back mounts it fresh. These
 // bring the viewer back to the view and channel they left from.
-let rememberedView: LiveTvView = 'guide';
+let rememberedView: LiveTvView = 'onNow';
 let rememberedChannelId: string | undefined;
 
 /**
@@ -97,8 +93,10 @@ export const LiveTvScreen = ({
   // The guide takes focus when it is opened or returned to, but not when a
   // filter changes under it; focus stays on the filter then, as in the list.
   const guideTakesFocus = useRef(view === 'guide');
+  const guideHeaderRef = useRef<any>(null);
   const [filters, setFilters] = useState<LiveTvFilter[]>(['all']);
   const [channels, setChannels] = useState<LiveTvChannel[]>([]);
+  const [onNowPrograms, setOnNowPrograms] = useState<OnNowProgram[]>([]);
   const [nextPrograms, setNextPrograms] = useState<
     Record<string, LiveTvProgram>
   >({});
@@ -107,6 +105,7 @@ export const LiveTvScreen = ({
   const [errorText, setErrorText] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [canRecord, setCanRecord] = useState(false);
+  const [onNowLoading, setOnNowLoading] = useState(false);
 
   // Guards against overlapping page requests and against a late response
   // from a filter the user has already left.
@@ -151,6 +150,24 @@ export const LiveTvScreen = ({
         // Without the counts, All is still there.
       });
 
+    return () => {
+      active = false;
+    };
+  }, [session]);
+
+  useEffect(() => {
+    let active = true;
+    setOnNowLoading(true);
+    getOnNowPrograms(session)
+      .then((programs) => {
+        if (active) setOnNowPrograms(orderOnNow(programs));
+      })
+      .catch(() => {
+        if (active) setOnNowPrograms([]);
+      })
+      .finally(() => {
+        if (active) setOnNowLoading(false);
+      });
     return () => {
       active = false;
     };
@@ -300,7 +317,7 @@ export const LiveTvScreen = ({
         <TVFocusGuideView style={styles.tabs}>
           {(isRecordings ? [] : filters).map((entry) => (
             <FocusableItem
-              hasTVPreferredFocus={view === 'channels' && entry === 'all'}
+              hasTVPreferredFocus={view === 'onNow' && entry === 'all'}
               key={entry}
               onPress={() => {
                 guideTakesFocus.current = false;
@@ -313,13 +330,18 @@ export const LiveTvScreen = ({
           ))}
         </TVFocusGuideView>
         <TVFocusGuideView style={styles.views}>
-          {(['guide', 'channels', 'recordings'] as const).map((entry) => (
+          {(['onNow', 'guide', 'recordings'] as const).map((entry) => (
             <FocusableItem
+              focusRef={entry === 'guide' ? guideHeaderRef : undefined}
               key={entry}
               onPress={() => changeView(entry)}
               style={[styles.tab, view === entry && styles.tabActive]}
               testID={`livetv-view-${entry}`}>
-              <Text style={styles.tabText}>{t(`liveTv.view.${entry}`)}</Text>
+              <Text style={styles.tabText}>
+                {entry === 'onNow'
+                  ? t('home.onNow')
+                  : t(`liveTv.view.${entry}`)}
+              </Text>
             </FocusableItem>
           ))}
         </TVFocusGuideView>
@@ -342,8 +364,10 @@ export const LiveTvScreen = ({
           <LiveTvGuide
             canRecord={canRecord}
             channels={channelsWithNext}
+            totalChannels={totalCount}
             hasTVPreferredFocus={guideTakesFocus.current}
             initialChannelId={rememberedChannelId}
+            headerFocusRef={guideHeaderRef}
             key={filter}
             now={now}
             onNeedMore={loadMore}
@@ -352,128 +376,38 @@ export const LiveTvScreen = ({
           />
         ) : null
       ) : (
-        <FlatList
-          contentContainerStyle={styles.listContent}
-          data={channels}
-          extraData={[nextPrograms, now]}
-          initialNumToRender={8}
-          key={filter}
-          keyExtractor={(channel) => channel.id}
-          maxToRenderPerBatch={8}
-          onEndReached={loadMore}
-          onEndReachedThreshold={0.6}
-          removeClippedSubviews={true}
-          renderItem={({item}) => (
-            <ChannelRow
-              channel={withNext(item)}
-              now={now}
-              onPress={() => selectChannel(item)}
-            />
-          )}
-          windowSize={7}
+        <OnNowGrid
+          programs={onNowPrograms}
+          now={now}
+          onSelect={(program) => {
+            rememberedChannelId = program.channel.id;
+            const onNowChannels = Array.from(
+              new Map(
+                onNowPrograms.map((entry) => [entry.channel.id, entry.channel]),
+              ).values(),
+            );
+            onSelectChannel?.(program.channel, onNowChannels);
+          }}
         />
       )}
 
-      {isLoading && !isRecordings ? (
+      {(isLoading || onNowLoading) && !isRecordings ? (
         <ActivityIndicator style={styles.spinner} />
       ) : null}
       {errorText && !isRecordings ? (
         <Text style={styles.error}>{errorText}</Text>
       ) : null}
-      {!isRecordings && !isLoading && !errorText && !channels.length ? (
+      {!isRecordings &&
+      !onNowLoading &&
+      !isLoading &&
+      !errorText &&
+      !channels.length &&
+      !onNowPrograms.length ? (
         <Text style={styles.status}>
           {filter === 'all' ? t('liveTv.noChannels') : t('liveTv.noneInFilter')}
         </Text>
       ) : null}
     </View>
-  );
-};
-
-const ChannelRow = ({
-  channel,
-  now,
-  onPress,
-}: {
-  channel: LiveTvChannel;
-  now: number;
-  onPress: () => void;
-}) => {
-  const {current, next} = nowAndNext(channel, now);
-  const [logoFailed, setLogoFailed] = useState(false);
-  useEffect(() => setLogoFailed(false), [channel.imageUrl]);
-
-  return (
-    <FocusableItem
-      onPress={onPress}
-      style={styles.row}
-      testID={`livetv-channel-${channel.id}`}>
-      <Text numberOfLines={1} style={styles.number}>
-        {channel.number ?? ''}
-      </Text>
-      {channel.imageUrl && !logoFailed ? (
-        <Image
-          onError={() => setLogoFailed(true)}
-          resizeMode="contain"
-          source={{uri: channel.imageUrl}}
-          style={styles.logo}
-        />
-      ) : (
-        <View style={[styles.logo, styles.placeholder]}>
-          <Text numberOfLines={1} style={styles.placeholderText}>
-            {channel.name.slice(0, 1).toUpperCase()}
-          </Text>
-        </View>
-      )}
-      <View style={styles.rowText}>
-        <Text numberOfLines={1} style={styles.channelName}>
-          {channel.isFavorite ? '★ ' : ''}
-          {channel.name}
-        </Text>
-        {current ? (
-          <>
-            <Text numberOfLines={1} style={styles.programName}>
-              {current.episodeTitle
-                ? `${current.name} · ${current.episodeTitle}`
-                : current.name}
-            </Text>
-            <View style={styles.progressRow}>
-              <Text style={styles.time}>
-                {formatClockTime(current.startTime)}
-              </Text>
-              <View style={styles.progressTrack}>
-                <View
-                  style={[
-                    styles.progressFill,
-                    {
-                      width: `${Math.round(
-                        programProgress(current, now) * 100,
-                      )}%`,
-                    },
-                  ]}
-                />
-              </View>
-              <Text style={styles.time}>
-                {formatClockTime(current.endTime)}
-              </Text>
-            </View>
-          </>
-        ) : (
-          <Text style={styles.noGuide}>{t('liveTv.noGuide')}</Text>
-        )}
-      </View>
-      <View style={styles.nextColumn}>
-        {next ? (
-          <>
-            <Text style={styles.nextLabel}>
-              {t('liveTv.nextAt', {time: formatClockTime(next.startTime)})}
-            </Text>
-            <Text numberOfLines={2} style={styles.nextName}>
-              {next.name}
-            </Text>
-          </>
-        ) : null}
-      </View>
-    </FocusableItem>
   );
 };
 
@@ -499,54 +433,6 @@ const styles = StyleSheet.create({
   pill: {borderRadius: 4, paddingHorizontal: 9, paddingVertical: 4},
   pillText: {color: colors.text.secondary, fontSize: 9},
   count: {color: colors.text.faint, fontSize: 7.5, marginBottom: 5},
-  listContent: {paddingBottom: 12},
-  row: {
-    alignItems: 'center',
-    backgroundColor: colors.surface.sunken,
-    borderRadius: 5,
-    flexDirection: 'row',
-    marginVertical: 2,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-  },
-  number: {
-    color: colors.text.muted,
-    fontSize: 9,
-    fontWeight: '600',
-    textAlign: 'right',
-    width: 32,
-  },
-  logo: {
-    backgroundColor: colors.surface.card,
-    borderRadius: 3,
-    height: 27,
-    marginHorizontal: 8,
-    width: 48,
-  },
-  placeholder: {alignItems: 'center', justifyContent: 'center'},
-  placeholderText: {color: colors.text.accent, fontSize: 12, fontWeight: '700'},
-  rowText: {flex: 1},
-  channelName: {color: colors.text.muted, fontSize: 7.5},
-  programName: {color: colors.text.primary, fontSize: 9.5, fontWeight: '600'},
-  progressRow: {alignItems: 'center', flexDirection: 'row', marginTop: 2},
-  progressTrack: {
-    backgroundColor: colors.fill.trackSolid,
-    borderRadius: 1,
-    flex: 1,
-    height: 2,
-    marginHorizontal: 5,
-    maxWidth: 180,
-  },
-  progressFill: {
-    backgroundColor: colors.fill.accent,
-    borderRadius: 1,
-    height: 2,
-  },
-  time: {color: colors.text.muted, fontSize: 7},
-  noGuide: {color: colors.text.faint, fontSize: 8, marginTop: 1},
-  nextColumn: {marginLeft: 8, width: 140},
-  nextLabel: {color: colors.text.faint, fontSize: 7},
-  nextName: {color: colors.text.secondary, fontSize: 8},
   spinner: {marginTop: 6},
   status: {color: colors.text.muted, fontSize: 9, marginTop: 6},
   error: {color: colors.text.error, fontSize: 8.5, marginTop: 6},
