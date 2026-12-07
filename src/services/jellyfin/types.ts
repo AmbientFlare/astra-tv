@@ -51,6 +51,10 @@ export interface JellyfinMediaItem {
    */
   locationType?: string;
   imageUrl?: string;
+  /** Width over height of the Primary image, when the server knows it. */
+  primaryImageAspectRatio?: number;
+  /** The wide Thumb image at hero size, when the item has one. */
+  thumbUrl?: string;
   backdropUrl?: string;
   communityRating?: number | null;
   criticsRating?: number;

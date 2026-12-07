@@ -175,6 +175,28 @@ export const getLatestItems = async (
   return response.map((item) => mapItem(baseUrl, accessToken, item));
 };
 
+/**
+ * Up to ten random titles of one type from one library, with the art the Home
+ * hero chooses between. The server's parental controls still apply.
+ */
+export const getRandomTitles = (
+  serverUrl: string,
+  accessToken: string,
+  userId: string,
+  parentId: string,
+  itemType: 'Movie' | 'Series',
+) =>
+  getItemCollection(serverUrl, accessToken, `/Users/${userId}/Items`, {
+    ParentId: parentId,
+    IncludeItemTypes: itemType,
+    Recursive: true,
+    SortBy: 'Random',
+    Limit: 10,
+    Fields: itemFields,
+    ImageTypeLimit: 1,
+    EnableImageTypes: 'Primary,Backdrop,Thumb,Logo',
+  });
+
 export const getSimilarItems = (
   serverUrl: string,
   accessToken: string,

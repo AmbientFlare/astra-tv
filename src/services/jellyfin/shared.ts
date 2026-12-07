@@ -117,6 +117,7 @@ export const mapItem = (
     ParentLogoImageTag?: string;
     ParentLogoItemId?: string;
     BackdropImageTags?: string[];
+    PrimaryImageAspectRatio?: number;
     ChildCount?: number;
     Chapters?: Array<{Name?: string; StartPositionTicks?: number}>;
     IsFolder?: boolean;
@@ -183,6 +184,16 @@ export const mapItem = (
     startPositionTicks: chapter.StartPositionTicks ?? 0,
   })),
   imageUrl: cardImageUrl(baseUrl, accessToken, item, imageType),
+  primaryImageAspectRatio: item.PrimaryImageAspectRatio,
+  thumbUrl:
+    item.Id && item.ImageTags?.Thumb
+      ? buildUrl(baseUrl, `/Items/${item.Id}/Images/Thumb`, {
+          fillWidth: 1280,
+          quality: 85,
+          tag: item.ImageTags.Thumb,
+          ...tokenQuery(accessToken),
+        })
+      : undefined,
   backdropUrl:
     item.Id && item.BackdropImageTags?.[0]
       ? buildUrl(baseUrl, `/Items/${item.Id}/Images/Backdrop/0`, {
