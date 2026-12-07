@@ -89,7 +89,13 @@ export type SetupFailKind =
   | 'serverError'
   | 'other';
 export type SetupUsageName =
-  | `setup.step.${'serverType' | 'server' | 'authMethod' | 'code' | 'password'}`
+  | `setup.step.${
+      | 'serverType'
+      | 'server'
+      | 'tailscale'
+      | 'authMethod'
+      | 'code'
+      | 'password'}`
   | `setup.fail.${'connect' | 'signIn' | 'quickConnect'}.${SetupFailKind}`
   | 'setup.connected';
 

@@ -212,6 +212,21 @@ export const pt: Messages = {
   'settings.accounts': 'Contas',
   'settings.lastUsedOn': 'Último uso em {date}',
   'settings.server': 'Servidor',
+  'settings.changeAddress': 'Alterar endereço',
+  'settings.changeAddressHint':
+    'Use quando o servidor mudar de endereço ou de túnel. O novo endereço é testado primeiro, e o servidor mantém o nome, os usuários e os logins.',
+  'settings.testAndSave': 'Testar e salvar',
+  'settings.testAndSaveHint':
+    'Verifica se o novo endereço chega ao mesmo servidor',
+  'settings.addressTesting': 'Testando o novo endereço…',
+  'settings.addressSaved': 'Salvo. Este servidor agora usa {address}',
+  'settings.addressUnchanged': 'Esse já é o endereço deste servidor.',
+  'settings.addressOtherServer':
+    'Um servidor respondeu nesse endereço, mas não aceitou seu login. Pode ser outro servidor.',
+  'settings.viaTailscale': 'Pelo Tailscale',
+  'settings.direct': 'Conexão direta',
+  'tailscale.idle':
+    'Desconectado. Conecta quando você usa um servidor da sua tailnet.',
   'settings.removeServer': 'Remover servidor',
   'settings.removesItsUser': 'remove o usuário salvo',
   'settings.removesAllUsers': 'remove todos os usuários salvos',
@@ -316,6 +331,31 @@ export const pt: Messages = {
   'settings.skipAsk': 'Perguntar',
   'settings.skipAuto': 'Pular automaticamente',
   'settings.skipIgnore': 'Ignorar',
+  'settings.tailscale': 'Tailscale',
+  'tailscale.hint': 'Acesse seu servidor pela sua tailnet',
+  'tailscale.enable': 'Usar Tailscale',
+  'tailscale.enableHint':
+    'Servidores da sua tailnet se conectam por ele. Os outros sempre se conectam diretamente.',
+  'tailscale.off': 'Desativado',
+  'tailscale.starting': 'Conectando…',
+  'tailscale.connected': 'Conectado como {ip}',
+  'tailscale.approve': 'Aguardando aprovação',
+  'tailscale.failed': 'Não foi possível conectar: {error}',
+  'tailscale.scan': 'Escaneie com o celular para aprovar esta TV',
+  'tailscale.orVisit': 'Ou abra {url}',
+  'tailscale.device': 'Nome do dispositivo: {name}',
+  'tailscale.howTo':
+    'Adicione o servidor pelo endereço ou nome do Tailscale, por exemplo http://100.x.y.z:8096 ou http://meu-servidor:8096. Um endereço de LAN em outro local também funciona quando um dispositivo de lá compartilha essa rede como rota de sub-rede.',
+  'tailscale.signOut': 'Sair do Tailscale',
+  'tailscale.signOutHint': 'Usar outra tailnet ou outra conta',
+  'tailscale.signOutConfirm': 'Sair do Tailscale?',
+  'tailscale.signOutBody':
+    'Os servidores da sua tailnet param de funcionar até esta TV entrar de novo. Você pode remover o dispositivo antigo {name} no console de administração do Tailscale.',
+  'setup.tailscaleButton': 'Conectar com o Tailscale',
+  'setup.tailscaleTitle': 'Conectar com o Tailscale',
+  'setup.tailscaleSubtitle':
+    'Para um servidor que você acessa pelo Tailscale. Entre na sua tailnet com esta TV e depois digite o endereço ou nome do Tailscale do servidor.',
+  'setup.tailscaleContinue': 'Continuar',
   'settings.about': 'Sobre',
   'about.build': 'Build: {build}',
   'about.buildDate': 'Data do build: {date}',

@@ -2,6 +2,7 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Keyboard, StyleSheet, Text, View} from 'react-native';
 import {TextInput, TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {FocusableItem} from '../../components/FocusableItem';
+import {TailscaleSignIn} from '../../components/TailscaleSignIn';
 import {TVTextInput} from '../../components/TVTextInput';
 import {
   DEV_PASSWORD,
@@ -27,6 +28,11 @@ import {
   upsertServerProfile,
 } from '../../services/storage';
 import {cleartextMediaMessage, isCleartextUrl} from '../../services/serverUrl';
+import {
+  connectTailnet,
+  tailnetAvailable,
+  tailnetNeedsSignIn,
+} from '../../services/tailnet';
 import {t} from '../../i18n';
 import {
   countUsage,
@@ -35,7 +41,13 @@ import {
 import {colors} from '../../theme';
 
 const serverTypes: ServerType[] = ['jellyfin', 'emby'];
-type WizardStep = 'serverType' | 'server' | 'authMethod' | 'code' | 'password';
+type WizardStep =
+  | 'serverType'
+  | 'server'
+  | 'tailscale'
+  | 'authMethod'
+  | 'code'
+  | 'password';
 
 const QUICK_CONNECT_POLL_MS = 3000;
 
@@ -65,6 +77,8 @@ export const SetupScreen = ({onConnected}: SetupScreenProps) => {
   const serverUrlInputRef = useRef<TextInput>(null);
   const usernameInputRef = useRef<TextInput>(null);
   const passwordInputRef = useRef<TextInput>(null);
+  // Connect to the typed server as soon as Tailscale signs in.
+  const connectAfterSignIn = useRef(false);
 
   const dismissTextInput = useCallback(() => {
     serverUrlInputRef.current?.blur?.();
@@ -170,8 +184,18 @@ export const SetupScreen = ({onConnected}: SetupScreenProps) => {
       return;
     }
 
-    setBusy(true);
     setErrorText(null);
+
+    // A server only reachable over Tailscale cannot answer until this TV has
+    // signed in to the tailnet, so sign in first and then carry on.
+    if (tailnetNeedsSignIn(serverUrl)) {
+      connectAfterSignIn.current = true;
+      await connectTailnet();
+      changeStep('tailscale');
+      return;
+    }
+
+    setBusy(true);
 
     try {
       const info = await connect(serverUrl);
@@ -427,15 +451,33 @@ export const SetupScreen = ({onConnected}: SetupScreenProps) => {
                 <Text style={styles.discoveredAddress}>{server.address}</Text>
               </FocusableItem>
             ))}
-            <FocusableItem
-              disabled={isScanning}
-              onPress={scanForServers}
-              style={styles.scanButton}
-              testID="setup-scan-button">
-              <Text style={styles.scanText}>
-                {isScanning ? t('setup.scanning') : t('setup.scanAgain')}
-              </Text>
-            </FocusableItem>
+            <View style={styles.discoveryActions}>
+              <FocusableItem
+                disabled={isScanning}
+                onPress={scanForServers}
+                style={styles.scanButton}
+                testID="setup-scan-button">
+                <Text style={styles.scanText}>
+                  {isScanning ? t('setup.scanning') : t('setup.scanAgain')}
+                </Text>
+              </FocusableItem>
+              {tailnetAvailable() ? (
+                <FocusableItem
+                  accessibilityLabel={t('setup.tailscaleButton')}
+                  onPress={async () => {
+                    setErrorText(null);
+                    connectAfterSignIn.current = false;
+                    await connectTailnet().catch(() => undefined);
+                    changeStep('tailscale');
+                  }}
+                  style={[styles.scanButton, styles.tailscaleButton]}
+                  testID="setup-tailscale-button">
+                  <Text style={styles.scanText}>
+                    {t('setup.tailscaleButton')}
+                  </Text>
+                </FocusableItem>
+              ) : null}
+            </View>
           </View>
 
           <View style={styles.field}>
@@ -480,6 +522,47 @@ export const SetupScreen = ({onConnected}: SetupScreenProps) => {
               testID="setup-connect-button">
               <Text style={styles.connectText}>
                 {isBusy ? t('setup.connecting') : t('setup.connect')}
+              </Text>
+            </FocusableItem>
+          </View>
+        </>
+      );
+    }
+
+    if (step === 'tailscale') {
+      const backToServer = () => {
+        connectAfterSignIn.current = false;
+        changeStep('server');
+      };
+      return (
+        <>
+          <Text style={styles.stepTitle}>{t('setup.tailscaleTitle')}</Text>
+          <Text style={styles.stepSubtitle}>
+            {t('setup.tailscaleSubtitle')}
+          </Text>
+          <TailscaleSignIn
+            enabled
+            showHowTo={false}
+            onConnected={() => {
+              if (connectAfterSignIn.current) {
+                connectAfterSignIn.current = false;
+                changeStep('server');
+                handleServerConnect();
+              }
+            }}
+          />
+          <View style={styles.buttonRow}>
+            {backButton(t('common.back'), backToServer)}
+            <FocusableItem
+              accessibilityLabel={t('setup.tailscaleContinue')}
+              focus="outline"
+              focusedStyle={styles.connectFocused}
+              hasTVPreferredFocus
+              onPress={backToServer}
+              style={styles.connectButton}
+              testID="setup-tailscale-continue">
+              <Text style={styles.connectText}>
+                {t('setup.tailscaleContinue')}
               </Text>
             </FocusableItem>
           </View>
@@ -637,10 +720,13 @@ export const SetupScreen = ({onConnected}: SetupScreenProps) => {
 
   return (
     <View style={styles.screen} testID="setup-screen">
-      <View style={styles.header}>
-        <Text style={styles.logo}>Astra</Text>
-        <Text style={styles.subtitle}>{t('setup.headerSubtitle')}</Text>
-      </View>
+      {/* The sign-in code needs the room. */}
+      {step === 'tailscale' ? null : (
+        <View style={styles.header}>
+          <Text style={styles.logo}>Astra</Text>
+          <Text style={styles.subtitle}>{t('setup.headerSubtitle')}</Text>
+        </View>
+      )}
 
       <TVFocusGuideView style={styles.form}>
         {renderStep()}
@@ -708,6 +794,13 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     paddingHorizontal: 22,
     paddingVertical: 10,
+  },
+  discoveryActions: {
+    flexDirection: 'row',
+    gap: 14,
+  },
+  tailscaleButton: {
+    width: 320,
   },
   scanButton: {
     width: 180,

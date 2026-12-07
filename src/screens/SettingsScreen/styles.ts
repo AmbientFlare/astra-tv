@@ -23,6 +23,11 @@ export const styles = StyleSheet.create({
     marginTop: 36,
     width: 960,
   },
+  // 1920 less the screen's side padding.
+  wideGroup: {
+    marginTop: 36,
+    width: 1752,
+  },
   groupTitle: {
     color: colors.text.primary,
     fontSize: 28,

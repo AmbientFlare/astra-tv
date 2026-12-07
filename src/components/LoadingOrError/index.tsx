@@ -13,6 +13,8 @@ interface LoadingOrErrorProps {
   /** Shown instead of the spinner row once loading has finished with nothing. */
   emptyText?: string;
   errorText?: string | null;
+  /** Take focus when the retry button appears, for screens with nothing else to focus. */
+  hasTVPreferredFocus?: boolean;
   isEmpty?: boolean;
   isLoading?: boolean;
   loadingText?: string;
@@ -24,6 +26,7 @@ interface LoadingOrErrorProps {
 export const LoadingOrError = ({
   emptyText,
   errorText,
+  hasTVPreferredFocus = false,
   isEmpty = false,
   isLoading = false,
   loadingText = t('common.loading'),
@@ -46,6 +49,7 @@ export const LoadingOrError = ({
         <Text style={styles.error}>{errorText}</Text>
         {onRetry ? (
           <FocusableItem
+            hasTVPreferredFocus={hasTVPreferredFocus}
             onPress={onRetry}
             style={styles.retry}
             testID={`${testID}-retry`}>
@@ -62,6 +66,7 @@ export const LoadingOrError = ({
         <Text style={styles.status}>{emptyText}</Text>
         {onRetry ? (
           <FocusableItem
+            hasTVPreferredFocus={hasTVPreferredFocus}
             onPress={onRetry}
             style={styles.retry}
             testID={`${testID}-retry`}>

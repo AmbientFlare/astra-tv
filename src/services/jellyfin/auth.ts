@@ -9,6 +9,7 @@ import {
   normalizeServerUrl,
   getPreAuthHeaders,
   buildUrl,
+  getAuthHeaders,
 } from './http';
 import {initializeDeviceIdentity} from '../deviceIdentity';
 import {t} from '../../i18n';
@@ -64,6 +65,32 @@ export const connect = async (
   throw firstError instanceof Error
     ? firstError
     : new Error(t('setup.unreachable'));
+};
+
+/**
+ * Check that a new address reaches the same server before it replaces the old
+ * one. With a saved sign-in, the server must accept it, which a different
+ * server would not. Returns the address that answered, scheme included.
+ */
+export const verifyServerAddress = async (
+  serverUrl: string,
+  accessToken?: string,
+): Promise<string> => {
+  const {baseUrl} = await connect(serverUrl);
+  if (accessToken) {
+    try {
+      await getJson(
+        `${baseUrl}/Users/Me`,
+        {headers: getAuthHeaders(accessToken)},
+        CONNECT_TIMEOUT_MS,
+      );
+    } catch {
+      const error = new Error(t('settings.addressOtherServer'));
+      error.name = 'ServerAddressMismatch';
+      throw error;
+    }
+  }
+  return baseUrl;
 };
 
 export const authenticate = async (

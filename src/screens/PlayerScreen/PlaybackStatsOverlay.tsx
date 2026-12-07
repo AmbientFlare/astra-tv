@@ -21,6 +21,25 @@ import {
 } from './formatDiagnostics';
 import type {PlaybackDebugInfo} from './types';
 import {colors} from '../../theme';
+import {TAILNET_LOCAL_ADDRESS, tailnetStatus} from '../../services/tailnet';
+
+const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
+
+/** Which way the stream reaches the server, with the tunnel's own byte counts as proof. */
+export const describeRoute = (url: string): string => {
+  if (!url.startsWith(TAILNET_LOCAL_ADDRESS)) {
+    return 'Route  direct (not Tailscale)';
+  }
+  const s = tailnetStatus();
+  if (!s || s.state !== 2) {
+    return 'Route  Tailscale, but the tunnel is not running';
+  }
+  return `Route  Tailscale  ${s.ip}  down ${mb(s.down)}  up ${mb(
+    s.up,
+  )}  conns ${s.open} open / ${s.total} total${
+    s.failed ? ` / ${s.failed} failed` : ''
+  }`;
+};
 
 export const PlaybackStatsOverlay = ({
   diagnostics,
@@ -183,6 +202,7 @@ export const PlaybackStatsOverlay = ({
           diagnostics?.streamBandwidth ?? streamInfo.bitrate,
         )}   network ${formatDiagnosticMbps(diagnostics?.estimatedBandwidth)}`}
       </Text>
+      <Text style={styles.statsLine}>{describeRoute(streamInfo.url)}</Text>
       <Text style={styles.statsLine}>
         {`Frames  dropped ${formatDropRatio(
           diagnostics?.decodedFrames,

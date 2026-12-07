@@ -70,6 +70,14 @@ import {
 } from './widgets';
 import {SubtitleText} from '../PlayerScreen/ExternalSubtitleOverlay';
 import {AboutPage} from './AboutPage';
+import {TailscalePage} from './TailscalePage';
+import {EditServerAddressPage} from './EditServerAddressPage';
+import {
+  TAILNET_DEVICE_NAME,
+  isTailnetServer,
+  signOutTailnet,
+  tailnetAvailable,
+} from '../../services/tailnet';
 import {ConnectionTestPage} from './ConnectionTestPage';
 import {LiveConnectionPage} from './LiveConnectionPage';
 import {SyncPlayPage} from './SyncPlayPage';
@@ -82,12 +90,15 @@ import {
 interface SettingsScreenProps {
   onAddServer?: () => void;
   onBack?: () => void;
+  /** The signed-in profile changed in place, such as a new server address. */
+  onProfileUpdated?: (profile: ServerProfile) => void;
   serverProfile: ServerProfile;
 }
 
 export const SettingsScreen = ({
   onAddServer,
   onBack,
+  onProfileUpdated,
   serverProfile,
 }: SettingsScreenProps) => {
   const keplerBackHandler = useKeplerBackHandler();
@@ -298,10 +309,11 @@ export const SettingsScreen = ({
                 icon="▣"
                 key={group.serverUrl}
                 title={group.name}
-                subtitle={`${group.serverUrl}  ·  ${tn(
-                  'settings.userCount',
-                  group.accounts.length,
-                )}`}
+                subtitle={`${group.serverUrl}  ·  ${
+                  isTailnetServer(group.serverUrl)
+                    ? `${t('settings.viaTailscale')}  ·  `
+                    : ''
+                }${tn('settings.userCount', group.accounts.length)}`}
                 onPress={() =>
                   push({
                     route: 'serverDetail',
@@ -337,6 +349,22 @@ export const SettingsScreen = ({
               />
             ))}
             <Text style={styles.groupTitle}>{t('settings.server')}</Text>
+            <MenuRow
+              icon="✎"
+              title={t('settings.changeAddress')}
+              subtitle={`${current.serverUrl}  ·  ${
+                isTailnetServer(current.serverUrl)
+                  ? t('settings.viaTailscale')
+                  : t('settings.direct')
+              }`}
+              onPress={() =>
+                push({
+                  route: 'editServerAddress',
+                  serverName: current.serverName,
+                  serverUrl: current.serverUrl,
+                })
+              }
+            />
             <DangerRow
               title={t('settings.removeServer')}
               subtitle={`${current.serverUrl}  ·  ${
@@ -363,6 +391,37 @@ export const SettingsScreen = ({
           </Page>
         );
       }
+      case 'editServerAddress':
+        return (
+          <EditServerAddressPage
+            accounts={
+              serverGroups.find(
+                (group) => group.serverUrl === current.serverUrl,
+              )?.accounts ?? []
+            }
+            onBack={pop}
+            onSaved={(newUrl, updated) => {
+              setProfiles(updated);
+              const active = updated.find(
+                (profile) => profile.id === serverProfile.id,
+              );
+              if (active && active.serverUrl !== serverProfile.serverUrl) {
+                onProfileUpdated?.(active);
+              }
+              // Back to the server, now under its new address.
+              setStack((previous) => [
+                ...previous.slice(0, -2),
+                {
+                  route: 'serverDetail',
+                  serverName: current.serverName,
+                  serverUrl: newUrl,
+                },
+              ]);
+            }}
+            serverName={current.serverName}
+            serverUrl={current.serverUrl}
+          />
+        );
       case 'accountDetail':
         return (
           <Page
@@ -981,6 +1040,21 @@ export const SettingsScreen = ({
         );
       case 'about':
         return <AboutPage onBack={pop} />;
+      case 'tailscale':
+        return (
+          <TailscalePage
+            onBack={pop}
+            onSignOut={() =>
+              setConfirmAction({
+                title: t('tailscale.signOutConfirm'),
+                body: t('tailscale.signOutBody', {name: TAILNET_DEVICE_NAME}),
+                onConfirm: async () => {
+                  await signOutTailnet();
+                },
+              })
+            }
+          />
+        );
       case 'preferences':
       default:
         return (
@@ -1026,6 +1100,14 @@ export const SettingsScreen = ({
                 void configureCrashReports(next).catch(() => undefined);
               }}
             />
+            {tailnetAvailable() ? (
+              <MenuRow
+                icon="⛓"
+                title={t('settings.tailscale')}
+                subtitle={t('tailscale.hint')}
+                onPress={() => push({route: 'tailscale'})}
+              />
+            ) : null}
             <MenuRow
               icon="ⓘ"
               title={t('settings.about')}

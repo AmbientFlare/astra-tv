@@ -41,3 +41,6 @@ docs/OUTREACH_TARGETS.md
 docs/research/
 
 src/services/telemetry/operator.generated.ts
+
+.tailnet.local.json
+src/services/tailnet/local.generated.ts
