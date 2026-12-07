@@ -31,6 +31,7 @@ export interface AstraRailProps {
 export interface AstraRailHandle {
   /** Moves focus into the rail, which expands it. */
   focus(): void;
+  close(): void;
 }
 
 // Tabs and newlines separate the fields and items, so none may be in a value.
@@ -78,6 +79,9 @@ export const AstraRail = forwardRef<AstraRailHandle, AstraRailProps>(
       () => ({
         focus: () => {
           if (host.current) railCommands.focus(host.current);
+        },
+        close: () => {
+          if (host.current) railCommands.close(host.current);
         },
       }),
       [],

@@ -812,7 +812,19 @@ describe('App', () => {
     const screen = render(<App />);
     await waitFor(() => expect(screen.getByTestId('home-screen')).toBeTruthy());
 
-    fireEvent.press(screen.getByTestId('home-nav-other'));
+    await waitFor(() => {
+      expect(
+        screen.getAllByTestId('native-host').find(({props}) => props.items)
+          ?.props.items,
+      ).toContain('lib:view-1');
+    });
+    fireEvent(
+      screen.getAllByTestId('native-host').find(({props}) => props.items)!,
+      'onSelect',
+      {
+        nativeEvent: {id: 'lib:view-1'},
+      },
+    );
     await waitFor(() =>
       expect(screen.getByTestId('library-screen')).toBeTruthy(),
     );
@@ -863,19 +875,23 @@ describe('App', () => {
 
     it('opens a library from the rail and returns Home on Back', async () => {
       const screen = render(<App />);
-      const rail = await screen.findByTestId('native-host');
-      await waitFor(() => expect(rail.props.items).toContain('lib:view-1'));
+      const getRail = () =>
+        screen
+          .getAllByTestId('native-host')
+          .find(({props}) => typeof props.items === 'string')!;
+      await waitFor(() =>
+        expect(getRail().props.items).toContain('lib:view-1'),
+      );
+      const rail = getRail();
       fireEvent(rail, 'onSelect', {nativeEvent: {id: 'lib:view-1'}});
       expect(await screen.findByTestId('library-screen')).toBeTruthy();
-      expect(screen.getByTestId('native-host').props.activeId).toBe(
-        'lib:view-1',
-      );
+      expect(getRail().props.activeId).toBe('lib:view-1');
 
       await act(async () => {
         mockHardwareBackPressHandler?.();
       });
       expect(screen.getByTestId('home-screen')).toBeTruthy();
-      expect(screen.getByTestId('native-host').props.activeId).toBe('home');
+      expect(getRail().props.activeId).toBe('home');
     });
 
     it('opens the saved library on launch in top-bar mode', async () => {
@@ -899,9 +915,10 @@ describe('App', () => {
         });
         const screen = render(<App />);
         expect(await screen.findByTestId('home-screen')).toBeTruthy();
-        expect(screen.getByTestId('native-host').props.items).not.toContain(
-          'lib:view-1',
-        );
+        expect(
+          screen.getAllByTestId('native-host').find(({props}) => props.items)
+            ?.props.items,
+        ).not.toContain('lib:view-1');
       },
     );
   });

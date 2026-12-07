@@ -53,6 +53,7 @@ interface AppShellProps {
   accent: string;
   profileName: string;
   onSelect(id: string): void;
+  registerBack?: (handler: () => boolean) => () => void;
 }
 
 /**
@@ -66,6 +67,7 @@ export const AppShell = ({
   accent,
   profileName,
   onSelect,
+  registerBack,
   children,
 }: PropsWithChildren<AppShellProps>) => {
   const rail = useRef<AstraRailHandle>(null);
@@ -74,6 +76,8 @@ export const AppShell = ({
   const contentReturn = useRef<(() => void) | null>(null);
   const previousActiveId = useRef(activeId);
   const [expanded, setExpanded] = useState(false);
+  const railExpanded = useRef(false);
+  const lastRailBack = useRef(-Infinity);
   const topBar = layout === 'top_bar';
 
   const returnToContent = useCallback(() => {
@@ -83,6 +87,35 @@ export const AppShell = ({
       content.current?.requestTVFocus?.();
     }
   }, []);
+
+  const onExpandedChange = useCallback((value: boolean) => {
+    railExpanded.current = value;
+    setExpanded(value);
+  }, []);
+
+  const onRailExit = useCallback(
+    (reason: 'right' | 'back') => {
+      if (reason === 'back') {
+        // Vega can deliver the same Back to both the native view and the app.
+        lastRailBack.current = Date.now();
+      }
+      returnToContent();
+    },
+    [returnToContent],
+  );
+
+  const handleBack = useCallback(() => {
+    if (topBar) return false;
+    if (railExpanded.current) {
+      lastRailBack.current = Date.now();
+      onExpandedChange(false);
+      rail.current?.close();
+      returnToContent();
+      return true;
+    }
+    return Date.now() - lastRailBack.current < 120;
+  }, [onExpandedChange, returnToContent, topBar]);
+  useEffect(() => registerBack?.(handleBack), [handleBack, registerBack]);
 
   useEffect(() => {
     if (previousActiveId.current !== activeId) {
@@ -152,8 +185,8 @@ export const AppShell = ({
               accent={accent}
               profile={{name: profileName}}
               onSelect={select}
-              onExit={returnToContent}
-              onExpandedChange={setExpanded}
+              onExit={onRailExit}
+              onExpandedChange={onExpandedChange}
             />
           </View>
         ) : null}

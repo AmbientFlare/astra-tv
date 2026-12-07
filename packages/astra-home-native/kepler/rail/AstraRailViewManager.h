@@ -71,6 +71,8 @@ struct RailGeometry {
   float gap{0};     // between the main and bottom groups
   float top{0};     // panel top
   float height{0};  // panel height
+  float scroll{0};  // offset within the panel's item list
+  float maxScroll{0};
   int firstBottom{0};
 };
 
@@ -95,6 +97,7 @@ struct RailState {
   // Open amount: 0 collapsed, 1 expanded. `open` is what it moves towards.
   float t{0};
   bool open{false};
+  float scroll{0};
 
   Ptr<IAnimator> animator;
   Ptr<IAnimatorListener> animatorListener;
@@ -148,7 +151,8 @@ struct AstraRailViewManager
   void layout(RailState& s);
   void layoutLabels(RailState& s);
   RailGeometry geometry(RailState const& s, float k) const;
-  float rowCenter(RailState const& s, int index, float k) const;
+  float rowCenter(RailState const& s, RailGeometry const& g, int index) const;
+  void revealHighlight(RailState& s);
   void setOpen(RailState& s, bool open);
   void moveHighlight(RailState& s, int step);
   void emitString(RailState& s, char const* event, char const* key,

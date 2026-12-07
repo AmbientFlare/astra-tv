@@ -190,6 +190,8 @@ export const RootNavigator = () => {
   const [preferences, setPreferences] = useState(defaultUserPreferences);
   const [startupLibrary, setStartupLibrary] = useState<string | null>(null);
   const [screenKey, setScreenKey] = useState(0);
+  const homeBack = useRef<(() => boolean) | null>(null);
+  const shellBack = useRef<(() => boolean) | null>(null);
   const [libraryMenuVisible, setLibraryMenuVisible] = useState(false);
   const [profileSwitcherVisible, setProfileSwitcherVisible] = useState(false);
   const [noticeVisible, setNoticeVisible] = useState(false);
@@ -324,6 +326,31 @@ export const RootNavigator = () => {
     },
     [push],
   );
+
+  const playChannel = useCallback(
+    (channel: LiveTvChannel, liveChannels: LiveTvChannel[]) => {
+      push({route: 'player', item: liveChannelItem(channel), liveChannels});
+    },
+    [push],
+  );
+
+  const registerHomeBack = useCallback((handler: () => boolean) => {
+    homeBack.current = handler;
+    return () => {
+      if (homeBack.current === handler) {
+        homeBack.current = null;
+      }
+    };
+  }, []);
+
+  const registerShellBack = useCallback((handler: () => boolean) => {
+    shellBack.current = handler;
+    return () => {
+      if (shellBack.current === handler) {
+        shellBack.current = null;
+      }
+    };
+  }, []);
 
   // Every place a media card can be tapped routes through here, so an item's
   // own type picks the screen. Without this an episode surfaced outside a
@@ -483,8 +510,17 @@ export const RootNavigator = () => {
       return true;
     }
 
+    if (shellBack.current?.()) {
+      resetExitPresses();
+      return true;
+    }
+
     if (current.route === 'home') {
-      requestExitConfirmation();
+      if (homeBack.current?.()) {
+        resetExitPresses();
+      } else {
+        requestExitConfirmation();
+      }
     } else {
       resetExitPresses();
       pop();
@@ -804,7 +840,8 @@ export const RootNavigator = () => {
                 activeId={activeRailId}
                 accent={accentHex(preferences.accentColor)}
                 profileName={profileName}
-                onSelect={selectRailItem}>
+                onSelect={selectRailItem}
+                registerBack={registerShellBack}>
                 {screen}
               </AppShell>
               {profileSwitcher}
@@ -827,6 +864,21 @@ export const RootNavigator = () => {
       {exitPrompt}
     </View>
   );
+
+  const renderHome = () =>
+    withExitPrompt(
+      <HomeScreen
+        serverProfile={serverProfile}
+        libraries={libraries}
+        hasLiveTv={hasLiveTv}
+        preferences={preferences}
+        onPlayItem={playItem}
+        onOpenItem={openItem}
+        onPlayChannel={playChannel}
+        registerBack={registerHomeBack}
+      />,
+      true,
+    );
 
   if (route === 'loading') {
     return withExitPrompt(
@@ -900,27 +952,7 @@ export const RootNavigator = () => {
         </View>,
       );
     }
-    return withExitPrompt(
-      <HomeScreen
-        onOpenLiveTv={() => push({route: 'liveTv'})}
-        onOpenMusic={() => push({route: 'music', tab: 'artists'})}
-        onOpenPlaylists={() => push({route: 'music', tab: 'playlists'})}
-        onPlayChannel={(channel, channels) =>
-          push({
-            route: 'player',
-            item: liveChannelItem(channel),
-            liveChannels: channels,
-          })
-        }
-        onProfiles={() => setProfileSwitcherVisible(true)}
-        onSearch={() => push({route: 'search'})}
-        onSelectLibrary={(library) => push({route: 'library', library})}
-        onSelectItem={openItem}
-        onSettings={() => push({route: 'settings'})}
-        serverProfile={serverProfile}
-      />,
-      true,
-    );
+    return renderHome();
   }
 
   if (current.route === 'library' && serverProfile) {
@@ -978,13 +1010,7 @@ export const RootNavigator = () => {
       <LiveTvScreen
         onBack={pop}
         onPlayRecording={playItem}
-        onSelectChannel={(channel, channels) =>
-          push({
-            route: 'player',
-            item: liveChannelItem(channel),
-            liveChannels: channels,
-          })
-        }
+        onSelectChannel={playChannel}
         serverProfile={serverProfile}
       />,
       true,
@@ -1121,8 +1147,13 @@ export const RootNavigator = () => {
   if (current.route === 'search' && serverProfile) {
     return withExitPrompt(
       <SearchScreen
+        hasLiveTv={hasLiveTv}
         onBack={pop}
+        onSelectChannel={playChannel}
         onSelectItem={openItem}
+        onSelectPerson={(personId, personName) =>
+          push({route: 'personDetail', personId, personName})
+        }
         serverProfile={serverProfile}
       />,
       true,
@@ -1179,29 +1210,7 @@ export const RootNavigator = () => {
     );
   }
 
-  return withExitPrompt(
-    <>
-      <HomeScreen
-        onOpenLiveTv={() => push({route: 'liveTv'})}
-        onOpenMusic={() => push({route: 'music', tab: 'artists'})}
-        onOpenPlaylists={() => push({route: 'music', tab: 'playlists'})}
-        onPlayChannel={(channel, channels) =>
-          push({
-            route: 'player',
-            item: liveChannelItem(channel),
-            liveChannels: channels,
-          })
-        }
-        onProfiles={() => setProfileSwitcherVisible(true)}
-        onSearch={() => push({route: 'search'})}
-        onSelectLibrary={(library) => push({route: 'library', library})}
-        onSelectItem={openItem}
-        onSettings={() => push({route: 'settings'})}
-        serverProfile={serverProfile}
-      />
-      {profileSwitcher}
-    </>,
-  );
+  return renderHome();
 };
 
 interface ExitPromptProps {

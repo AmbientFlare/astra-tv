@@ -2,6 +2,7 @@ import React, {useContext, useEffect} from 'react';
 import {Text} from 'react-native';
 import {act, fireEvent, render} from '@testing-library/react-native';
 import {AppShell, ShellContext} from '../src/navigation/AppShell';
+import {railCommands} from '@astra/home-native';
 import type {RailItem} from '../src/navigation/railItems';
 
 const items: RailItem[] = [
@@ -80,6 +81,39 @@ describe('AppShell', () => {
     });
     expect(onSelect).toHaveBeenCalledWith('home');
     expect(onReturn).toHaveBeenCalledTimes(1);
+  });
+
+  it('handles app-level Back while the native rail is open', () => {
+    const onReturn = jest.fn();
+    const registerBack = jest.fn(() => jest.fn());
+    const close = jest
+      .spyOn(railCommands, 'close')
+      .mockImplementation(() => undefined);
+    try {
+      const screen = render(
+        <AppShell
+          layout="left_rail"
+          items={items}
+          activeId="home"
+          accent="#7B61FF"
+          profileName="Invented Person"
+          onSelect={jest.fn()}
+          registerBack={registerBack}>
+          <Content onReturn={onReturn} />
+        </AppShell>,
+      );
+      const handleBack = (
+        registerBack.mock.calls as unknown as Array<[() => boolean]>
+      )[0][0];
+      fireEvent(screen.getByTestId('native-host'), 'onExpandedChange', {
+        nativeEvent: {expanded: true},
+      });
+      act(() => expect(handleBack()).toBe(true));
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(onReturn).toHaveBeenCalledTimes(1);
+    } finally {
+      close.mockRestore();
+    }
   });
 
   it('shows Home, Search and the libraries as top-bar tabs', () => {
