@@ -25,6 +25,14 @@ import {HomeScreen} from '../screens/HomeScreen';
 import {ItemDetailScreen} from '../screens/ItemDetailScreen';
 import {EpisodeDetailScreen} from '../screens/EpisodeDetailScreen';
 import {LibraryScreen} from '../screens/LibraryScreen';
+import {
+  isLibraryScope,
+  sessionKey,
+  type LibraryFilters,
+  type LibraryInitialSort,
+  type LibraryScope,
+} from '../screens/LibraryScreen/libraryQuery';
+import {favoritesScope} from '../screens/HomeScreen/rowStrip';
 import {SetupScreen} from '../screens/SetupScreen';
 import {LanguagePickerScreen} from '../screens/LanguagePickerScreen';
 import {ServerCapabilitiesScreen} from '../screens/ServerCapabilitiesScreen';
@@ -96,7 +104,13 @@ type LaunchRoute = 'loading' | 'setup';
 
 type RouteEntry =
   | {route: 'home'}
-  | {route: 'library'; library: JellyfinLibrary}
+  | {
+      route: 'library';
+      /** One library, or every visible one at once. */
+      library: JellyfinLibrary | LibraryScope;
+      initialSort?: LibraryInitialSort;
+      initialFilters?: Partial<LibraryFilters>;
+    }
   | {route: 'detail'; item: JellyfinMediaItem}
   | {route: 'episodeDetail'; item: JellyfinMediaItem}
   | {
@@ -275,7 +289,16 @@ export const RootNavigator = () => {
     [profileName, libraries, preferences, hasLiveTv, locale],
   );
   const activeRailId = railIdForRoute(current.route, {
-    libraryId: current.route === 'library' ? current.library.id : undefined,
+    libraryId:
+      current.route === 'library' && !isLibraryScope(current.library)
+        ? current.library.id
+        : undefined,
+    scope:
+      current.route === 'library' &&
+      isLibraryScope(current.library) &&
+      current.initialFilters?.favorites
+        ? 'favorites'
+        : undefined,
     tab: current.route === 'music' ? current.tab : undefined,
     page: current.route === 'settings' ? current.page : undefined,
   });
@@ -404,7 +427,12 @@ export const RootNavigator = () => {
         case 'library': {
           const {params} = destination;
           if (!('libraryId' in params)) {
-            // The Favorites view opens once the library route takes a scope.
+            resetStack({
+              route: 'library',
+              library: favoritesScope(),
+              initialSort: {by: 'name', descending: false},
+              initialFilters: {favorites: true},
+            });
             break;
           }
           const library = libraries.find(
@@ -963,10 +991,22 @@ export const RootNavigator = () => {
         // A different library is a different browse session: remounting is
         // what lets LibraryScreen restore its own saved scroll and focus for
         // the library being opened instead of inheriting the last one's.
-        key={current.library.id}
-        libraryId={current.library.id}
-        libraryName={current.library.name}
-        libraryType={current.library.type}
+        key={
+          isLibraryScope(current.library)
+            ? sessionKey(undefined, current.library)
+            : current.library.id
+        }
+        {...(isLibraryScope(current.library)
+          ? {scope: current.library}
+          : {
+              libraryId: current.library.id,
+              libraryName: current.library.name,
+              libraryType: current.library.type,
+            })}
+        initialSort={current.initialSort}
+        initialFilters={current.initialFilters}
+        libraries={libraries}
+        hiddenLibraryIds={preferences.hiddenRailLibraryIds}
         menuVisible={libraryMenuVisible}
         onMenuVisibleChange={setLibraryMenuVisible}
         // While music is loaded the transport keys belong to it.

@@ -54,7 +54,7 @@ export const isIncompleteSeasonList = (
  * jellyfin-web, whose grid requests carry little more than the aspect ratio.
  */
 export const browseItemFields =
-  'Overview,Genres,RecursiveItemCount,ChildCount,PrimaryImageAspectRatio,Tags';
+  'Overview,Genres,RecursiveItemCount,ChildCount,PrimaryImageAspectRatio,Tags,DateCreated';
 
 export const getLibraries = async (
   serverUrl: string,

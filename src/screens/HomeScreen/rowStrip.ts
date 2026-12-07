@@ -7,7 +7,11 @@ import {t} from '../../i18n';
 import {visibleLibraries} from '../../services/jellyfin/libraryScope';
 import type {JellyfinLibrary} from '../../services/jellyfin/types';
 import type {HomeRowId} from '../../services/storage/appearance';
-import type {LibraryFilters, LibrarySort} from '../LibraryScreen/libraryQuery';
+import type {
+  LibraryFilters,
+  LibraryInitialSort,
+  LibraryScope,
+} from '../LibraryScreen/libraryQuery';
 import type {HomeRowModel} from './rows';
 
 /** Cards a row shows before its See all tile. */
@@ -21,14 +25,9 @@ export const SLIVER = 20;
 /** Album art. */
 export const SQUARE = 150;
 
-/** Every visible library holding these item types, as one Library view. */
-export type LibraryScope = {
-  kind: 'all';
-  itemTypes: Array<'Movie' | 'Series'>;
-  title: string;
-};
+export type {LibraryScope};
 
-type Sort = {by: LibrarySort; descending: boolean};
+type Sort = LibraryInitialSort;
 
 export type SeeAllTarget =
   | {kind: 'library'; libraryId: string; sort: Sort}
@@ -48,7 +47,7 @@ const NEWEST: Sort = {by: 'dateAdded', descending: true};
 export const favoritesScope = (): LibraryScope => ({
   kind: 'all',
   itemTypes: ['Movie', 'Series'],
-  title: t('library.favorites'),
+  title: t('nav.favorites'),
 });
 
 export const columnCount = (row: HomeRowModel): number =>

@@ -20,9 +20,15 @@ import {
   getItemsPage,
   getLibraryGenres,
   JellyfinGenre,
+  JellyfinLibrary,
   JellyfinMediaItem,
   JellyfinSortBy,
 } from '../../services/jellyfin';
+import {
+  newestFirst,
+  scopeParentIds,
+} from '../../services/jellyfin/libraryScope';
+import type {GetItemsOptions} from '../../services/jellyfin/types';
 import {normalizeKeyEvent} from '../../hooks/useRemoteInput';
 import {onMemoryTrim} from '../../services/memoryTrim';
 import {resolveQuickPlay} from '../../services/quickPlay';
@@ -44,12 +50,31 @@ import {
   type AlphaKey,
   type AlphaOffsets,
 } from './alphaIndex';
-import {type LibraryView} from './libraryQuery';
+import {
+  initialLibraryState,
+  pageAcrossLibraries,
+  sameEntryState,
+  sessionKey,
+  type LibraryFilters,
+  type LibraryInitialSort,
+  type LibraryScope,
+  type LibraryView,
+  type ScopeCursors,
+} from './libraryQuery';
 
 interface LibraryScreenProps {
-  libraryId: string;
-  libraryName: string;
+  /** The library shown; left out for a cross-library view. */
+  libraryId?: string;
+  libraryName?: string;
   libraryType?: string;
+  /** Every visible library at once, narrowed to item types. */
+  scope?: LibraryScope;
+  /** Sort and filters the entry point opens on, for this visit only. */
+  initialSort?: LibraryInitialSort;
+  initialFilters?: Partial<LibraryFilters>;
+  /** Kept out of a cross-library view. */
+  hiddenLibraryIds?: string[];
+  libraries?: JellyfinLibrary[];
   menuVisible: boolean;
   onMenuVisibleChange: (visible: boolean) => void;
   onSelectItem?: (item: JellyfinMediaItem) => void;
@@ -197,7 +222,43 @@ interface LibrarySession {
   searchTerm: string;
   genre: JellyfinGenre | null;
   focusedIndex: number;
+  /** How far each library of a split cross-library view had been read. */
+  cursors: ScopeCursors | null;
 }
+
+/**
+ * Collection types whose own items are never movies or shows: a
+ * cross-library view does not ask them.
+ */
+const NOT_IN_SCOPE = new Set([
+  'boxsets',
+  'books',
+  'livetv',
+  'music',
+  'musicvideos',
+  'photos',
+  'playlists',
+]);
+
+/**
+ * How a page merged from several libraries is ordered. The server orders
+ * each library's share; this puts the shares in one order for the sorts the
+ * page carries the field for. Others keep each library's order.
+ */
+const scopeCompare = (
+  sortBy: JellyfinSortBy | undefined,
+  descending: boolean | undefined,
+): ((a: JellyfinMediaItem, b: JellyfinMediaItem) => number) | undefined => {
+  const sign = descending ? -1 : 1;
+  if (sortBy === 'name') {
+    return (a, b) =>
+      sign * a.name.localeCompare(b.name, undefined, {sensitivity: 'base'});
+  }
+  if (sortBy === 'dateAdded') {
+    return (a, b) => -sign * newestFirst(a, b);
+  }
+  return undefined;
+};
 
 /** Which overlay the Menu panel slot is showing. */
 type LibraryPanel = 'options' | 'search' | 'genre';
@@ -282,10 +343,18 @@ export const detailPrefetchIds = (
   return ids;
 };
 
+const NO_IDS: string[] = [];
+const NO_LIBRARIES: JellyfinLibrary[] = [];
+
 export const LibraryScreen = ({
   libraryId,
   libraryName,
   libraryType,
+  scope,
+  initialSort,
+  initialFilters,
+  hiddenLibraryIds = NO_IDS,
+  libraries = NO_LIBRARIES,
   menuVisible,
   onMenuVisibleChange,
   onSelectItem,
@@ -297,7 +366,22 @@ export const LibraryScreen = ({
   // app; the screen then opens on the grid the user left instead of a
   // spinner. `key={libraryId}` in the navigator guarantees a remount per
   // library, so this is read once and stays the right session for this mount.
-  const restored = useRef(librarySessions.get(libraryId)).current;
+  //
+  // An entry point that names a sort or filter the session was not left on
+  // opens a new list: the remembered grid was ordered another way.
+  const sessionId = sessionKey(libraryId, scope);
+  const entry = useRef(
+    (() => {
+      const session = librarySessions.get(sessionId);
+      const state = initialLibraryState(session, initialSort, initialFilters);
+      return {
+        state,
+        session:
+          session && sameEntryState(session, state) ? session : undefined,
+      };
+    })(),
+  ).current;
+  const restored = entry.session;
 
   const [items, setItems] = useState<JellyfinMediaItem[]>(
     restored?.items ?? [],
@@ -307,20 +391,18 @@ export const LibraryScreen = ({
   );
   const [isLoading, setLoading] = useState(!restored);
   const [errorText, setErrorText] = useState<string | null>(null);
-  const [sortBy, setSortBy] = useState<JellyfinSortBy>(
-    restored?.sortBy ?? 'name',
-  );
+  const [sortBy, setSortBy] = useState<JellyfinSortBy>(entry.state.sortBy);
   const [sortDescending, setSortDescending] = useState(
-    restored?.sortDescending ?? false,
+    entry.state.sortDescending,
   );
   const [filterUnwatched, setFilterUnwatched] = useState(
-    restored?.filterUnwatched ?? false,
+    entry.state.filterUnwatched,
   );
   const [filterFavorites, setFilterFavorites] = useState(
-    restored?.filterFavorites ?? false,
+    entry.state.filterFavorites,
   );
   const [filterFourKHdr, setFilterFourKHdr] = useState(
-    restored?.filterFourKHdr ?? false,
+    entry.state.filterFourKHdr,
   );
   const [view, setView] = useState<LibraryView>(restored?.view ?? 'posters');
   const [gridWidth, setGridWidth] = useState(480);
@@ -341,6 +423,81 @@ export const LibraryScreen = ({
   const alphaFocusedRef = useRef(false);
   const focusAfterJumpRef = useRef(false);
   const [searchTerm, setSearchTerm] = useState(restored?.searchTerm ?? '');
+  const cursorsRef = useRef<ScopeCursors | null>(restored?.cursors ?? null);
+  const restoredCursors = useRef(restored?.cursors ?? null).current;
+
+  // Strings, not the arrays: the navigator builds the scope and its inputs
+  // fresh on every render, and a load must not rerun for an equal one.
+  const scopeTypes = scope ? scope.itemTypes.join(',') : null;
+  const librariesKey = libraries
+    .map(({id, type}) => `${id}:${type ?? ''}`)
+    .join('|');
+  const hiddenKey = hiddenLibraryIds.join(',');
+  const scopeParentsKey = useMemo(() => {
+    if (scopeTypes === null) {
+      return null;
+    }
+    const ids = scopeParentIds(libraries, hiddenLibraryIds);
+    return ids === null
+      ? null
+      : ids
+          .filter((id) => {
+            const type = libraries.find((library) => library.id === id)?.type;
+            return !NOT_IN_SCOPE.has(type?.toLowerCase() ?? '');
+          })
+          .join(',');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scopeTypes, librariesKey, hiddenKey]);
+  const browseScope = useMemo(
+    () =>
+      scopeTypes === null
+        ? libraryBrowseScope(libraryType)
+        : {includeItemTypes: scopeTypes, recursive: true},
+    [libraryType, scopeTypes],
+  );
+
+  /**
+   * One page of whatever this view shows: its library, every library at once,
+   * or -- when some are hidden -- each visible library's share merged. The
+   * split view's read positions come back with the page; the caller keeps
+   * them only when the page is still the current list's.
+   */
+  const fetchPage = useCallback(
+    async (
+      options: GetItemsOptions,
+      fresh: boolean,
+    ): Promise<{
+      page: {items: JellyfinMediaItem[]; totalRecordCount: number};
+      cursors: ScopeCursors | null;
+    }> => {
+      const query = {...options, ...browseScope};
+      if (scopeParentsKey === null) {
+        const page = await getItemsPage(
+          serverProfile.serverUrl,
+          serverProfile.accessToken,
+          scopeTypes === null ? libraryId ?? '' : '',
+          serverProfile.userId,
+          query,
+        );
+        return {page, cursors: null};
+      }
+      return pageAcrossLibraries(
+        scopeParentsKey ? scopeParentsKey.split(',') : [],
+        (parentId, startIndex, limit) =>
+          getItemsPage(
+            serverProfile.serverUrl,
+            serverProfile.accessToken,
+            parentId,
+            serverProfile.userId,
+            {...query, startIndex, limit},
+          ),
+        fresh ? null : cursorsRef.current,
+        options.limit ?? LIBRARY_PAGE_SIZE,
+        scopeCompare(options.sortBy, options.sortDescending),
+      );
+    },
+    [browseScope, libraryId, scopeParentsKey, scopeTypes, serverProfile],
+  );
   /** What is in the search field; applied to the grid after a pause. */
   const [searchDraft, setSearchDraft] = useState(restored?.searchTerm ?? '');
   const [genre, setGenre] = useState<JellyfinGenre | null>(
@@ -557,7 +714,8 @@ export const LibraryScreen = ({
       return;
     }
 
-    librarySessions.set(libraryId, {
+    librarySessions.set(sessionId, {
+      cursors: cursorsRef.current,
       filterFavorites,
       filterFourKHdr,
       filterUnwatched,
@@ -590,7 +748,7 @@ export const LibraryScreen = ({
     itemsStartIndex,
     isLoading,
     items,
-    libraryId,
+    sessionId,
     searchTerm,
     sortBy,
     sortDescending,
@@ -619,9 +777,9 @@ export const LibraryScreen = ({
       const result = await getLibraryGenres(
         serverProfile.serverUrl,
         serverProfile.accessToken,
-        libraryId,
+        libraryId ?? '',
         serverProfile.userId,
-        libraryBrowseScope(libraryType).includeItemTypes,
+        browseScope.includeItemTypes,
       );
       if (mountedRef.current) {
         setGenres(result);
@@ -635,7 +793,7 @@ export const LibraryScreen = ({
         setGenresLoading(false);
       }
     }
-  }, [libraryId, libraryType, serverProfile]);
+  }, [browseScope, libraryId, serverProfile]);
 
   const openPanel = (next: 'search' | 'genre') => {
     setPanel(next);
@@ -723,23 +881,19 @@ export const LibraryScreen = ({
             : LIBRARY_PAGE_SIZE;
         const remembered = itemsRef.current;
         const startIndex = refreshingRestored ? initialStartIndex : 0;
-        const page = await getItemsPage(
-          serverProfile.serverUrl,
-          serverProfile.accessToken,
-          libraryId,
-          serverProfile.userId,
+        const {page, cursors} = await fetchPage(
           {
             filters,
             is4K: filterFourKHdr,
             genreIds,
             limit,
             imageType: displayPreferences.imageType,
-            ...libraryBrowseScope(libraryType),
             searchTerm,
             sortBy,
             sortDescending,
             startIndex,
           },
+          true,
         );
         // Only a full page proves there is more beyond it; a short one means
         // the library shrank and the remembered tail is gone with it.
@@ -762,6 +916,11 @@ export const LibraryScreen = ({
             ? Math.min(initialFocusIndex, Math.max(results.length - 1, 0))
             : 0;
 
+          // Past a kept tail the split view reads on from where it had.
+          cursorsRef.current =
+            keepsRememberedTail && results !== page.items
+              ? restoredCursors
+              : cursors;
           setItems(results);
           setItemsStartIndex(startIndex);
           nextPageStartRef.current = startIndex + results.length;
@@ -789,15 +948,14 @@ export const LibraryScreen = ({
     [
       displayPreferences.imageType,
       ensureDetails,
+      fetchPage,
       filterFourKHdr,
       filters,
       genreIds,
       initialFocusIndex,
       initialStartIndex,
-      libraryId,
-      libraryType,
+      restoredCursors,
       searchTerm,
-      serverProfile,
       sortBy,
       sortDescending,
     ],
@@ -821,28 +979,25 @@ export const LibraryScreen = ({
     pageInFlightRef.current = true;
     const generation = loadGenerationRef.current;
     try {
-      const page = await getItemsPage(
-        serverProfile.serverUrl,
-        serverProfile.accessToken,
-        libraryId,
-        serverProfile.userId,
+      const {page, cursors} = await fetchPage(
         {
           filters,
           is4K: filterFourKHdr,
           genreIds,
           imageType: displayPreferences.imageType,
-          ...libraryBrowseScope(libraryType),
           limit: LIBRARY_PAGE_SIZE,
           searchTerm,
           sortBy,
           sortDescending,
           startIndex,
         },
+        false,
       );
 
       if (!mountedRef.current || generation !== loadGenerationRef.current) {
         return;
       }
+      cursorsRef.current = cursors;
       nextPageStartRef.current = startIndex + page.items.length;
 
       setItems((current) => {
@@ -868,15 +1023,13 @@ export const LibraryScreen = ({
     }
   }, [
     displayPreferences.imageType,
+    fetchPage,
     filterFourKHdr,
     filters,
     genreIds,
     isLoading,
     itemsStartIndex,
-    libraryId,
-    libraryType,
     searchTerm,
-    serverProfile,
     sortBy,
     sortDescending,
     totalCount,
@@ -909,7 +1062,7 @@ export const LibraryScreen = ({
         const page = await getItemsPage(
           serverProfile.serverUrl,
           serverProfile.accessToken,
-          libraryId,
+          libraryId ?? '',
           serverProfile.userId,
           {
             filters,
@@ -968,6 +1121,9 @@ export const LibraryScreen = ({
   );
 
   const loadAlphaIndex = useCallback((): Promise<AlphaOffsets | null> => {
+    // A-Z positions come from one library's name order; a merged view has
+    // none to jump through.
+    if (scope) return Promise.resolve(null);
     if (alphaOffsets) return Promise.resolve(alphaOffsets);
     if (alphaRequestRef.current) return alphaRequestRef.current;
     if (totalCount <= 0) return Promise.resolve(null);
@@ -979,7 +1135,7 @@ export const LibraryScreen = ({
           await getItemsPage(
             serverProfile.serverUrl,
             serverProfile.accessToken,
-            libraryId,
+            libraryId ?? '',
             serverProfile.userId,
             {
               filters,
@@ -1034,6 +1190,7 @@ export const LibraryScreen = ({
     return request;
   }, [
     alphaOffsets,
+    scope,
     displayPreferences.imageType,
     filterFourKHdr,
     filters,
@@ -1219,7 +1376,7 @@ export const LibraryScreen = ({
       <View style={styles.contentRow}>
         <View style={styles.leftPane}>
           <View style={styles.header}>
-            <Text style={styles.title}>{libraryName}</Text>
+            <Text style={styles.title}>{scope?.title ?? libraryName}</Text>
             <Text style={styles.countText}>
               {items.length
                 ? `${itemsStartIndex + focusedIndex + 1} | ${Math.max(
@@ -1283,7 +1440,8 @@ export const LibraryScreen = ({
                 {t(sortDescending ? 'library.descending' : 'library.ascending')}
               </Text>
             </FocusableItem>
-            {sortBy === 'name' &&
+            {!scope &&
+            sortBy === 'name' &&
             !sortDescending &&
             !searchTerm &&
             totalCount > 0 ? (
@@ -1450,7 +1608,8 @@ export const LibraryScreen = ({
                 }}
               />
             </TVFocusGuideView>
-            {sortBy === 'name' &&
+            {!scope &&
+            sortBy === 'name' &&
             !sortDescending &&
             totalCount > 0 &&
             !searchTerm &&
@@ -1512,7 +1671,9 @@ export const LibraryScreen = ({
       {menuVisible && panel === 'search' ? (
         <Panel
           onClose={() => onMenuVisibleChange(false)}
-          title={t('library.searchTitle', {name: libraryName})}>
+          title={t('library.searchTitle', {
+            name: scope?.title ?? libraryName ?? '',
+          })}>
           <TVTextInput
             autoCorrect={false}
             auxOptions={`title:${t('library.searchKeyboardTitle')}`}
