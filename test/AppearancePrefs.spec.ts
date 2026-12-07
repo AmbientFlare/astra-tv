@@ -31,7 +31,53 @@ describe('migrateAppearance', () => {
       'onNow',
       'latestMovies',
       'latestShows',
+      'latestMusic',
       'favorites',
+    ]);
+  });
+
+  it('adds Recently Added Music after the last latest row of a saved list', () => {
+    const p = migrateAppearance({
+      appearanceMigrated: true,
+      homeRows: [
+        {id: 'continue', visible: true},
+        {id: 'favorites', visible: false},
+        {id: 'latestShows', visible: true},
+        {id: 'pin:x', visible: true},
+      ],
+    });
+    expect(p.homeRows).toEqual([
+      {id: 'continue', visible: true},
+      {id: 'favorites', visible: false},
+      {id: 'latestShows', visible: true},
+      {id: 'latestMusic', visible: true},
+      {id: 'pin:x', visible: true},
+    ]);
+  });
+
+  it('keeps a saved latestMusic row where it is, hidden', () => {
+    const rows = [
+      {id: 'latestMusic' as const, visible: false},
+      {id: 'continue' as const, visible: true},
+      {id: 'latestMovies' as const, visible: true},
+    ];
+    expect(
+      migrateAppearance({appearanceMigrated: true, homeRows: rows}).homeRows,
+    ).toEqual(rows);
+  });
+
+  it('appends Recently Added Music when a saved list has no latest row', () => {
+    const p = migrateAppearance({
+      appearanceMigrated: true,
+      homeRows: [
+        {id: 'continue', visible: true},
+        {id: 'favorites', visible: true},
+      ],
+    });
+    expect(p.homeRows.map(({id}) => id)).toEqual([
+      'continue',
+      'favorites',
+      'latestMusic',
     ]);
   });
 

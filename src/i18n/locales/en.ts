@@ -296,6 +296,7 @@ export const en = {
   'home.nextUp': 'Next Up',
   'home.latestMovies': 'Latest Movies',
   'home.latestShows': 'Latest Shows',
+  'home.latestMusic': 'Latest Music',
   'home.onNow': 'On Now',
   'home.spoilerHidden': 'Episode description hidden to prevent spoilers.',
   'settings.imageSize': 'Image size',

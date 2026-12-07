@@ -308,6 +308,7 @@ export const fr: Messages = {
   'home.nextUp': 'À suivre',
   'home.latestMovies': 'Films récents',
   'home.latestShows': 'Séries récentes',
+  'home.latestMusic': 'Musique récente',
   'home.onNow': 'En ce moment',
   'home.spoilerHidden':
     'Description de l’épisode masquée pour éviter les spoilers.',

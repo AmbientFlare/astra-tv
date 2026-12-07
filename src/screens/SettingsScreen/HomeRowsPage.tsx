@@ -16,6 +16,7 @@ const fixedLabels: Record<string, string> = {
   onNow: 'home.onNow',
   latestMovies: 'home.latestMovies',
   latestShows: 'home.latestShows',
+  latestMusic: 'home.latestMusic',
   favorites: 'settings.favoritesRow',
 };
 

@@ -301,6 +301,7 @@ export const es: Messages = {
   'home.nextUp': 'A continuación',
   'home.latestMovies': 'Películas recientes',
   'home.latestShows': 'Series recientes',
+  'home.latestMusic': 'Música reciente',
   'home.onNow': 'Ahora en directo',
   'home.spoilerHidden': 'Descripción del episodio oculta para evitar spoilers.',
   'settings.imageSize': 'Tamaño de imagen',

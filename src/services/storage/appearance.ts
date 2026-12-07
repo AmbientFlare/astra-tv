@@ -19,6 +19,7 @@ export type HomeRowId =
   | 'onNow'
   | 'latestMovies'
   | 'latestShows'
+  | 'latestMusic'
   | 'favorites'
   | `pin:${string}`
   | `lib:${string}`;
@@ -62,7 +63,14 @@ export const ACCENT_COLOR_IDS: AccentColorId[] = [
 
 const defaultRows = (): HomeRowSetting[] =>
   (
-    ['continue', 'onNow', 'latestMovies', 'latestShows', 'favorites'] as const
+    [
+      'continue',
+      'onNow',
+      'latestMovies',
+      'latestShows',
+      'latestMusic',
+      'favorites',
+    ] as const
   ).map((id) => ({id, visible: true}));
 
 export const DEFAULT_APPEARANCE: AppearancePrefs = {
@@ -109,7 +117,29 @@ const validRows = (value: unknown): HomeRowSetting[] => {
     (r): r is HomeRowSetting =>
       !!r && typeof r.id === 'string' && typeof r.visible === 'boolean',
   );
-  return rows.length ? rows : defaultRows();
+  if (!rows.length) {
+    return defaultRows();
+  }
+  return rows.some(({id}) => id === 'latestMusic') ? rows : withMusic(rows);
+};
+
+/**
+ * A list saved before Recently Added Music existed gets it, visible, after
+ * its last Recently Added row, or at the end when it has none.
+ */
+const withMusic = (rows: HomeRowSetting[]): HomeRowSetting[] => {
+  let last = -1;
+  rows.forEach(({id}, index) => {
+    if (id.startsWith('latest')) {
+      last = index;
+    }
+  });
+  const at = last < 0 ? rows.length : last + 1;
+  return [
+    ...rows.slice(0, at),
+    {id: 'latestMusic', visible: true},
+    ...rows.slice(at),
+  ];
 };
 
 const fromLegacy = (stored: LegacyHomePrefs): Partial<AppearancePrefs> => {
