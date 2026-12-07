@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {StyleSheet, View} from 'react-native';
+import {Pressable, StyleSheet, View} from 'react-native';
 import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {AstraRail, RAIL_COLLAPSED, RAIL_EXPANDED} from '@astra/home-native';
 import type {AstraRailHandle} from '@astra/home-native';
@@ -177,6 +177,18 @@ export const AppShell = ({
           <View pointerEvents="none" style={styles.scrim} />
         ) : null}
         {!topBar ? (
+          // A Left off the content's left edge lands here and goes on into
+          // the rail. The rail itself overlaps the content, so the focus
+          // engine never picks it as the target of a Left.
+          <Pressable
+            accessible={false}
+            focusable
+            onFocus={value.focusRail}
+            style={styles.railEdge}
+            testID="rail-edge"
+          />
+        ) : null}
+        {!topBar ? (
           <View style={styles.railSlot}>
             <AstraRail
               ref={rail}
@@ -206,6 +218,13 @@ const styles = StyleSheet.create({
   scrim: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: colors.scrim.medium,
+  },
+  railEdge: {
+    position: 'absolute',
+    left: SAFE_X,
+    top: SAFE_Y,
+    bottom: SAFE_Y,
+    width: RAIL_COLLAPSED,
   },
   railSlot: {
     position: 'absolute',

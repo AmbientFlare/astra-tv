@@ -52,6 +52,22 @@ describe('AppShell', () => {
     expect(screen.getByText('content top_bar 28')).toBeTruthy();
   });
 
+  it('sends focus that leaves the content on the left into the rail', () => {
+    // Search, Library, Live TV and Music have no column-1 key handling of
+    // their own; a Left off their left edge lands on this target instead.
+    const focus = jest
+      .spyOn(railCommands, 'focus')
+      .mockImplementation(() => {});
+    const screen = renderShell('left_rail');
+    fireEvent(screen.getByTestId('rail-edge'), 'onFocus');
+    expect(focus).toHaveBeenCalledTimes(1);
+    focus.mockRestore();
+  });
+
+  it('has no rail edge target in top_bar mode', () => {
+    expect(renderShell('top_bar').queryByTestId('rail-edge')).toBeNull();
+  });
+
   it('hands focus back to the content when the rail exits', () => {
     const onReturn = jest.fn();
     const screen = renderShell('left_rail', jest.fn(), onReturn);
