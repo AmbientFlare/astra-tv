@@ -1,0 +1,120 @@
+/**
+ * The geometry and focus model of a Home row: the selected card sits wide at
+ * the left, the rest are narrow cases sliding under it, and a long row ends in
+ * a See all tile that opens the matching Library view.
+ */
+import {t} from '../../i18n';
+import {visibleLibraries} from '../../services/jellyfin/libraryScope';
+import type {JellyfinLibrary} from '../../services/jellyfin/types';
+import type {HomeRowId} from '../../services/storage/appearance';
+import type {LibraryFilters, LibrarySort} from '../LibraryScreen/libraryQuery';
+import type {HomeRowModel} from './rows';
+
+/** Cards a row shows before its See all tile. */
+export const ROW_VISIBLE_ITEMS = 20;
+/** The selected card. */
+export const WIDE = {width: 267, height: 150};
+/** Every other card: a DVD case. */
+export const NARROW = {width: 100, height: 150, gap: 10};
+/** How much of the card before the selected one stays in view. */
+export const SLIVER = 20;
+/** Album art. */
+export const SQUARE = 150;
+
+/** Every visible library holding these item types, as one Library view. */
+export type LibraryScope = {
+  kind: 'all';
+  itemTypes: Array<'Movie' | 'Series'>;
+  title: string;
+};
+
+type Sort = {by: LibrarySort; descending: boolean};
+
+export type SeeAllTarget =
+  | {kind: 'library'; libraryId: string; sort: Sort}
+  | {
+      kind: 'scope';
+      scope: LibraryScope;
+      sort: Sort;
+      filters?: Partial<LibraryFilters>;
+    }
+  | {kind: 'item'; itemId: string}
+  | {kind: 'music'; tab: 'albums'}
+  | {kind: 'liveTv'};
+
+const NEWEST: Sort = {by: 'dateAdded', descending: true};
+
+/** The favorites view: movies and shows from every visible library. */
+export const favoritesScope = (): LibraryScope => ({
+  kind: 'all',
+  itemTypes: ['Movie', 'Series'],
+  title: t('library.favorites'),
+});
+
+export const columnCount = (row: HomeRowModel): number =>
+  row.items.length + (row.seeAll ? 1 : 0);
+
+export const isSeeAllColumn = (row: HomeRowModel, column: number): boolean =>
+  Boolean(row.seeAll) && column === row.items.length;
+
+export const clampColumn = (row: HomeRowModel, column: number): number =>
+  Math.max(0, Math.min(column, columnCount(row) - 1));
+
+export const sliverIndex = (column: number): number | null =>
+  column > 0 ? column - 1 : null;
+
+export const stripOffset = (column: number): number =>
+  -column * (NARROW.width + NARROW.gap);
+
+const latest = (
+  type: string,
+  itemType: 'Movie' | 'Series',
+  title: string,
+  ctx: {libraries: JellyfinLibrary[]; hiddenIds: readonly string[]},
+): SeeAllTarget => {
+  const matching = visibleLibraries(ctx.libraries, ctx.hiddenIds).filter(
+    (library) => library.type?.toLowerCase() === type,
+  );
+  return matching.length === 1
+    ? {kind: 'library', libraryId: matching[0].id, sort: NEWEST}
+    : {
+        kind: 'scope',
+        scope: {kind: 'all', itemTypes: [itemType], title},
+        sort: NEWEST,
+      };
+};
+
+export const seeAllFor = (
+  rowId: HomeRowId,
+  ctx: {
+    libraries: JellyfinLibrary[];
+    hiddenIds: readonly string[];
+    pinItemId?: string;
+  },
+): SeeAllTarget | undefined => {
+  if (rowId.startsWith('lib:')) {
+    return {kind: 'library', libraryId: rowId.slice(4), sort: NEWEST};
+  }
+  if (rowId.startsWith('pin:')) {
+    return {kind: 'item', itemId: ctx.pinItemId ?? rowId.slice(4)};
+  }
+  switch (rowId) {
+    case 'latestMovies':
+      return latest('movies', 'Movie', t('nav.movies'), ctx);
+    case 'latestShows':
+      return latest('tvshows', 'Series', t('nav.tvShows'), ctx);
+    case 'favorites':
+      return {
+        kind: 'scope',
+        scope: favoritesScope(),
+        sort: {by: 'name', descending: false},
+        filters: {favorites: true},
+      };
+    case 'latestMusic':
+      return {kind: 'music', tab: 'albums'};
+    case 'onNow':
+      return {kind: 'liveTv'};
+    default:
+      return undefined;
+  }
+};

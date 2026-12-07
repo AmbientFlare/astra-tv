@@ -346,10 +346,20 @@ export const useHomeContent = (
         settings,
         {...current?.items, onNow: programs.map(mediaForProgram)},
         additional ?? [],
+        {libraries, hiddenIds},
       ),
-    // buildHomeRows translates built-in row titles.
+    // buildHomeRows translates built-in row titles; hiddenKey stands in for
+    // hiddenIds.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [additional, current?.items, locale, programs, settings],
+    [
+      additional,
+      current?.items,
+      libraries,
+      hiddenKey,
+      locale,
+      programs,
+      settings,
+    ],
   );
   const error =
     current?.failures && rows.length === 0

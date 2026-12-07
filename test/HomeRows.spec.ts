@@ -84,11 +84,17 @@ describe('row measurements', () => {
       landscape: {width: 176, height: 99},
       poster: {width: 100, height: 150},
       channel: {width: 176, height: 99},
+      square: {width: 150, height: 150},
     });
   });
 
   it('uses card dimensions plus the footer for each row shape', () => {
-    expect(ROW_HEIGHT).toEqual({landscape: 133, poster: 184, channel: 133});
+    expect(ROW_HEIGHT).toEqual({
+      landscape: 133,
+      poster: 184,
+      channel: 133,
+      square: 184,
+    });
   });
 
   it('adds the top bar height to each stage anchor', () => {
