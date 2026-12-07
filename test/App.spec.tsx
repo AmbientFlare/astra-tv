@@ -65,6 +65,8 @@ jest.mock('@amazon-devices/react-native-kepler', () => {
     })),
     useKeplerBackHandler: jest.fn(() => mockKeplerBackHandler),
     useTVEventHandler: jest.fn(),
+    usePreventHideSplashScreen: jest.fn(),
+    useHideSplashScreenCallback: jest.fn(() => () => undefined),
   };
 });
 

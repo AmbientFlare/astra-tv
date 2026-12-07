@@ -25,7 +25,6 @@ import {
 import {audioIdleGate} from '../../services/audioIdleGate';
 import type {JellyfinLibrary, JellyfinMediaItem} from '../../services/jellyfin';
 import type {LiveTvChannel} from '../../services/jellyfin/liveTv';
-import {trace} from '../../services/logging/trace';
 import {
   defaultUserPreferences,
   HomeRowId,
@@ -501,15 +500,9 @@ export const HomeScreen = ({
 
   // What has drawn, for the launch splash: the hero's first frame (or no
   // hero at all) and Rows 1-2.
+  // The fully-drawn mark itself is recorded when the splash lets go.
   const [heroDrawn, setHeroDrawn] = useState(false);
-  const traced = useRef(false);
-  const reportDrawn = useCallback(() => {
-    setHeroDrawn(true);
-    if (!traced.current) {
-      traced.current = true;
-      trace('home.fullyDrawn');
-    }
-  }, []);
+  const reportDrawn = useCallback(() => setHeroDrawn(true), []);
   useEffect(() => {
     if (!heroDecided || (hasHero && !heroDrawn)) {
       return;

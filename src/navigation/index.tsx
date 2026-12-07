@@ -21,7 +21,7 @@ import {
 } from '../services/telemetry/playbackStats';
 import {readAppState, writeAppState} from '../services/storage';
 import {nextAutoAdvanceCount} from '../services/episodePlayback';
-import {HomeScreen} from '../screens/HomeScreen';
+import {HomeReadyParts, HomeScreen} from '../screens/HomeScreen';
 import {ItemDetailScreen} from '../screens/ItemDetailScreen';
 import {EpisodeDetailScreen} from '../screens/EpisodeDetailScreen';
 import {LibraryScreen} from '../screens/LibraryScreen';
@@ -94,6 +94,7 @@ import {AppShell} from './AppShell';
 import {buildRailItems, hasVisibleMusic} from './railItems';
 import {railIdForRoute, routeForRailItem} from './shellFocus';
 import {useShellServerData} from './useShellData';
+import {SplashHoldInput, useSplashHold} from './useSplashHold';
 
 const EXIT_BACK_PRESS_COUNT = 3;
 const EXIT_BACK_PRESS_WINDOW_MS = 2200;
@@ -935,6 +936,43 @@ export const RootNavigator = () => {
     </View>
   );
 
+  // The launch splash stays up until the first screen can show complete.
+  const landingNow: SplashHoldInput['landing'] =
+    route === 'loading'
+      ? bootstrapFailed
+        ? 'other'
+        : 'pending'
+      : serverProfile &&
+        current.route === 'home' &&
+        !startupLibrary &&
+        !(capabilities && !capabilities.interviewCompleted)
+      ? 'home'
+      : 'other';
+  const [homeParts, setHomeParts] = useState<HomeReadyParts | null>(null);
+  const [homeMountedAt, setHomeMountedAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (landingNow === 'home' && homeMountedAt === null) {
+      setHomeMountedAt(Date.now());
+    }
+  }, [homeMountedAt, landingNow]);
+  const reportHomeReady = useCallback(
+    (parts: HomeReadyParts) =>
+      setHomeParts((previous) =>
+        previous?.heroReady === parts.heroReady &&
+        previous.rowsReady === parts.rowsReady
+          ? previous
+          : parts,
+      ),
+    [],
+  );
+  useSplashHold({
+    landing: landingNow,
+    menuReady: librariesReady,
+    heroReady: homeParts?.heroReady ?? 'pending',
+    rowsReady: homeParts?.rowsReady ?? false,
+    homeMountedAt,
+  });
+
   const renderHome = () =>
     withExitPrompt(
       <HomeScreen
@@ -948,6 +986,7 @@ export const RootNavigator = () => {
         onOpenItem={openItem}
         onPlayChannel={playChannel}
         onSeeAll={seeAll}
+        onReady={reportHomeReady}
         registerBack={registerHomeBack}
       />,
       true,

@@ -29,4 +29,6 @@ module.exports = {
     exitApp: jest.fn(),
   })),
   useTVEventHandler: jest.fn(),
+  usePreventHideSplashScreen: jest.fn(),
+  useHideSplashScreenCallback: jest.fn(() => () => undefined),
 };
