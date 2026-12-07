@@ -58,14 +58,7 @@ namespace {
 
 // Sizes in dp; multiplied by the stage's dp-to-pixel scale when drawn.
 constexpr float kPadX = 24.0f;      // matches the screen's safe zone
-constexpr float kPadBottom = 14.0f;
 constexpr float kBlockShare = 0.55f;  // the metadata block's share of width
-constexpr float kLogoMaxH = 36.0f;
-constexpr float kTitleFont = 15.0f;
-constexpr float kSubtitleFont = 9.0f;
-constexpr float kMetaFont = 8.5f;
-constexpr float kSynopsisFont = 8.5f;
-constexpr float kSynopsisLine = 12.0f;
 constexpr float kGap = 4.0f;
 constexpr float kPillFont = 7.0f;
 constexpr float kPillPadX = 3.0f;
@@ -74,8 +67,6 @@ constexpr float kPillGap = 3.0f;
 constexpr float kPillRadius = 2.0f;
 constexpr std::size_t kMaxPills = 8;
 constexpr float kStripFont = 11.0f;
-constexpr float kCompactFont = 11.0f;
-constexpr float kClockFont = 10.0f;
 constexpr float kNoticeTop = 8.0f;
 constexpr float kNoticeMaxH = 60.0f;
 constexpr float kNoticePad = 8.0f;
@@ -112,35 +103,12 @@ constexpr std::size_t kMaxParked = 4;
 Color const kClear{0, 0, 0, 0};
 Color const kWhite{1, 1, 1, 1};
 Color const kMetaColor{0xD1 / 255.0f, 0xD5 / 255.0f, 0xDB / 255.0f, 1};
-Color const kSynopsisColor{0x9C / 255.0f, 0xA3 / 255.0f, 0xAF / 255.0f, 1};
 Color const kPillColor{0x0B / 255.0f, 0x0D / 255.0f, 0x12 / 255.0f, 0.8f};
 Color const kPillBorderless{1, 1, 1, 0.12f};
 Color const kNoticeColor{0x0B / 255.0f, 0x0D / 255.0f, 0x12 / 255.0f, 0.88f};
 
 Color base(float alpha) {
   return Color{0x0B / 255.0f, 0x0D / 255.0f, 0x12 / 255.0f, alpha};
-}
-
-int hexDigit(char c) {
-  if (c >= '0' && c <= '9') return c - '0';
-  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-  return -1;
-}
-
-// '#RRGGBB' or '#RRGGBBAA'; anything else gives the fallback.
-Color parseColor(std::string const& text, Color fallback) {
-  if ((text.size() != 7 && text.size() != 9) || text[0] != '#') {
-    return fallback;
-  }
-  float parts[4] = {0, 0, 0, 1};
-  for (std::size_t i = 0; i < (text.size() - 1) / 2; ++i) {
-    int const hi = hexDigit(text[1 + i * 2]);
-    int const lo = hexDigit(text[2 + i * 2]);
-    if (hi < 0 || lo < 0) return fallback;
-    parts[i] = static_cast<float>(hi * 16 + lo) / 255.0f;
-  }
-  return Color{parts[0], parts[1], parts[2], parts[3]};
 }
 
 BorderRadius radius(float r) { return BorderRadius{r, r, r, r}; }
@@ -160,11 +128,7 @@ std::vector<std::string> split(std::string const& joined) {
 
 // Height of the stage in dp for each variant; see stageHeight() in JS.
 float variantHeight(std::string const& variant) {
-  if (variant == "hero") return kHeroHeight;
-  if (variant == "featured") return 324.0f;
-  if (variant == "compact") return 32.0f;
-  if (variant == "strip") return 40.0f;
-  return 243.0f;
+  return variant == "hero" ? kHeroHeight : 40.0f;
 }
 
 void show(Ptr<IView> const& v, bool visible) {
@@ -324,12 +288,9 @@ Ptr<IView> AstraStageViewManager::makeView() {
   auto const blank = [this] { return viewModule_->makeTextView(
                                   text(" ", 1, kWhite, false, 1, 10)); };
   s->title = blank();
-  s->subtitle = blank();
-  s->meta = blank();
   s->synopsis = blank();
   s->facts = blank();
   s->strip = blank();
-  s->clock = blank();
   s->noticeBg = viewModule_->makeView();
   s->noticeImage = viewModule_->makeImageView();
   s->noticeImage->setFit(Fit::COVER);
@@ -353,12 +314,9 @@ Ptr<IView> AstraStageViewManager::makeView() {
   s->root->addChild(s->scrim);
   s->root->addChild(s->logo);
   s->root->addChild(s->title);
-  s->root->addChild(s->subtitle);
-  s->root->addChild(s->meta);
   s->root->addChild(s->synopsis);
   s->root->addChild(s->facts);
   s->root->addChild(s->strip);
-  s->root->addChild(s->clock);
   s->noticeBg->addChild(s->noticeImage);
   s->noticeBg->addChild(s->noticeTitle);
   s->noticeBg->addChild(s->noticeBody);
@@ -373,8 +331,8 @@ Ptr<IView> AstraStageViewManager::makeView() {
        {s->back[0], s->back[1], s->logo, s->noticeImage, s->fill}) {
     focus->setFocusable(v, false);
   }
-  for (auto const& v : {s->title, s->subtitle, s->meta, s->synopsis, s->facts,
-                        s->strip, s->clock, s->noticeTitle, s->noticeBody}) {
+  for (auto const& v : {s->title, s->synopsis, s->facts, s->strip,
+                        s->noticeTitle, s->noticeBody}) {
     focus->setFocusable(v, false);
   }
 
@@ -400,13 +358,12 @@ Ptr<IPropsRegistry> AstraStageViewManager::registerProps(
     View<IPropsRegistryBuilder> builder) {
   builder->boolPropWithDefault("hasItem", false);
   for (auto const* name :
-       {"title", "logoUrl", "subtitle", "metaLine", "stripLine", "badges",
-        "synopsis", "backdropUrl", "prefetchUrls", "clockText", "noticeId",
-        "noticeTitle", "noticeBody", "noticeImageUrl", "artKind", "fillUrl",
-        "factsLine"}) {
+       {"title", "logoUrl", "stripLine", "badges", "synopsis", "backdropUrl",
+        "prefetchUrls", "noticeId", "noticeTitle", "noticeBody",
+        "noticeImageUrl", "artKind", "fillUrl", "factsLine"}) {
     builder->stringPropWithDefault(name, "");
   }
-  builder->stringPropWithDefault("variant", "dynamic");
+  builder->stringPropWithDefault("variant", "strip");
   builder->stringPropWithDefault("accent", "#7B61FF");
   builder->doublePropWithDefault("pageCount", 0);
   builder->doublePropWithDefault("pageIndex", 0);
@@ -439,10 +396,6 @@ void AstraStageViewManager::updateProps(View<IView> view,
       s->titleText = str("");
     } else if (key == "logoUrl") {
       s->logoUrl = str("");
-    } else if (key == "subtitle") {
-      s->subtitleText = str("");
-    } else if (key == "metaLine") {
-      s->metaLine = str("");
     } else if (key == "stripLine") {
       s->stripLine = str("");
     } else if (key == "badges") {
@@ -454,11 +407,9 @@ void AstraStageViewManager::updateProps(View<IView> view,
     } else if (key == "prefetchUrls") {
       s->prefetchUrls = str("");
     } else if (key == "variant") {
-      s->variant = str("dynamic");
+      s->variant = str("strip");
     } else if (key == "accent") {
       s->accent = str("#7B61FF");
-    } else if (key == "clockText") {
-      s->clockText = str("");
     } else if (key == "noticeId") {
       s->noticeId = str("");
     } else if (key == "noticeTitle") {
@@ -528,9 +479,9 @@ float AstraStageViewManager::scaleOf(StageState const& s) const {
   return s.size.height / variantHeight(s.variant);
 }
 
+// Only the hero draws art; the strip is a line of text over the page.
 bool AstraStageViewManager::showsBackdrop(StageState const& s) const {
-  return s.variant == "dynamic" || s.variant == "featured" ||
-         s.variant == "hero";
+  return isHero(s);
 }
 
 bool AstraStageViewManager::isHero(StageState const& s) const {
@@ -540,8 +491,7 @@ bool AstraStageViewManager::isHero(StageState const& s) const {
 // ---- Layout ---------------------------------------------------------------
 
 void AstraStageViewManager::hideItemViews(StageState& s) {
-  for (auto const& v : {s.title, s.subtitle, s.meta, s.synopsis, s.facts,
-                        s.strip, s.clock}) {
+  for (auto const& v : {s.title, s.synopsis, s.facts, s.strip}) {
     show(v, false);
   }
   show(s.logo, false);
@@ -552,8 +502,7 @@ void AstraStageViewManager::layout(StageState& s) {
   if (s.size.width <= 0 || s.size.height <= 0) return;
   float const k = scaleOf(s);
   hideItemViews(s);
-  // The hero lays out below the notice band; other variants draw the notice
-  // over the art.
+  // The hero lays out below the notice band; the strip has no room for one.
   s.band = layoutNotice(s, k);
 
   bool const backdrop = showsBackdrop(s);
@@ -592,13 +541,10 @@ void AstraStageViewManager::layout(StageState& s) {
   if (s.hasItem) {
     if (isHero(s)) {
       layoutHero(s, k);
-    } else if (backdrop) {
-      layoutFull(s, k);
-    } else if (s.variant == "strip") {
+    } else {
       layoutStrip(s, k);
     }
   }
-  if (s.variant == "compact") layoutCompact(s, k);
   layoutDots(s, k);
 }
 
@@ -692,78 +638,6 @@ void AstraStageViewManager::layoutDots(StageState& s, float k) {
   }
 }
 
-void AstraStageViewManager::layoutFull(StageState& s, float k) {
-  float const x = kPadX * k;
-  float const blockW = std::max(1.0f, s.size.width * kBlockShare - x);
-  Color const accent = parseColor(s.accent, Color{0.48f, 0.38f, 1, 1});
-
-  // Built bottom-up: synopsis, pill row, subtitle, then logo or title.
-  float y = s.size.height - kPadBottom * k;
-
-  if (!s.synopsisText.empty()) {
-    auto const t = text(s.synopsisText, kSynopsisFont * k, kSynopsisColor,
-                        false, 3, blockW, kSynopsisLine / kSynopsisFont);
-    float const h = t->getDimensions().height;
-    y -= h;
-    s.synopsis->updateTextLayout(t);
-    s.synopsis->setOffset({x, y});
-    s.synopsis->setSize({blockW, h});
-    show(s.synopsis, true);
-    y -= kGap * k;
-  }
-
-  bool const hasPills = !split(s.badges).empty();
-  if (!s.metaLine.empty() || hasPills) {
-    float rowH = kMetaFont * k * 1.4f;
-    float cursor = x;
-    if (!s.metaLine.empty()) {
-      auto const t = text(s.metaLine, kMetaFont * k, kMetaColor, false, 1,
-                          blockW);
-      Size const size = measure(t);
-      rowH = std::max(rowH, size.height);
-      s.meta->updateTextLayout(t);
-      s.meta->setOffset({x, y - rowH + (rowH - size.height) / 2});
-      s.meta->setSize(size);
-      show(s.meta, true);
-      cursor = x + size.width + kPillGap * 2 * k;
-    }
-    layoutPills(s, k, cursor, y - rowH / 2);
-    y -= rowH + kGap * k;
-  }
-
-  if (!s.subtitleText.empty()) {
-    auto const t = text(s.subtitleText, kSubtitleFont * k, accent, true, 1,
-                        blockW);
-    float const h = t->getDimensions().height;
-    y -= h;
-    s.subtitle->updateTextLayout(t);
-    s.subtitle->setOffset({x, y});
-    s.subtitle->setSize({blockW, h});
-    show(s.subtitle, true);
-    y -= kGap * k;
-  }
-
-  if (s.logoAspect > 0) {
-    float const maxH = kLogoMaxH * k;
-    float h = maxH;
-    float w = h * s.logoAspect;
-    if (w > blockW) {
-      w = blockW;
-      h = w / s.logoAspect;
-    }
-    s.logo->setOffset({x, y - h});
-    s.logo->setSize({w, h});
-    show(s.logo, true);
-  } else {
-    auto const t = text(s.titleText, kTitleFont * k, kWhite, true, 2, blockW);
-    float const h = t->getDimensions().height;
-    s.title->updateTextLayout(t);
-    s.title->setOffset({x, y - h});
-    s.title->setSize({blockW, h});
-    show(s.title, true);
-  }
-}
-
 void AstraStageViewManager::layoutStrip(StageState& s, float k) {
   float const x = kPadX * k;
   float const centerY = s.size.height / 2;
@@ -775,33 +649,6 @@ void AstraStageViewManager::layoutStrip(StageState& s, float k) {
   s.strip->setSize(size);
   show(s.strip, true);
   layoutPills(s, k, x + size.width + kPillGap * 2 * k, centerY);
-}
-
-void AstraStageViewManager::layoutCompact(StageState& s, float k) {
-  float const x = kPadX * k;
-  float const centerY = s.size.height / 2;
-  float clockW = 0;
-  if (!s.clockText.empty()) {
-    auto const t = text(s.clockText, kClockFont * k, kMetaColor, false, 1,
-                        s.size.width / 3);
-    Size const size = measure(t);
-    clockW = size.width;
-    s.clock->updateTextLayout(t);
-    s.clock->setOffset({s.size.width - x - size.width,
-                        centerY - size.height / 2});
-    s.clock->setSize(size);
-    show(s.clock, true);
-  }
-  if (s.hasItem && !s.titleText.empty()) {
-    float const maxW =
-        std::max(1.0f, s.size.width - x * 2 - clockW - kGap * 4 * k);
-    auto const t = text(s.titleText, kCompactFont * k, kWhite, true, 1, maxW);
-    Size const size = measure(t);
-    s.title->updateTextLayout(t);
-    s.title->setOffset({x, centerY - size.height / 2});
-    s.title->setSize(size);
-    show(s.title, true);
-  }
 }
 
 float AstraStageViewManager::layoutPills(StageState& s, float k, float x,

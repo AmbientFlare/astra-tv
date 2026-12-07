@@ -14,9 +14,6 @@ export interface AstraStageNativeProps extends ViewProps {
   hasItem: boolean;
   title: string;
   logoUrl: string;
-  subtitle: string;
-  /** Year, rating, runtime and community rating, joined with ' · '. */
-  metaLine: string;
   /** The strip variant's one line: title, year and runtime. */
   stripLine: string;
   /** Technical badges joined with '|', for example '4K|Atmos'. */
@@ -36,7 +33,6 @@ export interface AstraStageNativeProps extends ViewProps {
   /** Hero only: extra left room for the text, in dp. */
   textInset?: number;
   accent: string;
-  clockText: string;
   noticeId?: string;
   noticeTitle?: string;
   noticeBody?: string;
@@ -56,8 +52,6 @@ register(NAME, {
     hasItem: true,
     title: true,
     logoUrl: true,
-    subtitle: true,
-    metaLine: true,
     stripLine: true,
     badges: true,
     synopsis: true,
@@ -71,7 +65,6 @@ register(NAME, {
     pageIndex: true,
     textInset: true,
     accent: true,
-    clockText: true,
     noticeId: true,
     noticeTitle: true,
     noticeBody: true,

@@ -1,10 +1,8 @@
 /**
- * Appearance settings for the Part 1 navigation and Home redesign, and the
- * one-time move from the older Home toggles to them.
+ * Appearance settings for the Home redesign, and the one-time move from the
+ * older Home toggles to them.
  */
 
-export type NavigationLayout = 'left_rail' | 'top_bar';
-export type HomeHeaderStyle = 'dynamic_stage' | 'compact' | 'featured_hero';
 export type SpoilerProtection =
   | 'off'
   | 'blur_thumbs'
@@ -30,10 +28,8 @@ export interface HomeRowSetting {
 }
 
 export interface AppearancePrefs {
-  navigationLayout: NavigationLayout;
   /** 'home' or a library id. */
   startupScreen: string;
-  homeHeaderStyle: HomeHeaderStyle;
   spoilerProtection: SpoilerProtection;
   showTechnicalBadges: boolean;
   accentColor: AccentColorId;
@@ -43,12 +39,6 @@ export interface AppearancePrefs {
   appearanceMigrated: true;
 }
 
-export const NAVIGATION_LAYOUTS: NavigationLayout[] = ['left_rail', 'top_bar'];
-export const HOME_HEADER_STYLES: HomeHeaderStyle[] = [
-  'dynamic_stage',
-  'compact',
-  'featured_hero',
-];
 export const SPOILER_PROTECTIONS: SpoilerProtection[] = [
   'off',
   'blur_thumbs',
@@ -74,9 +64,7 @@ const defaultRows = (): HomeRowSetting[] =>
   ).map((id) => ({id, visible: true}));
 
 export const DEFAULT_APPEARANCE: AppearancePrefs = {
-  navigationLayout: 'left_rail',
   startupScreen: 'home',
-  homeHeaderStyle: 'dynamic_stage',
   spoilerProtection: 'off',
   showTechnicalBadges: true,
   accentColor: 'astra_violet',
@@ -88,7 +76,6 @@ export const DEFAULT_APPEARANCE: AppearancePrefs = {
 
 /** The older Home settings the migration reads. */
 interface LegacyHomePrefs {
-  focusedBackdropEnabled?: boolean;
   homeSections?: Partial<{
     continueWatching: boolean;
     latestMovies: boolean;
@@ -152,8 +139,6 @@ const fromLegacy = (stored: LegacyHomePrefs): Partial<AppearancePrefs> => {
     latestShows: s.latestShows === false,
   };
   return {
-    homeHeaderStyle:
-      stored.focusedBackdropEnabled === false ? 'compact' : 'dynamic_stage',
     homeRows: defaultRows().map((row) => ({
       ...row,
       visible: !hidden[row.id],
@@ -164,7 +149,8 @@ const fromLegacy = (stored: LegacyHomePrefs): Partial<AppearancePrefs> => {
 /**
  * Returns complete, valid appearance settings. A record saved before these
  * settings existed is converted from the old Home toggles; a record already
- * converted keeps its values, with unknown ones reset to the defaults.
+ * converted keeps its values, with unknown ones reset to the defaults. The
+ * retired layout and header style settings are never carried over.
  */
 export const migrateAppearance = (stored: StoredPrefs): AppearancePrefs => {
   const source: StoredPrefs = stored.appearanceMigrated
@@ -172,20 +158,10 @@ export const migrateAppearance = (stored: StoredPrefs): AppearancePrefs => {
     : {...stored, ...fromLegacy(stored)};
 
   return {
-    navigationLayout: oneOf(
-      NAVIGATION_LAYOUTS,
-      source.navigationLayout,
-      DEFAULT_APPEARANCE.navigationLayout,
-    ),
     startupScreen:
       typeof source.startupScreen === 'string' && source.startupScreen
         ? source.startupScreen
         : 'home',
-    homeHeaderStyle: oneOf(
-      HOME_HEADER_STYLES,
-      source.homeHeaderStyle,
-      DEFAULT_APPEARANCE.homeHeaderStyle,
-    ),
     spoilerProtection: oneOf(
       SPOILER_PROTECTIONS,
       source.spoilerProtection,

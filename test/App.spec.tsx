@@ -896,17 +896,6 @@ describe('App', () => {
       expect(getRail().props.activeId).toBe('home');
     });
 
-    it('opens the saved library on launch in top-bar mode', async () => {
-      jest.mocked(getUserPreferences).mockResolvedValueOnce({
-        ...defaultUserPreferences,
-        navigationLayout: 'top_bar',
-        startupScreen: 'view-1',
-      });
-      const screen = render(<App />);
-      expect(await screen.findByTestId('library-screen')).toBeTruthy();
-      expect(screen.getByTestId('top-tab-lib:view-1')).toBeTruthy();
-    });
-
     it.each([['removed'], ['view-1']])(
       'opens Home when saved library %s is unavailable in the rail',
       async (startupScreen) => {

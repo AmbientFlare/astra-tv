@@ -89,7 +89,7 @@ export const HomeScreen = ({
   onReady,
   registerBack,
 }: HomeScreenProps) => {
-  const {focusRail, registerContentReturn, layout} = useContext(ShellContext);
+  const {focusRail, registerContentReturn} = useContext(ShellContext);
   const {
     rows,
     programs,
@@ -123,11 +123,10 @@ export const HomeScreen = ({
     [programs],
   );
 
-  // The hero reaches the screen's edges, under the floating menu. With the
-  // older top bar it stays inside the content area.
-  const bleed = layout === 'left_rail';
-  const textInset = bleed ? RAIL_COLLAPSED + CONTENT_GAP : 0;
-  const heroTop = bleed ? -SAFE_Y : 0;
+  // The hero reaches the screen's edges, under the floating menu; its text
+  // starts clear of the collapsed rail.
+  const textInset = RAIL_COLLAPSED + CONTENT_GAP;
+  const heroTop = -SAFE_Y;
   const rowsShift = ROW_TOP_GAP - (heroTop + HERO_HEIGHT);
   const {height: windowHeight} = useWindowDimensions();
   const listHeight = windowHeight - SAFE_Y * 2 - ROW_TOP_GAP;
@@ -425,16 +424,12 @@ export const HomeScreen = ({
     if (
       action === 'left' &&
       col === 0 &&
-      layout === 'left_rail' &&
       // A strip row reports its own left edge.
       !usesStrip(row)
     ) {
       edgeLeft();
     } else if (action === 'up' && rowIndex <= firstRow && hasHero) {
       focusHero();
-    } else if (action === 'up' && rowIndex === 0 && layout === 'top_bar') {
-      notifyFocusMove();
-      focusRail();
     } else if (action === 'up' || action === 'down') {
       const targetIndex = rowIndex + (action === 'up' ? -1 : 1);
       const targetRow = rows[targetIndex];
@@ -491,7 +486,7 @@ export const HomeScreen = ({
       onActivate={activate}
       onOpenItem={openItem}
       onSeeAll={seeAll}
-      onEdgeLeft={layout === 'left_rail' ? edgeLeft : noop}
+      onEdgeLeft={edgeLeft}
       registerCard={registerCard}
       registerRow={registerRow}
       onNow={item.id === 'onNow' ? byChannelId : undefined}
@@ -515,15 +510,11 @@ export const HomeScreen = ({
       <Animated.View style={{transform: [{translateY: shift}]}}>
         {hasHero && heroItems && heroEntry ? (
           <View
-            style={
-              bleed
-                ? {
-                    marginTop: heroTop,
-                    marginLeft: -(SAFE_X + textInset),
-                    marginRight: -SAFE_X,
-                  }
-                : null
-            }>
+            style={{
+              marginTop: heroTop,
+              marginLeft: -(SAFE_X + textInset),
+              marginRight: -SAFE_X,
+            }}>
             <HomeHero
               items={heroItems}
               entry={heroEntry}

@@ -4,7 +4,10 @@ import {
   resolveStartupScreen,
 } from '../src/services/storage/appearance';
 import AsyncStorage from '@amazon-devices/react-native-async-storage__async-storage';
-import {getUserPreferences} from '../src/services/storage';
+import {
+  getUserPreferences,
+  updateUserPreferences,
+} from '../src/services/storage';
 
 const sections = (over: Record<string, boolean>) => ({
   continueWatching: true,
@@ -18,9 +21,7 @@ const sections = (over: Record<string, boolean>) => ({
 describe('migrateAppearance', () => {
   it('gives the spec defaults to a fresh install', () => {
     expect(migrateAppearance({})).toMatchObject({
-      navigationLayout: 'left_rail',
       startupScreen: 'home',
-      homeHeaderStyle: 'dynamic_stage',
       spoilerProtection: 'off',
       showTechnicalBadges: true,
       accentColor: 'astra_violet',
@@ -81,10 +82,31 @@ describe('migrateAppearance', () => {
     ]);
   });
 
-  it('turns focusedBackdropEnabled=false into compact', () => {
-    expect(
-      migrateAppearance({focusedBackdropEnabled: false}).homeHeaderStyle,
-    ).toBe('compact');
+  it('drops the retired layout and header style, keeping every other field', () => {
+    const kept = {
+      ...DEFAULT_APPEARANCE,
+      startupScreen: 'lib1',
+      spoilerProtection: 'blur_thumbs' as const,
+      showTechnicalBadges: false,
+      accentColor: 'emerald' as const,
+      homeRows: [{id: 'favorites' as const, visible: true}],
+      railLibraryOrder: ['lib1'],
+      hiddenRailLibraryIds: ['lib2'],
+    };
+    const p = migrateAppearance({
+      ...kept,
+      navigationLayout: 'top_bar',
+      homeHeaderStyle: 'compact',
+    } as never);
+    expect(p).not.toHaveProperty('navigationLayout');
+    expect(p).not.toHaveProperty('homeHeaderStyle');
+    expect(p).toEqual({
+      ...kept,
+      homeRows: [
+        {id: 'favorites', visible: true},
+        {id: 'latestMusic', visible: true},
+      ],
+    });
   });
 
   it('hides Row 1 only when both continueWatching and nextUp were off', () => {
@@ -115,17 +137,14 @@ describe('migrateAppearance', () => {
       focusedBackdropEnabled: false,
     };
     expect(migrateAppearance(done).accentColor).toBe('emerald');
-    expect(migrateAppearance(done).homeHeaderStyle).toBe('dynamic_stage');
   });
 
   it('replaces unknown stored values with defaults', () => {
     const p = migrateAppearance({
       ...DEFAULT_APPEARANCE,
       accentColor: 'pink' as never,
-      navigationLayout: 'sideways' as never,
     });
     expect(p.accentColor).toBe('astra_violet');
-    expect(p.navigationLayout).toBe('left_rail');
   });
 });
 
@@ -149,14 +168,35 @@ describe('stored preferences', () => {
   it('converts an old record once and writes it back', async () => {
     await AsyncStorage.setItem(
       PREFS_KEY,
-      JSON.stringify({focusedBackdropEnabled: false, musicEnabled: false}),
+      JSON.stringify({
+        homeSections: {onNow: false},
+        musicEnabled: false,
+      }),
     );
     const prefs = await getUserPreferences();
-    expect(prefs.homeHeaderStyle).toBe('compact');
+    expect(prefs.homeRows.find((r) => r.id === 'onNow')!.visible).toBe(false);
     expect(prefs.musicEnabled).toBe(false);
     const saved = JSON.parse((await AsyncStorage.getItem(PREFS_KEY))!);
     expect(saved.appearanceMigrated).toBe(true);
-    expect(saved.homeHeaderStyle).toBe('compact');
+  });
+
+  it('saves no retired layout or header style after one save', async () => {
+    await AsyncStorage.setItem(
+      PREFS_KEY,
+      JSON.stringify({
+        ...DEFAULT_APPEARANCE,
+        navigationLayout: 'top_bar',
+        homeHeaderStyle: 'compact',
+        focusedBackdropEnabled: false,
+        accentColor: 'amber',
+      }),
+    );
+    await updateUserPreferences({musicEnabled: false});
+    const saved = JSON.parse((await AsyncStorage.getItem(PREFS_KEY))!);
+    expect(saved).not.toHaveProperty('navigationLayout');
+    expect(saved).not.toHaveProperty('homeHeaderStyle');
+    expect(saved.accentColor).toBe('amber');
+    expect(saved.musicEnabled).toBe(false);
   });
 
   it('gives a fresh install the defaults without writing', async () => {

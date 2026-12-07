@@ -11,20 +11,15 @@ import {Pressable, StyleSheet, View} from 'react-native';
 import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {AstraRail, RAIL_COLLAPSED, RAIL_EXPANDED} from '@astra/home-native';
 import type {AstraRailHandle} from '@astra/home-native';
-import {TOP_BAR_HEIGHT, TopBar} from '../components/TopBar';
 import {formatClockTime} from '../services/jellyfin/liveTv';
-import type {NavigationLayout} from '../services/storage/appearance';
 import {colors} from '../theme';
 import type {RailItem} from './railItems';
 
 export interface ShellContextValue {
-  /** Moves focus into the rail, or the top bar's active tab. */
+  /** Moves focus into the rail. */
   focusRail(): void;
-  /** What the rail or bar calls to hand focus back to the content. */
+  /** What the rail calls to hand focus back to the content. */
   registerContentReturn(fn: () => void): () => void;
-  layout: NavigationLayout;
-  /** dp the top bar takes above the content: 0 or 28. */
-  topInset: number;
 }
 
 const noop = () => undefined;
@@ -32,8 +27,6 @@ const noop = () => undefined;
 export const ShellContext = createContext<ShellContextValue>({
   focusRail: noop,
   registerContentReturn: () => noop,
-  layout: 'left_rail',
-  topInset: 0,
 });
 
 /** The safe zone, in dp. */
@@ -54,7 +47,6 @@ type FocusGuideHandle = React.ElementRef<typeof TVFocusGuideView> & {
 };
 
 interface AppShellProps {
-  layout: NavigationLayout;
   items: readonly RailItem[];
   activeId: string;
   accent: string;
@@ -65,10 +57,9 @@ interface AppShellProps {
 
 /**
  * Primary navigation around the home, library, search, Live TV and music
- * routes: the native rail, or the top bar, inside the safe zone.
+ * routes: the native rail, inside the safe zone.
  */
 export const AppShell = ({
-  layout,
   items,
   activeId,
   accent,
@@ -78,7 +69,6 @@ export const AppShell = ({
   children,
 }: PropsWithChildren<AppShellProps>) => {
   const rail = useRef<AstraRailHandle>(null);
-  const activeTab = useRef<any>(null);
   const content = useRef<FocusGuideHandle>(null);
   const contentReturn = useRef<(() => void) | null>(null);
   const previousActiveId = useRef(activeId);
@@ -87,7 +77,6 @@ export const AppShell = ({
   const [clockText, setClockText] = useState('');
   const railExpanded = useRef(false);
   const lastRailBack = useRef(-Infinity);
-  const topBar = layout === 'top_bar';
 
   const returnToContent = useCallback(() => {
     if (contentReturn.current) {
@@ -129,7 +118,6 @@ export const AppShell = ({
   );
 
   const handleBack = useCallback(() => {
-    if (topBar) return false;
     if (railExpanded.current) {
       lastRailBack.current = Date.now();
       onExpandedChange(false);
@@ -138,7 +126,7 @@ export const AppShell = ({
       return true;
     }
     return Date.now() - lastRailBack.current < 120;
-  }, [onExpandedChange, returnToContent, topBar]);
+  }, [onExpandedChange, returnToContent]);
   useEffect(() => registerBack?.(handleBack), [handleBack, registerBack]);
 
   useEffect(() => {
@@ -148,11 +136,6 @@ export const AppShell = ({
     }
   }, [activeId, returnToContent]);
 
-  // The top bar has no fold-out, so it lists the libraries flat.
-  const flatItems = useMemo(
-    () => items.filter(({id}) => id !== 'libraries'),
-    [items],
-  );
   const select = (id: string) => {
     if (id === activeId) {
       returnToContent();
@@ -162,13 +145,7 @@ export const AppShell = ({
 
   const value = useMemo<ShellContextValue>(
     () => ({
-      focusRail: () => {
-        if (topBar) {
-          activeTab.current?.requestTVFocus?.();
-        } else {
-          rail.current?.focus();
-        }
-      },
+      focusRail: () => rail.current?.focus(),
       registerContentReturn: (fn) => {
         contentReturn.current = fn;
         return () => {
@@ -177,63 +154,47 @@ export const AppShell = ({
           }
         };
       },
-      layout,
-      topInset: topBar ? TOP_BAR_HEIGHT : 0,
     }),
-    [layout, topBar],
+    [],
   );
 
   return (
     <ShellContext.Provider value={value}>
       <View style={styles.root}>
-        {topBar ? (
-          <TopBar
-            items={flatItems}
-            activeId={activeId}
-            accent={accent}
-            onSelect={select}
-            onExitDown={returnToContent}
-            activeRef={activeTab}
-          />
-        ) : null}
         <TVFocusGuideView
           ref={content}
           autoFocus
-          style={[styles.content, !topBar && styles.besideRail]}>
+          style={[styles.content, styles.besideRail]}>
           {children}
         </TVFocusGuideView>
-        {!topBar && expanded ? (
+        {expanded ? (
           <View pointerEvents="none" style={styles.scrim} />
         ) : null}
-        {!topBar ? (
-          // A Left off the content's left edge lands here and goes on into
-          // the rail. The rail itself overlaps the content, so the focus
-          // engine never picks it as the target of a Left.
-          <Pressable
-            accessible={false}
-            focusable
-            onFocus={value.focusRail}
-            style={styles.railEdge}
-            testID="rail-edge"
+        {/* A Left off the content's left edge lands here and goes on into
+            the rail. The rail itself overlaps the content, so the focus
+            engine never picks it as the target of a Left. */}
+        <Pressable
+          accessible={false}
+          focusable
+          onFocus={value.focusRail}
+          style={styles.railEdge}
+          testID="rail-edge"
+        />
+        <View style={styles.railSlot}>
+          <AstraRail
+            ref={rail}
+            items={items}
+            activeId={activeId}
+            accent={accent}
+            profile={{name: profileName}}
+            clockText={clockText}
+            foldOpen={foldOpen}
+            onSelect={select}
+            onExit={onRailExit}
+            onExpandedChange={onExpandedChange}
+            onFoldChange={onFoldChange}
           />
-        ) : null}
-        {!topBar ? (
-          <View style={styles.railSlot}>
-            <AstraRail
-              ref={rail}
-              items={items}
-              activeId={activeId}
-              accent={accent}
-              profile={{name: profileName}}
-              clockText={clockText}
-              foldOpen={foldOpen}
-              onSelect={select}
-              onExit={onRailExit}
-              onExpandedChange={onExpandedChange}
-              onFoldChange={onFoldChange}
-            />
-          </View>
-        ) : null}
+        </View>
       </View>
     </ShellContext.Provider>
   );

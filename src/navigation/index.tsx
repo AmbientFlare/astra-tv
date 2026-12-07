@@ -906,7 +906,6 @@ export const RootNavigator = () => {
           (primary && serverProfile ? (
             <>
               <AppShell
-                layout={preferences.navigationLayout}
                 items={railItems}
                 activeId={activeRailId}
                 accent={accentHex(preferences.accentColor)}

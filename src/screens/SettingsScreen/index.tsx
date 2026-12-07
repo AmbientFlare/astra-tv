@@ -501,15 +501,6 @@ export const SettingsScreen = ({
           </Page>
         );
       case 'customization': {
-        const layoutOptions = [
-          {value: 'left_rail', label: t('settings.leftRail')},
-          {value: 'top_bar', label: t('settings.topBar')},
-        ] as const;
-        const headerOptions = [
-          {value: 'dynamic_stage', label: t('settings.dynamicStage')},
-          {value: 'compact', label: t('settings.compact')},
-          {value: 'featured_hero', label: t('settings.featuredHero')},
-        ] as const;
         const spoilerOptions = [
           {value: 'off', label: t('settings.spoilersOff')},
           {value: 'blur_thumbs', label: t('settings.blurThumbnails')},
@@ -549,23 +540,6 @@ export const SettingsScreen = ({
           <Page title={t('settings.customization')} onBack={pop}>
             <Text style={styles.groupTitle}>{t('settings.appearance')}</Text>
             <MenuRow
-              icon="⇆"
-              title={t('settings.navigationLayout')}
-              subtitle={
-                layoutOptions.find(
-                  ({value}) => value === preferences.navigationLayout,
-                )?.label
-              }
-              onPress={() =>
-                savePreferences({
-                  navigationLayout: cycle(
-                    [...layoutOptions],
-                    preferences.navigationLayout,
-                  ).value,
-                })
-              }
-            />
-            <MenuRow
               icon="⌂"
               title={t('settings.startupScreen')}
               subtitle={
@@ -582,23 +556,6 @@ export const SettingsScreen = ({
                     )
                       ? preferences.startupScreen
                       : 'home',
-                  ).value,
-                })
-              }
-            />
-            <MenuRow
-              icon="▰"
-              title={t('settings.homeHeaderStyle')}
-              subtitle={
-                headerOptions.find(
-                  ({value}) => value === preferences.homeHeaderStyle,
-                )?.label
-              }
-              onPress={() =>
-                savePreferences({
-                  homeHeaderStyle: cycle(
-                    [...headerOptions],
-                    preferences.homeHeaderStyle,
                   ).value,
                 })
               }

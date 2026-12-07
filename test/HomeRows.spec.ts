@@ -1,7 +1,6 @@
 import {
   buildHomeRows,
   ROW_HEIGHT,
-  rowAnchorOffset,
 } from '../src/screens/HomeScreen/rows';
 import {CARD_SIZES} from '../src/screens/HomeScreen/HomeCard';
 import type {HomeRowModel} from '../src/screens/HomeScreen/rows';
@@ -130,11 +129,5 @@ describe('row measurements', () => {
       channel: 133,
       square: 184,
     });
-  });
-
-  it('adds the top bar height to each stage anchor', () => {
-    expect(rowAnchorOffset('dynamic_stage', 'left_rail')).toBe(243);
-    expect(rowAnchorOffset('compact', 'top_bar')).toBe(60);
-    expect(rowAnchorOffset('featured_hero', 'left_rail')).toBe(324);
   });
 });

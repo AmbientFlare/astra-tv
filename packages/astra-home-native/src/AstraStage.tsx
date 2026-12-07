@@ -3,13 +3,8 @@ import {AccessibilityInfo} from 'react-native';
 import type {StyleProp, ViewStyle} from 'react-native';
 import AstraStageNative from './AstraStageSpec';
 
-export type StageVariant =
-  | 'hero'
-  | 'dynamic'
-  | 'compact'
-  | 'featured'
-  | 'strip';
-export type StageHeaderStyle = 'dynamic_stage' | 'compact' | 'featured_hero';
+/** The full-bleed Home hero, or the one-line strip Library and Live TV use. */
+export type StageVariant = 'hero' | 'strip';
 
 /** The focused item as the stage shows it; matches the app's StageItem. */
 export interface StageItemLike {
@@ -52,8 +47,6 @@ export interface AstraStageProps {
   variant: StageVariant;
   accent: string;
   notice: StageNoticeLike | null;
-  /** The compact bar's clock, already formatted. */
-  clockText?: string;
   onFullyDrawn?: () => void;
   /** Hero only: extra left room for the text, so it clears the menu. */
   textInset?: number;
@@ -68,9 +61,6 @@ export const HERO_PILL_BOTTOM = 48;
 
 const HEIGHTS: Record<StageVariant, number> = {
   hero: HERO_HEIGHT,
-  dynamic: 243,
-  featured: 324,
-  compact: 32,
   strip: 40,
 };
 
@@ -84,14 +74,6 @@ export const stageHeight = (
 ): number =>
   variant === 'hero' ? HEIGHTS.hero - noticeHeight : HEIGHTS[variant];
 
-/** The stage variant Home uses for the chosen header style. */
-export const variantForHeader = (style: StageHeaderStyle): StageVariant =>
-  style === 'featured_hero'
-    ? 'featured'
-    : style === 'compact'
-    ? 'compact'
-    : 'dynamic';
-
 /** Asks the server for a backdrop sized for the stage. */
 export const stageImageUrl = (base: string): string =>
   `${base}${base.includes('?') ? '&' : '?'}maxWidth=1280&quality=80`;
@@ -103,15 +85,6 @@ const flatten = (item: StageItemLike | null) => ({
   hasItem: !!item,
   title: item?.title ?? '',
   logoUrl: item?.logoUrl ?? '',
-  subtitle: item?.subtitle ?? '',
-  metaLine: item
-    ? joinParts([
-        item.year,
-        item.rating,
-        item.runtime,
-        item.communityRating ? `★ ${item.communityRating}` : undefined,
-      ])
-    : '',
   stripLine: item ? joinParts([item.title, item.year, item.runtime]) : '',
   badges: item ? item.badges.join('|') : '',
   synopsis: item?.synopsis ?? '',
@@ -146,7 +119,6 @@ const AstraStageBase = ({
   variant,
   accent,
   notice,
-  clockText,
   onFullyDrawn,
   textInset,
   style,
@@ -160,13 +132,22 @@ const AstraStageBase = ({
   }, [notice]);
 
   const flat = flatten(item);
-  const label = joinParts([
-    flat.title,
-    flat.subtitle,
-    flat.metaLine,
-    flat.factsLine,
-    flat.synopsis,
-  ]);
+  // VoiceView reads the item's details, though the stage no longer draws the
+  // subtitle or the year, rating, runtime and score line itself.
+  const label = item
+    ? joinParts([
+        item.title,
+        item.subtitle,
+        joinParts([
+          item.year,
+          item.rating,
+          item.runtime,
+          item.communityRating ? `★ ${item.communityRating}` : undefined,
+        ]),
+        item.facts,
+        item.synopsis,
+      ])
+    : '';
   return (
     <AstraStageNative
       {...flat}
@@ -175,7 +156,6 @@ const AstraStageBase = ({
       prefetchUrls={prefetchUrls.map(stageImageUrl).join('|')}
       variant={variant}
       accent={accent}
-      clockText={clockText ?? ''}
       textInset={textInset ?? 0}
       focusable={false}
       accessible={!!label}

@@ -3,8 +3,6 @@ import {t} from '../../i18n';
 import type {
   HomeRowId,
   HomeRowSetting,
-  HomeHeaderStyle,
-  NavigationLayout,
 } from '../../services/storage/appearance';
 import type {JellyfinLibrary} from '../../services/jellyfin/types';
 import {ROW_VISIBLE_ITEMS, seeAllFor, SeeAllTarget} from './rowStrip';
@@ -97,17 +95,4 @@ export function buildHomeRows(
     ...rows,
     ...[...otherRows.values()].filter((row) => row.items.length),
   ].map((row) => withSeeAll(row, ctx));
-}
-
-export function rowAnchorOffset(
-  headerStyle: HomeHeaderStyle,
-  layout: NavigationLayout,
-): number {
-  const base =
-    headerStyle === 'dynamic_stage'
-      ? 243
-      : headerStyle === 'featured_hero'
-      ? 324
-      : 32;
-  return base + (layout === 'top_bar' ? 28 : 0);
 }

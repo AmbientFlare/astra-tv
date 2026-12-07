@@ -4,7 +4,6 @@ import {render} from '@testing-library/react-native';
 import {
   AstraStage,
   stageHeight,
-  variantForHeader,
   stageImageUrl,
   HERO_HEIGHT,
   HERO_PILL_BOTTOM,
@@ -37,7 +36,7 @@ const notice: NoticeContent = {
 const base = {
   item,
   prefetchUrls: [] as string[],
-  variant: 'dynamic' as const,
+  variant: 'strip' as const,
   accent: '#7B61FF',
   notice: null,
 };
@@ -50,10 +49,7 @@ const undefinedEntries = (props: Record<string, unknown>) =>
   Object.entries(props).filter(([k, v]) => k !== 'children' && v === undefined);
 
 describe('stageHeight', () => {
-  it('gives each variant its height in dp', () => {
-    expect(stageHeight('dynamic')).toBe(243);
-    expect(stageHeight('featured')).toBe(324);
-    expect(stageHeight('compact')).toBe(32);
+  it('gives the strip its height in dp', () => {
     expect(stageHeight('strip')).toBe(40);
   });
 
@@ -68,11 +64,10 @@ describe('stageHeight', () => {
   });
 });
 
-describe('variantForHeader', () => {
-  it('maps each Home header style to a stage variant', () => {
-    expect(variantForHeader('dynamic_stage')).toBe('dynamic');
-    expect(variantForHeader('featured_hero')).toBe('featured');
-    expect(variantForHeader('compact')).toBe('compact');
+describe('the retired Home header styles', () => {
+  it('are gone from the package', () => {
+    const native = jest.requireActual('@astra/home-native');
+    expect(native.variantForHeader).toBeUndefined();
   });
 });
 
@@ -98,15 +93,16 @@ describe('AstraStage', () => {
     expect(props.hasItem).toBe(true);
     expect(props.title).toBe('Invented Title');
     expect(props.logoUrl).toBe('https://x/Items/1/Images/Logo');
-    expect(props.subtitle).toBe('S01E02 · Invented Episode');
-    expect(props.metaLine).toBe('2024 · TV-14 · 42m · ★ 7.9');
+    expect(props).not.toHaveProperty('subtitle');
+    expect(props).not.toHaveProperty('metaLine');
+    expect(props).not.toHaveProperty('clockText');
     expect(props.stripLine).toBe('Invented Title · 2024 · 42m');
     expect(props.badges).toBe('4K|Atmos');
     expect(props.synopsis).toBe('Invented synopsis text.');
     expect(props.backdropUrl).toBe(
       'https://x/Items/1/Images/Backdrop/0?maxWidth=1280&quality=80',
     );
-    expect(props.variant).toBe('dynamic');
+    expect(props.variant).toBe('strip');
     expect(props.accent).toBe('#7B61FF');
     expect(undefinedEntries(props)).toEqual([]);
   });
@@ -120,8 +116,6 @@ describe('AstraStage', () => {
     };
     const props = nativeProps(<AstraStage {...base} item={bare} />);
     expect(props.logoUrl).toBe('');
-    expect(props.subtitle).toBe('');
-    expect(props.metaLine).toBe('');
     expect(props.stripLine).toBe('Bare');
     expect(props.badges).toBe('');
     expect(props.backdropUrl).toBe('');
@@ -218,9 +212,9 @@ describe('AstraStage', () => {
   });
 
   it('sizes itself to the variant height', () => {
-    const props = nativeProps(<AstraStage {...base} variant="compact" />);
+    const props = nativeProps(<AstraStage {...base} variant="strip" />);
     expect(props.style).toEqual(
-      expect.arrayContaining([expect.objectContaining({height: 32})]),
+      expect.arrayContaining([expect.objectContaining({height: 40})]),
     );
   });
 });
