@@ -12,6 +12,7 @@ import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {AstraRail, RAIL_COLLAPSED, RAIL_EXPANDED} from '@astra/home-native';
 import type {AstraRailHandle} from '@astra/home-native';
 import {TOP_BAR_HEIGHT, TopBar} from '../components/TopBar';
+import {formatClockTime} from '../services/jellyfin/liveTv';
 import type {NavigationLayout} from '../services/storage/appearance';
 import {colors} from '../theme';
 import type {RailItem} from './railItems';
@@ -40,6 +41,12 @@ export const SAFE_X = 24;
 export const SAFE_Y = 16;
 /** Between the collapsed rail and the content. */
 const CONTENT_GAP = 16;
+/** How often the open rail's clock is redrawn. */
+const CLOCK_MS = 15000;
+
+// The Libraries fold-out stays as the viewer left it for the whole session,
+// across routes (each route mounts its own shell).
+let sessionFoldOpen = false;
 
 // The Vega guide forwards its host view, which exposes this native command.
 type FocusGuideHandle = React.ElementRef<typeof TVFocusGuideView> & {
@@ -76,6 +83,8 @@ export const AppShell = ({
   const contentReturn = useRef<(() => void) | null>(null);
   const previousActiveId = useRef(activeId);
   const [expanded, setExpanded] = useState(false);
+  const [foldOpen, setFoldOpen] = useState(sessionFoldOpen);
+  const [clockText, setClockText] = useState('');
   const railExpanded = useRef(false);
   const lastRailBack = useRef(-Infinity);
   const topBar = layout === 'top_bar';
@@ -92,6 +101,21 @@ export const AppShell = ({
     railExpanded.current = value;
     setExpanded(value);
   }, []);
+
+  const onFoldChange = useCallback((open: boolean) => {
+    sessionFoldOpen = open;
+    setFoldOpen(open);
+  }, []);
+
+  useEffect(() => {
+    if (!expanded) {
+      return;
+    }
+    const tick = () => setClockText(formatClockTime(Date.now()));
+    tick();
+    const timer = setInterval(tick, CLOCK_MS);
+    return () => clearInterval(timer);
+  }, [expanded]);
 
   const onRailExit = useCallback(
     (reason: 'right' | 'back') => {
@@ -124,15 +148,10 @@ export const AppShell = ({
     }
   }, [activeId, returnToContent]);
 
-  // Until the native rail draws the Libraries fold-out, the libraries are
-  // listed flat in its place so every one stays reachable.
+  // The top bar has no fold-out, so it lists the libraries flat.
   const flatItems = useMemo(
     () => items.filter(({id}) => id !== 'libraries'),
     [items],
-  );
-  const railItems = useMemo(
-    () => flatItems.map((item) => ({...item, icon: item.icon ?? 'folder'})),
-    [flatItems],
   );
   const select = (id: string) => {
     if (id === activeId) {
@@ -202,13 +221,16 @@ export const AppShell = ({
           <View style={styles.railSlot}>
             <AstraRail
               ref={rail}
-              items={railItems}
+              items={items}
               activeId={activeId}
               accent={accent}
               profile={{name: profileName}}
+              clockText={clockText}
+              foldOpen={foldOpen}
               onSelect={select}
               onExit={onRailExit}
               onExpandedChange={onExpandedChange}
+              onFoldChange={onFoldChange}
             />
           </View>
         ) : null}

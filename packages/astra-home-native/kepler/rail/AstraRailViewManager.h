@@ -60,7 +60,9 @@ struct RailEntry {
   std::string label;
   std::string icon;
   bool bottom{false};
-  std::string badge;  // "ok", "warn" or empty
+  // A child names the fold-out it sits under; a parent has children.
+  std::string parent;
+  bool isParent{false};
   Ptr<ITextView> text;
   std::string shownLabel;
 };
@@ -75,6 +77,7 @@ struct RailGeometry {
   float maxScroll{0};
   int firstBottom{0};
   float mainBottom{0};  // foot of the scrolling main group
+  float clock{0};       // band at the panel's foot for the clock, open only
 };
 
 // Everything one <AstraRail> draws, keyed by its root view.
@@ -83,6 +86,10 @@ struct RailState {
   Ptr<IView> canvasView;
   Ptr<IDrawableLayer> layer;
   std::vector<RailEntry> items;
+  // The items drawn as rows, top to bottom: everything but the children of
+  // a closed fold-out (or of any fold-out while the panel is shut).
+  std::vector<int> rows;
+  std::vector<int> rowOf;  // item index -> row, or -1
 
   // Props, as JS last sent them.
   std::string itemsText;
@@ -91,8 +98,12 @@ struct RailState {
   std::string profileName;
   std::string profileAvatarUrl;
   float expandedWidth{228};
+  std::string clockText;
+  bool foldOpen{false};
+  Ptr<ITextView> clock;
+  std::string shownClock;
 
-  // `highlight` is the item the D-pad is on; it only shows while open.
+  // `highlight` is the row the D-pad is on; it only shows while open.
   int highlight{0};
   bool focused{false};
   // Open amount: 0 collapsed, 1 expanded. `open` is what it moves towards.
@@ -153,6 +164,10 @@ struct AstraRailViewManager
   void parseItems(RailState& s);
   void layout(RailState& s);
   void layoutLabels(RailState& s);
+  void layoutClock(RailState& s, RailGeometry const& g, float k);
+  void rebuildRows(RailState& s);
+  int activeRow(RailState const& s) const;
+  void setFold(RailState& s, bool open, bool emit);
   RailGeometry geometry(RailState const& s, float k) const;
   float rowCenter(RailState const& s, RailGeometry const& g, int index) const;
   // Whether a row sits wholly inside its group's visible area.
@@ -162,7 +177,7 @@ struct AstraRailViewManager
   void moveHighlight(RailState& s, int step);
   void emitString(RailState& s, char const* event, char const* key,
                   std::string const& value);
-  void emitExpanded(RailState& s, bool expanded);
+  void emitFlag(RailState& s, char const* event, char const* key, bool value);
   Ptr<IPath> iconPath(RailState& s, std::string const& id,
                                   float size);
   Ptr<ITextLayout> text(std::string const& label, float fontPx,

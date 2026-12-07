@@ -81,7 +81,11 @@ constexpr float kLabelFont = 16.0f;
 constexpr float kHighlightInset = 6.0f;
 constexpr float kHighlightRadius = 10.0f;
 constexpr float kActiveBar = 3.0f;
-constexpr float kBadgeRadius = 4.5f;
+constexpr float kChildIndent = 12.0f;  // a fold-out child's text, past the labels
+constexpr float kChildFont = 15.0f;
+constexpr float kChevron = 18.0f;  // drawn at the right of a parent's row
+constexpr float kClockRow = 34.0f;
+constexpr float kClockFont = 15.0f;
 constexpr int kOpenMs = 180;
 // Rails detached from the window wait here in case they come back; past
 // this many, the oldest are freed.
@@ -92,8 +96,6 @@ Color const kPanelOpen{0x0B / 255.0f, 0x0D / 255.0f, 0x12 / 255.0f, 0.98f};
 Color const kIconIdle{1, 1, 1, 0.72f};
 Color const kBorder{1, 1, 1, 0.10f};
 Color const kWhite{1, 1, 1, 1};
-Color const kOk{0x22 / 255.0f, 0xC5 / 255.0f, 0x5E / 255.0f, 1};
-Color const kWarn{0xF5 / 255.0f, 0x9E / 255.0f, 0x0B / 255.0f, 1};
 
 int hexDigit(char c) {
   if (c >= '0' && c <= '9') return c - '0';
@@ -336,6 +338,8 @@ Ptr<IPropsRegistry> AstraRailViewManager::registerProps(
   }
   builder->stringPropWithDefault("accent", "#7B61FF");
   builder->doublePropWithDefault("expandedWidth", 228);
+  builder->stringPropWithDefault("clockText", "");
+  builder->boolPropWithDefault("foldOpen", false);
   return builder->build();
 }
 
@@ -345,6 +349,7 @@ void AstraRailViewManager::updateProps(View<IView> view,
   if (!s) return;
   std::string const oldItems = s->itemsText;
   std::string const oldProfile = s->profileName;
+  bool fold = s->foldOpen;
 
   for (auto const& key : props->getAllKeys()) {
     // A prop JS stopped sending arrives as null: back to its default.
@@ -365,10 +370,19 @@ void AstraRailViewManager::updateProps(View<IView> view,
     } else if (key == "expandedWidth") {
       double const w = unset ? 228.0 : props->getDouble(key);
       s->expandedWidth = w > kMargin + kCollapsed ? static_cast<float>(w) : 228.0f;
+    } else if (key == "clockText") {
+      s->clockText = str("");
+    } else if (key == "foldOpen") {
+      fold = !unset && props->getBool(key);
     }
   }
   if (s->itemsText != oldItems || s->profileName != oldProfile) {
     parseItems(*s);
+  }
+  // JS restores the session's fold-out; it is not news to report back.
+  if (fold != s->foldOpen) {
+    s->foldOpen = fold;
+    rebuildRows(*s);
   }
   layout(*s);
 }
@@ -416,8 +430,9 @@ float AstraRailViewManager::scaleOf(RailState const& s) const {
 
 void AstraRailViewManager::parseItems(RailState& s) {
   std::string const highlighted =
-      s.highlight < static_cast<int>(s.items.size()) ? s.items[s.highlight].id
-                                                     : std::string();
+      s.highlight < static_cast<int>(s.rows.size())
+          ? s.items[s.rows[s.highlight]].id
+          : std::string();
   std::vector<RailEntry> next;
   if (!s.itemsText.empty()) {
     for (auto const& line : splitOn(s.itemsText, '\n')) {
@@ -428,7 +443,7 @@ void AstraRailViewManager::parseItems(RailState& s) {
       entry.label = fields[1];
       entry.icon = fields[2];
       entry.bottom = fields[3] == "bottom";
-      entry.badge = fields.size() > 4 ? fields[4] : "";
+      entry.parent = fields.size() > 4 ? fields[4] : "";
       if (entry.id == "profile" && entry.label.empty()) {
         entry.label = s.profileName;
       }
@@ -445,24 +460,73 @@ void AstraRailViewManager::parseItems(RailState& s) {
   for (std::size_t i = next.size(); i < s.items.size(); ++i) {
     if (s.items[i].text) s.root->removeChild(s.items[i].text);
   }
-  s.items = std::move(next);
-  s.highlight = 0;
-  for (std::size_t i = 0; i < s.items.size(); ++i) {
-    if (s.items[i].id == highlighted) s.highlight = static_cast<int>(i);
+  for (auto& entry : next) {
+    for (auto const& other : next) {
+      if (other.parent == entry.id) entry.isParent = true;
+    }
   }
+  s.items = std::move(next);
+  s.rows.clear();
+  s.highlight = 0;
+  rebuildRows(s);
+  for (std::size_t r = 0; r < s.rows.size(); ++r) {
+    if (s.items[s.rows[r]].id == highlighted) s.highlight = static_cast<int>(r);
+  }
+}
+
+void AstraRailViewManager::rebuildRows(RailState& s) {
+  int const before = s.highlight < static_cast<int>(s.rows.size())
+                         ? s.rows[s.highlight]
+                         : -1;
+  s.rows.clear();
+  s.rowOf.assign(s.items.size(), -1);
+  // Children follow their parent; they show only while it is open and the
+  // panel is open, since the shut panel is icons only.
+  for (std::size_t i = 0; i < s.items.size(); ++i) {
+    if (!s.items[i].parent.empty() && !(s.foldOpen && s.open)) continue;
+    s.rowOf[i] = static_cast<int>(s.rows.size());
+    s.rows.push_back(static_cast<int>(i));
+  }
+  s.highlight = 0;
+  if (before < 0 || before >= static_cast<int>(s.items.size())) return;
+  if (s.rowOf[before] >= 0) {
+    s.highlight = s.rowOf[before];
+    return;
+  }
+  // A hidden child hands the highlight to its parent.
+  for (std::size_t i = 0; i < s.items.size(); ++i) {
+    if (s.items[i].id == s.items[before].parent && s.rowOf[i] >= 0) {
+      s.highlight = s.rowOf[i];
+    }
+  }
+}
+
+int AstraRailViewManager::activeRow(RailState const& s) const {
+  for (std::size_t i = 0; i < s.items.size(); ++i) {
+    if (s.items[i].id != s.activeId) continue;
+    if (s.rowOf[i] >= 0) return s.rowOf[i];
+    // The current destination is in a closed fold-out: its parent stands in.
+    for (std::size_t j = 0; j < s.items.size(); ++j) {
+      if (s.items[j].id == s.items[i].parent) return s.rowOf[j];
+    }
+  }
+  return -1;
 }
 
 RailGeometry AstraRailViewManager::geometry(RailState const& s,
                                           float k) const {
   RailGeometry g;
-  int count = static_cast<int>(s.items.size());
+  int count = static_cast<int>(s.rows.size());
   int bottomCount = 0;
-  for (auto const& item : s.items) bottomCount += item.bottom ? 1 : 0;
+  for (int const i : s.rows) bottomCount += s.items[i].bottom ? 1 : 0;
   g.gap = bottomCount > 0 && bottomCount < count ? kGroupGap : 0;
+  // The clock's band is always set aside, so opening never moves a row; the
+  // shut panel simply stops short of it.
+  g.clock = s.clockText.empty() ? 0 : kClockRow;
   float const height = s.size.height / k;
-  float const room = height - 2 * kMarginY - 2 * kEdge - g.gap;
+  float const room = height - 2 * kMarginY - 2 * kEdge - g.gap - g.clock;
   g.row = count > 0 ? std::max(kMinRow, std::min(kRow, room / count)) : kRow;
-  float const contentHeight = 2 * kEdge + g.gap + g.row * count;
+  float const contentHeight = 2 * kEdge + g.gap + g.clock + g.row * count;
   g.height = std::min(contentHeight, std::max(0.0f, height - 2 * kMarginY));
   g.maxScroll = contentHeight - g.height;
   g.scroll = std::clamp(s.scroll, 0.0f, g.maxScroll);
@@ -470,7 +534,8 @@ RailGeometry AstraRailViewManager::geometry(RailState const& s,
   g.firstBottom = count - bottomCount;
   // The bottom group stays pinned to the panel's foot; only the main group
   // scrolls, inside the space above it.
-  g.mainBottom = g.top + g.height - kEdge - g.gap - g.row * bottomCount;
+  g.mainBottom =
+      g.top + g.height - g.clock - kEdge - g.gap - g.row * bottomCount;
   return g;
 }
 
@@ -478,23 +543,24 @@ float AstraRailViewManager::rowCenter(RailState const& s, RailGeometry const& g,
                                       int index) const {
   // Bottom items come after the main ones in the list JS sends, and are
   // pinned to the foot of the panel.
-  if (s.items[index].bottom) {
-    int const count = static_cast<int>(s.items.size());
-    return g.top + g.height - kEdge - g.row * (count - index) + g.row / 2;
+  if (s.items[s.rows[index]].bottom) {
+    int const count = static_cast<int>(s.rows.size());
+    return g.top + g.height - g.clock - kEdge - g.row * (count - index) +
+           g.row / 2;
   }
   return g.top + kEdge + g.row * index + g.row / 2 - g.scroll;
 }
 
 bool AstraRailViewManager::rowShown(RailState const& s, RailGeometry const& g,
                                     int index) const {
-  if (s.items[index].bottom) return true;
+  if (s.items[s.rows[index]].bottom) return true;
   float const cy = rowCenter(s, g, index);
   return cy - g.row / 2 >= g.top + kEdge - 0.5f &&
          cy + g.row / 2 <= g.mainBottom + 0.5f;
 }
 
 void AstraRailViewManager::revealHighlight(RailState& s) {
-  if (s.items.empty() || s.items[s.highlight].bottom) return;
+  if (s.rows.empty() || s.items[s.rows[s.highlight]].bottom) return;
   RailGeometry const g = geometry(s, scaleOf(s));
   float const row = rowCenter(s, g, s.highlight);
   float const first = g.top + kEdge + g.row / 2;
@@ -521,31 +587,65 @@ void AstraRailViewManager::layoutLabels(RailState& s) {
   float const width = (s.expandedWidth - kLabelX - kEdge) * k;
   for (std::size_t i = 0; i < s.items.size(); ++i) {
     auto& item = s.items[i];
-    float const cy = rowCenter(s, g, static_cast<int>(i));
-    bool const visible = s.t > 0.01f && rowShown(s, g, static_cast<int>(i));
+    int const row = s.rowOf[i];
+    bool const visible = s.t > 0.01f && row >= 0 && rowShown(s, g, row);
     if (!visible) {
       if (item.text) show(item.text, false);
       continue;
     }
+    float const cy = rowCenter(s, g, row);
+    bool const child = !item.parent.empty();
+    float const font = child ? kChildFont : kLabelFont;
+    float const indent = child ? kChildIndent : 0;
+    // A parent's label leaves room for its chevron.
+    float const room =
+        width - (indent + (item.isParent ? kChevron + 8 : 0)) * k;
     if (!item.text) {
-      item.text = viewModule_->makeTextView(
-          text(" ", kLabelFont * k, kWhite, width));
+      item.text = viewModule_->makeTextView(text(" ", font * k, kWhite, room));
       focusManager_->getFocusState()->setFocusable(item.text, false);
       s.root->addChild(item.text);
     }
     if (item.shownLabel != item.label) {
       item.text->updateTextLayout(
-          text(item.label.empty() ? " " : item.label, kLabelFont * k, kWhite,
-               width));
+          text(item.label.empty() ? " " : item.label, font * k, kWhite, room));
       item.shownLabel = item.label;
     }
-    item.text->setSize({width, g.row * k});
-    float const x = (kLabelX - kLabelSlide * (1 - s.t)) * k;
+    item.text->setSize({room, g.row * k});
+    float const x = (kLabelX + indent - kLabelSlide * (1 - s.t)) * k;
     // Text centres itself on the row by its own height, roughly a line.
-    item.text->setOffset({x, (cy - kLabelFont * 1.3f / 2) * k});
+    item.text->setOffset({x, (cy - font * 1.3f / 2) * k});
     item.text->setOpacity(s.t);
     show(item.text, true);
   }
+  layoutClock(s, g, k);
+}
+
+void AstraRailViewManager::layoutClock(RailState& s, RailGeometry const& g,
+                                       float k) {
+  bool const visible = s.t > 0.01f && g.clock > 0;
+  if (!visible) {
+    if (s.clock) show(s.clock, false);
+    return;
+  }
+  float const width = (s.expandedWidth - kMargin - 2 * kEdge) * k;
+  if (!s.clock) {
+    s.clock = viewModule_->makeTextView(
+        text(" ", kClockFont * k, kIconIdle, width));
+    focusManager_->getFocusState()->setFocusable(s.clock, false);
+    s.root->addChild(s.clock);
+    s.shownClock.clear();
+  }
+  if (s.shownClock != s.clockText) {
+    s.clock->updateTextLayout(text(s.clockText, kClockFont * k, kIconIdle,
+                                   width));
+    s.shownClock = s.clockText;
+  }
+  float const band = g.top + g.height - g.clock - kEdge / 2;
+  s.clock->setSize({width, g.clock * k});
+  s.clock->setOffset({(kLabelX - kLabelSlide * (1 - s.t)) * k,
+                      (band + g.clock / 2 - kClockFont * 1.3f / 2) * k});
+  s.clock->setOpacity(s.t);
+  show(s.clock, true);
 }
 
 Ptr<ITextLayout> AstraRailViewManager::text(std::string const& label,
@@ -653,7 +753,8 @@ void AstraRailViewManager::draw(IView* key, View<ICanvas> canvas) {
       lerp(kCollapsed, s->expandedWidth - kMargin, s->t) * k;
   float const left = kMargin * k;
   float const top = g.top * k;
-  float const bottom = (g.top + g.height) * k;
+  // The clock's band shows as the panel opens.
+  float const bottom = (g.top + g.height - g.clock * (1 - s->t)) * k;
   Color const accent = parseColor(s->accent, Color{0x7B / 255.0f,
                                                    0x61 / 255.0f, 1, 1});
 
@@ -679,7 +780,8 @@ void AstraRailViewManager::draw(IView* key, View<ICanvas> canvas) {
   if (g.height <= 2 * kEdge) return;
   // Keep the item's full size as the rail scrolls within its safe area.
   canvas->save();
-  canvas->clipRect(Rect{left, top + kEdge * k, left + panelW, bottom - kEdge * k});
+  canvas->clipRect(Rect{left, top + kEdge * k, left + panelW,
+                        (g.top + g.height - g.clock - kEdge) * k});
   if (g.gap > 0) {
     float const y = (g.mainBottom + g.gap / 2) * k;
     float const pad = 12.0f * k;
@@ -689,7 +791,7 @@ void AstraRailViewManager::draw(IView* key, View<ICanvas> canvas) {
   }
 
   // The D-pad highlight shows only while the rail is open.
-  if (s->focused && s->t > 0 && !s->items.empty() &&
+  if (s->focused && s->t > 0 && !s->rows.empty() &&
       rowShown(*s, g, s->highlight)) {
     float const cy = rowCenter(*s, g, s->highlight) * k;
     float const inset = kHighlightInset * k;
@@ -711,13 +813,14 @@ void AstraRailViewManager::draw(IView* key, View<ICanvas> canvas) {
   float const iconPx = kIcon * k;
   stroke->setStrokeWidth(kStroke * iconPx / 24.0f);
 
-  for (std::size_t i = 0; i < s->items.size(); ++i) {
-    auto const& item = s->items[i];
-    float const cy = rowCenter(*s, g, static_cast<int>(i)) * k;
-    if (!rowShown(*s, g, static_cast<int>(i))) continue;
-    bool const active = item.id == s->activeId;
-    bool const lit = s->focused && s->t > 0 &&
-                     static_cast<int>(i) == s->highlight;
+  int const activeAt = activeRow(*s);
+  for (std::size_t r = 0; r < s->rows.size(); ++r) {
+    int const row = static_cast<int>(r);
+    auto const& item = s->items[s->rows[r]];
+    float const cy = rowCenter(*s, g, row) * k;
+    if (!rowShown(*s, g, row)) continue;
+    bool const active = row == activeAt;
+    bool const lit = s->focused && s->t > 0 && row == s->highlight;
     if (active) {
       // A short accent bar just inside the panel's left edge.
       float const half = (g.row / 2 - 10) * k;
@@ -729,14 +832,22 @@ void AstraRailViewManager::draw(IView* key, View<ICanvas> canvas) {
                         fill(accent));
     }
     stroke->setColor(active || lit ? kWhite : kIconIdle);
-    canvas->save();
-    canvas->translate(Point{kIconX * k, cy});
-    canvas->drawPath(iconPath(*s, item.icon, iconPx), stroke);
-    canvas->restore();
-    if (item.badge == "ok" || item.badge == "warn") {
-      canvas->drawCircle(Point{(kIconX + 10) * k, cy - 9 * k},
-                         kBadgeRadius * k,
-                         fill(item.badge == "ok" ? kOk : kWarn));
+    if (!item.icon.empty() && railIconPath(item.icon.c_str())) {
+      canvas->save();
+      canvas->translate(Point{kIconX * k, cy});
+      canvas->drawPath(iconPath(*s, item.icon, iconPx), stroke);
+      canvas->restore();
+    }
+    if (item.isParent && s->t > 0) {
+      // Points down while shut and up while open.
+      Color chevron = lit ? kWhite : kIconIdle;
+      chevron.a *= s->t;
+      stroke->setColor(chevron);
+      canvas->save();
+      canvas->translate(Point{left + panelW - (kEdge + kChevron / 2) * k, cy});
+      if (s->foldOpen) canvas->rotateDegrees(180, Point{0, 0});
+      canvas->drawPath(iconPath(*s, "chevron", iconPx), stroke);
+      canvas->restore();
     }
   }
   canvas->restore();
@@ -746,23 +857,25 @@ void AstraRailViewManager::draw(IView* key, View<ICanvas> canvas) {
 
 std::string AstraRailViewManager::accessibleLabel(IView* key) {
   RailState* s = find(key);
-  if (!s || s->items.empty()) return "Navigation";
-  return s->items[s->highlight].label;
+  if (!s || s->rows.empty()) return "Navigation";
+  return s->items[s->rows[s->highlight]].label;
 }
 
 void AstraRailViewManager::onFocusChanged(IView* key, bool gained) {
   RailState* s = find(key);
   if (!s || s->focused == gained) return;
   s->focused = gained;
-  if (gained) {
-    // Focus lands on the current destination, as on the screen behind.
-    for (std::size_t i = 0; i < s->items.size(); ++i) {
-      if (s->items[i].id == s->activeId) s->highlight = static_cast<int>(i);
-    }
-    revealHighlight(*s);
-    if (accessibility_) accessibility_->invalidate(s->root);
-  }
   setOpen(*s, gained);
+  if (gained) {
+    // Focus lands on the current destination, as on the screen behind: a
+    // library in an open fold-out, else the fold-out's parent.
+    int const active = activeRow(*s);
+    if (active >= 0) s->highlight = active;
+    revealHighlight(*s);
+    layoutLabels(*s);
+    if (accessibility_) accessibility_->invalidate(s->root);
+    s->layer->invalidate();
+  }
 }
 
 bool AstraRailViewManager::onKey(IView* key, View<IUIKeyEvent> event) {
@@ -797,16 +910,26 @@ bool AstraRailViewManager::onKey(IView* key, View<IUIKeyEvent> event) {
     if (down) {
       s->selectArmed = true;
     } else if (phase == KeyState::UP && s->selectArmed &&
-               !s->items.empty()) {
+               !s->rows.empty()) {
       s->selectArmed = false;
-      std::string const id = s->items[s->highlight].id;
+      auto const& item = s->items[s->rows[s->highlight]];
+      if (item.isParent) {
+        setFold(*s, !s->foldOpen, true);
+        return true;
+      }
+      std::string const id = item.id;
       setOpen(*s, false);
       emitString(*s, "onSelect", "id", id);
     }
     return true;
   }
   if (code == KeyCode::RIGHT.value) {
-    if (down) {
+    bool const onParent =
+        !s->rows.empty() && s->items[s->rows[s->highlight]].isParent;
+    if (onParent) {
+      // Right opens a fold-out, and does nothing once it is open.
+      if (down && !s->foldOpen) setFold(*s, true, true);
+    } else if (down) {
       setOpen(*s, false);
       emitString(*s, "onExit", "reason", "right");
     }
@@ -826,7 +949,7 @@ bool AstraRailViewManager::onKey(IView* key, View<IUIKeyEvent> event) {
 void AstraRailViewManager::moveHighlight(RailState& s, int step) {
   int const next = s.highlight + step;
   // No wrap: the ends of the list stop the highlight.
-  if (next < 0 || next >= static_cast<int>(s.items.size())) return;
+  if (next < 0 || next >= static_cast<int>(s.rows.size())) return;
   s.highlight = next;
   revealHighlight(s);
   layoutLabels(s);
@@ -839,7 +962,9 @@ void AstraRailViewManager::moveHighlight(RailState& s, int step) {
 void AstraRailViewManager::setOpen(RailState& s, bool open) {
   if (s.open == open) return;
   s.open = open;
-  emitExpanded(s, open);
+  rebuildRows(s);
+  revealHighlight(s);
+  emitFlag(s, "onExpandedChange", "expanded", open);
 
   // Stop listening and move the generation before cancelling, so the old
   // animation's end report cannot restart this one.
@@ -900,12 +1025,23 @@ void AstraRailViewManager::emitString(RailState& s, char const* event,
                            Ptr<RailPayload>::Make(key, value));
 }
 
-void AstraRailViewManager::emitExpanded(RailState& s, bool expanded) {
+void AstraRailViewManager::emitFlag(RailState& s, char const* event,
+                                    char const* key, bool value) {
   if (!context_) return;
   auto const emitter = context_->getEventEmitter();
   if (!emitter) return;
-  emitter->emitWithPayload(s.root, "onExpandedChange",
-                           Ptr<RailPayload>::Make("expanded", expanded));
+  emitter->emitWithPayload(s.root, event, Ptr<RailPayload>::Make(key, value));
+}
+
+void AstraRailViewManager::setFold(RailState& s, bool open, bool emit) {
+  if (s.foldOpen == open) return;
+  s.foldOpen = open;
+  rebuildRows(s);
+  revealHighlight(s);
+  layoutLabels(s);
+  if (accessibility_) accessibility_->invalidate(s.root);
+  s.layer->invalidate();
+  if (emit) emitFlag(s, "onFoldChange", "open", open);
 }
 
 // ---- Lifetime -------------------------------------------------------------

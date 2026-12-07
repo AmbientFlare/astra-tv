@@ -79,20 +79,60 @@ describe('AppShell', () => {
     expect(onReturn).toHaveBeenCalledTimes(1);
   });
 
-  it('lists the libraries flat, without the fold-out, until the rail draws it', () => {
+  it('gives the rail the Libraries fold-out with its children', () => {
     const native = renderShell('left_rail').getByTestId('native-host');
     const rows = String(native.props.items).split('\n');
     expect(rows.map((row) => row.split('\t')[0])).toEqual([
       'profile',
       'home',
       'search',
+      'libraries',
       'lib:1',
       'settings',
     ]);
-    expect(rows[3].split('\t')[2]).toBe('folder');
+    expect(rows[4].split('\t').slice(2)).toEqual(['', 'main', 'libraries']);
+    expect(native.props.foldOpen).toBe(false);
+    // The top bar has no fold-out, so it lists the libraries flat.
     const bar = renderShell('top_bar');
     expect(bar.getByTestId('top-tab-lib:1')).toBeTruthy();
     expect(bar.queryByTestId('top-tab-libraries')).toBeNull();
+  });
+
+  it('keeps the fold-out state for the session', () => {
+    const first = renderShell('left_rail');
+    fireEvent(first.getByTestId('native-host'), 'onFoldChange', {
+      nativeEvent: {open: true},
+    });
+    expect(first.getByTestId('native-host').props.foldOpen).toBe(true);
+    first.unmount();
+    // A new shell (another route) opens with the fold-out as it was left.
+    const second = renderShell('left_rail');
+    expect(second.getByTestId('native-host').props.foldOpen).toBe(true);
+    fireEvent(second.getByTestId('native-host'), 'onFoldChange', {
+      nativeEvent: {open: false},
+    });
+    expect(second.getByTestId('native-host').props.foldOpen).toBe(false);
+  });
+
+  it('shows the clock while the rail is open and refreshes it', () => {
+    jest.useFakeTimers();
+    try {
+      jest.setSystemTime(new Date(2026, 0, 1, 9, 41));
+      const screen = renderShell('left_rail');
+      const host = () => screen.getByTestId('native-host');
+      act(() => {
+        fireEvent(host(), 'onExpandedChange', {nativeEvent: {expanded: true}});
+      });
+      const shown = host().props.clockText;
+      expect(shown).toMatch(/9:41/);
+      act(() => {
+        jest.setSystemTime(new Date(2026, 0, 1, 9, 42));
+        jest.advanceTimersByTime(15000);
+      });
+      expect(host().props.clockText).toMatch(/9:42/);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('passes a rail selection through', () => {

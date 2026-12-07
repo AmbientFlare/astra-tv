@@ -11,9 +11,11 @@ export const RAIL_EXPANDED = 228;
 export interface RailItemLike {
   id: string;
   label: string;
-  icon: string;
+  /** None for a fold-out child, which is text only. */
+  icon?: string;
   group: 'main' | 'bottom';
-  badge?: 'ok' | 'warn';
+  /** The fold-out this item sits under; drawn only while it is open. */
+  parent?: string;
 }
 
 export interface AstraRailProps {
@@ -22,9 +24,15 @@ export interface AstraRailProps {
   accent: string;
   profile: {name: string; avatarUrl?: string};
   expandedWidth?: number;
+  /** The time shown at the panel's foot while it is open. */
+  clockText?: string;
+  /** Whether the fold-outs are open, so the shell can keep it per session. */
+  foldOpen?: boolean;
   onSelect(id: string): void;
   onExit(reason: 'right' | 'back'): void;
   onExpandedChange?(expanded: boolean): void;
+  /** Select or Right on a parent opened or closed its fold-out. */
+  onFoldChange?(open: boolean): void;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -40,7 +48,7 @@ const clean = (value: string) => value.replace(/[\t\n\r]+/g, ' ');
 const serialise = (items: readonly RailItemLike[]) =>
   items
     .map((item) =>
-      [item.id, item.label, item.icon, item.group, item.badge ?? '']
+      [item.id, item.label, item.icon ?? '', item.group, item.parent ?? '']
         .map(clean)
         .join('\t'),
     )
@@ -66,9 +74,12 @@ export const AstraRail = forwardRef<AstraRailHandle, AstraRailProps>(
       accent,
       profile,
       expandedWidth = RAIL_EXPANDED,
+      clockText = '',
+      foldOpen = false,
       onSelect,
       onExit,
       onExpandedChange,
+      onFoldChange,
       style,
     },
     ref,
@@ -95,12 +106,15 @@ export const AstraRail = forwardRef<AstraRailHandle, AstraRailProps>(
         profileName={profile.name}
         profileAvatarUrl={profile.avatarUrl ?? ''}
         expandedWidth={expandedWidth}
+        clockText={clockText}
+        foldOpen={foldOpen}
         focusable
         onSelect={(e) => onSelect(e.nativeEvent.id)}
         onExit={(e) =>
           onExit(e.nativeEvent.reason === 'back' ? 'back' : 'right')
         }
         onExpandedChange={(e) => onExpandedChange?.(e.nativeEvent.expanded)}
+        onFoldChange={(e) => onFoldChange?.(e.nativeEvent.open)}
         style={[styles.overlay, {width: expandedWidth}, style]}
       />
     );
