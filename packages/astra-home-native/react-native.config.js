@@ -8,7 +8,7 @@ module.exports = {
             uiComponentName: '/com.astra.tv.homenative',
             linkDynamic: true,
             provider: 'application',
-            components: ['AstraCardArt'],
+            components: ['AstraCardArt', 'AstraStage'],
             turbomodules: [],
           },
         },

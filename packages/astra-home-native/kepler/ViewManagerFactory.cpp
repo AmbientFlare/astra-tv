@@ -1,6 +1,7 @@
 #include "ViewManagerFactory.h"
 
 #include "card/AstraCardArtViewManager.h"
+#include "stage/AstraStageViewManager.h"
 
 #include <apmf/component.h>
 #include <apmf/iface/com/amazon/apmf/InvalidArgumentError.h>
@@ -22,6 +23,9 @@ apmf::Ptr<IViewManager> ViewManagerFactory::makeViewManager(
   if (name == "AstraCardArt") {
     return apmf::Ptr<AstraCardArtViewManager>::Make(viewModule,
                                                     graphicsModule);
+  }
+  if (name == "AstraStage") {
+    return apmf::Ptr<AstraStageViewManager>::Make(viewModule, graphicsModule);
   }
   throw apmf::InvalidArgumentError("Unknown Astra native component");
 }
