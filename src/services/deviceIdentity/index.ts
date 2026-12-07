@@ -1,4 +1,4 @@
-import {AsyncStorage} from '@amazon-devices/react-native-kepler';
+import AsyncStorage from '@amazon-devices/react-native-async-storage__async-storage';
 
 const STORAGE_KEY = 'astra.deviceIdentity.v1';
 

@@ -17,7 +17,8 @@
   ],
   "moduleNameMapper": {
     "^~/(.*)$": "<rootDir>/src/$1",
-    "^@amazon-devices/react-native-kepler$": "<rootDir>/test/__mocks__/react-native-kepler.js"
+    "^@amazon-devices/react-native-kepler$": "<rootDir>/test/__mocks__/react-native-kepler.js",
+    "^@amazon-devices/react-native-async-storage__async-storage$": "<rootDir>/test/__mocks__/async-storage.js"
   },
   "modulePaths": [
     "<rootDir>/src"
