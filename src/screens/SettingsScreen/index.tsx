@@ -59,7 +59,16 @@ import {
   videoTranscodeOptions,
 } from './options';
 import {styles} from './styles';
-import {appliedTheme, getStoredTheme, storeTheme, ThemeId} from '../../theme';
+import {
+  appliedTheme,
+  applyAccent,
+  getStoredTheme,
+  storeTheme,
+  ThemeId,
+} from '../../theme';
+import type {AccentColorId} from '../../services/storage/appearance';
+import {getLibraries} from '../../services/jellyfin';
+import type {JellyfinLibrary} from '../../services/jellyfin';
 import {
   ConfirmDialog,
   DangerRow,
@@ -82,6 +91,8 @@ import {ConnectionTestPage} from './ConnectionTestPage';
 import {LiveConnectionPage} from './LiveConnectionPage';
 import {SyncPlayPage} from './SyncPlayPage';
 import {TelemetryPage} from './TelemetryPage';
+import {HomeRowsPage} from './HomeRowsPage';
+import {RailLibrariesPage} from './RailLibrariesPage';
 import {
   configureCrashReports,
   readCrashReportsEnabled,
@@ -113,6 +124,7 @@ export const SettingsScreen = ({
       : [{route: 'preferences'}],
   );
   const [profiles, setProfiles] = useState<ServerProfile[]>([]);
+  const [libraries, setLibraries] = useState<JellyfinLibrary[]>([]);
   // The theme chosen for the next start, which may differ from the one drawn.
   const [theme, setTheme] = useState<ThemeId>(appliedTheme());
   useEffect(() => {
@@ -193,6 +205,24 @@ export const SettingsScreen = ({
     getDisplayPreferences().then(setDisplayPreferenceState);
     readCrashReportsEnabled().then(setCrashReports);
   }, [refreshProfiles]);
+
+  useEffect(() => {
+    let active = true;
+    getLibraries(
+      serverProfile.serverUrl,
+      serverProfile.accessToken,
+      serverProfile.userId,
+    )
+      .then((items) => {
+        if (active) setLibraries(items);
+      })
+      .catch(() => {
+        if (active) setLibraries([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [serverProfile]);
 
   // Kept per server: the NAS and the GPU box give different answers, and the
   // one showing here must be the one for the server currently signed in to.
@@ -472,9 +502,169 @@ export const SettingsScreen = ({
             />
           </Page>
         );
-      case 'customization':
+      case 'customization': {
+        const layoutOptions = [
+          {value: 'left_rail', label: t('settings.leftRail')},
+          {value: 'top_bar', label: t('settings.topBar')},
+        ] as const;
+        const headerOptions = [
+          {value: 'dynamic_stage', label: t('settings.dynamicStage')},
+          {value: 'compact', label: t('settings.compact')},
+          {value: 'featured_hero', label: t('settings.featuredHero')},
+        ] as const;
+        const spoilerOptions = [
+          {value: 'off', label: t('settings.spoilersOff')},
+          {value: 'blur_thumbs', label: t('settings.blurThumbnails')},
+          {
+            value: 'blur_thumbs_and_hide_synopsis',
+            label: t('settings.hideSynopsis'),
+          },
+        ] as const;
+        const accentOptions: Array<{value: AccentColorId; label: string}> = [
+          {value: 'astra_violet', label: t('settings.accentViolet')},
+          {value: 'emerald', label: t('settings.accentEmerald')},
+          {value: 'amber', label: t('settings.accentAmber')},
+          {value: 'jellyfin_blue', label: t('settings.accentBlue')},
+        ];
+        const visibleLibraries = libraries.filter((library) => {
+          const type = library.type?.toLowerCase();
+          return (
+            !preferences.hiddenRailLibraryIds.includes(library.id) &&
+            type !== 'livetv' &&
+            type !== 'music' &&
+            type !== 'playlists'
+          );
+        });
+        const startupOptions = [
+          {value: 'home', label: t('settings.homeChoice')},
+          ...visibleLibraries.map(({id, name}) => ({value: id, label: name})),
+        ];
+        const cycle = <Value extends string>(
+          options: Array<{value: Value; label: string}>,
+          currentValue: Value,
+        ) =>
+          options[
+            (options.findIndex(({value}) => value === currentValue) + 1) %
+              options.length
+          ];
         return (
           <Page title={t('settings.customization')} onBack={pop}>
+            <Text style={styles.groupTitle}>{t('settings.appearance')}</Text>
+            <MenuRow
+              icon="⇆"
+              title={t('settings.navigationLayout')}
+              subtitle={
+                layoutOptions.find(
+                  ({value}) => value === preferences.navigationLayout,
+                )?.label
+              }
+              onPress={() =>
+                savePreferences({
+                  navigationLayout: cycle(
+                    [...layoutOptions],
+                    preferences.navigationLayout,
+                  ).value,
+                })
+              }
+            />
+            <MenuRow
+              icon="⌂"
+              title={t('settings.startupScreen')}
+              subtitle={
+                startupOptions.find(
+                  ({value}) => value === preferences.startupScreen,
+                )?.label ?? t('settings.homeChoice')
+              }
+              onPress={() =>
+                savePreferences({
+                  startupScreen: cycle(
+                    startupOptions,
+                    startupOptions.some(
+                      ({value}) => value === preferences.startupScreen,
+                    )
+                      ? preferences.startupScreen
+                      : 'home',
+                  ).value,
+                })
+              }
+            />
+            <MenuRow
+              icon="▰"
+              title={t('settings.homeHeaderStyle')}
+              subtitle={
+                headerOptions.find(
+                  ({value}) => value === preferences.homeHeaderStyle,
+                )?.label
+              }
+              onPress={() =>
+                savePreferences({
+                  homeHeaderStyle: cycle(
+                    [...headerOptions],
+                    preferences.homeHeaderStyle,
+                  ).value,
+                })
+              }
+            />
+            <MenuRow
+              icon="◉"
+              title={t('settings.spoilerProtection')}
+              subtitle={
+                spoilerOptions.find(
+                  ({value}) => value === preferences.spoilerProtection,
+                )?.label
+              }
+              onPress={() =>
+                savePreferences({
+                  spoilerProtection: cycle(
+                    [...spoilerOptions],
+                    preferences.spoilerProtection,
+                  ).value,
+                })
+              }
+            />
+            <MenuRow
+              icon="▣"
+              title={t('settings.technicalBadges')}
+              subtitle={
+                preferences.showTechnicalBadges
+                  ? t('settings.on')
+                  : t('settings.off')
+              }
+              onPress={() =>
+                savePreferences({
+                  showTechnicalBadges: !preferences.showTechnicalBadges,
+                })
+              }
+            />
+            <MenuRow
+              icon="●"
+              title={t('settings.accentColor')}
+              subtitle={
+                accentOptions.find(
+                  ({value}) => value === preferences.accentColor,
+                )?.label
+              }
+              onPress={() => {
+                const value = cycle(
+                  accentOptions,
+                  preferences.accentColor,
+                ).value;
+                applyAccent(value);
+                savePreferences({accentColor: value});
+              }}
+            />
+            <MenuRow
+              icon="☷"
+              title={t('settings.homeRows')}
+              subtitle={t('settings.homeRowsHint')}
+              onPress={() => push({route: 'homeRows'})}
+            />
+            <MenuRow
+              icon="▤"
+              title={t('settings.railLibraries')}
+              subtitle={t('settings.railLibrariesHint')}
+              onPress={() => push({route: 'railLibraries'})}
+            />
             <MenuRow
               icon="☰"
               title={t('settings.homeSections')}
@@ -514,6 +704,25 @@ export const SettingsScreen = ({
               }
             />
           </Page>
+        );
+      }
+      case 'homeRows':
+        return (
+          <HomeRowsPage
+            onBack={pop}
+            preferences={preferences}
+            profile={serverProfile}
+            save={savePreferences}
+          />
+        );
+      case 'railLibraries':
+        return (
+          <RailLibrariesPage
+            onBack={pop}
+            preferences={preferences}
+            profile={serverProfile}
+            save={savePreferences}
+          />
         );
       case 'homeSections':
         return (

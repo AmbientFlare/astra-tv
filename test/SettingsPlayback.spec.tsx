@@ -10,6 +10,7 @@ import {
   startupFailureMessage,
 } from '../src/screens/PlayerScreen';
 import {SettingsScreen} from '../src/screens/SettingsScreen';
+import {APP_VERSION, BUILD_NUMBER} from '../src/config/app';
 import {RELEASE_HIGHLIGHTS} from '../src/config/releaseNotes';
 import {
   updateUserPreferences,
@@ -48,6 +49,9 @@ jest.mock('@amazon-devices/react-native-w3cmedia', () => ({
 
 jest.mock('../src/services/jellyfin', () => ({
   measureServerBandwidth: jest.fn(async () => 100000000),
+  // Settings loads rail library choices even when the page under test does
+  // not use them; keep the playback tests isolated from server requests.
+  getLibraries: jest.fn(async () => []),
 }));
 
 jest.mock('../src/services/storage', () => ({
@@ -280,8 +284,8 @@ describe('playback diagnostics entry points', () => {
     fireEvent.press(screen.getByTestId('settings-About'));
 
     // The version and build are spelled out so a forgotten bump fails here.
-    expect(screen.getByText('Astra 1.7.1')).toBeTruthy();
-    expect(screen.getByText('Build: 20261204.05')).toBeTruthy();
+    expect(screen.getByText(`Astra ${APP_VERSION}`)).toBeTruthy();
+    expect(screen.getByText(`Build: ${BUILD_NUMBER}`)).toBeTruthy();
     expect(screen.getByText("What's new in 1.7.1")).toBeTruthy();
     // The notes themselves are not: About and the What's New notice both read
     // RELEASE_HIGHLIGHTS, and pinning the prose here only made a version bump
@@ -500,7 +504,11 @@ describe('playback diagnostics entry points', () => {
     ).toBeTruthy();
     expect(screen.getByText(/MKV → HLS\/MP4/)).toBeTruthy();
     expect(screen.getByText(/HLS target 2s\s+min segments 1/)).toBeTruthy();
-    expect(screen.getByText(/Astra 1\.7\.1 \(20261204\.05\)/)).toBeTruthy();
+    expect(
+      screen.getByText(`Astra ${APP_VERSION} (${BUILD_NUMBER})`, {
+        exact: false,
+      }),
+    ).toBeTruthy();
     expect(
       screen.getByText(
         /Buffer map\s+ranges 2\s+total ahead 25\.3s\s+next gap 0\.083s/,
