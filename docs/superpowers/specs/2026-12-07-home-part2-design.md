@@ -233,7 +233,9 @@ Built on Part 1's native `<AstraRail>` (floating rounded panel, 40 dp rows, 24 d
 6. **Music** (music note): opens Astra's Music screen. Shown when a visible music library exists. Astra keeps its own music player because Fire TV has no good one, so Music stays a top-level destination (owner, 2026-12-07).
 7. **Watch Together** (people icon): opens the existing Watch Together (SyncPlay) page. The `settings` route gains `page: 'syncPlay'` so it opens straight there; Back returns to Home.
 8. **Libraries ▾**
-9. Bottom group: Tailscale status (hidden when Tailscale is off), Settings
+9. Bottom group: Settings
+
+Tailscale no longer has a menu item or status dot; it stays under Settings (owner, 2026-12-07: the Settings menu is being redone later). Tailscale's own behaviour is unchanged.
 
 **Libraries fold-out**
 
@@ -245,7 +247,7 @@ Built on Part 1's native `<AstraRail>` (floating rounded panel, 40 dp rows, 24 d
 - The open or closed state is remembered for the session. The current library is highlighted when it is open.
 - All of it is handled inside the native rail: toggling and moving don't round-trip through JavaScript. The item list gains a parent/child relation; children are drawn only when their parent is open and the panel is expanded.
 
-**Not in the menu:** Shuffle, Genres, Watch Parties wording, per-library icons.
+**Not in the menu:** Tailscale, Shuffle, Genres, Watch Parties wording, per-library icons.
 
 ### 5.6 Loading
 
@@ -310,7 +312,7 @@ Record before-and-after numbers in the PR.
   - the rotation hook: 8 s advance, restart on key press, pause when hidden, resume on the same movie, wrap after 10, waits when the next art isn't ready;
   - the row focus model: index clamping, sliver item (none at column 0), See all tile placement and targets, remembered column per row;
   - `library` route `initialSort` and `initialFilters` override restored state for one visit;
-  - menu item list: order, Live TV gating, Music present only with a visible music library, Watch Together present, libraries as children (hidden ones excluded, music and playlist libraries not repeated), Tailscale off;
+  - menu item list: order, Live TV gating, Music present only with a visible music library, Watch Together present, libraries as children (hidden ones excluded, music and playlist libraries not repeated), no Tailscale item;
   - splash gate: hides when all three are ready, hides at the 3 s cap, hides immediately for non-Home launches;
   - settings: removed keys ignored, others unchanged, `latestMusic` added to old saved row orders;
   - hidden libraries: `visibleLibraries`; with a library hidden, Row 1, the recently added rows, Favorites, Search and the cross-library view leave out its items, and with nothing hidden they use one query;
@@ -343,6 +345,7 @@ Record before-and-after numbers in the PR.
 - On Now keeps its channel cards; Continue Watching has no See all tile.
 - Recently Added Movies and TV Shows open a cross-library view when there's more than one library of that type; the TV one lists series.
 - Watch Together opens straight to its page, and Back goes to Home.
+- Tailscale leaves the side menu (owner's call); it's reached through Settings.
 - Playlists loses its own menu item; it's the playlists tab inside Music.
 - Favorites opens the Library screen filtered to favorites across all libraries.
 - The top bar layout and the three header styles are removed.
