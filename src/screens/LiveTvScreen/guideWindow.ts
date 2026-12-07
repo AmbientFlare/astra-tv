@@ -103,6 +103,33 @@ export const buildGuideCells = (
   return result;
 };
 
+// Cells for one channel over the blocks that have loaded. Adjacent blocks are
+// built as one run, so a programme that crosses a block edge stays one cell.
+export const cellsForLoadedBlocks = (
+  channelId: string,
+  programs: LiveTvProgram[],
+  loadedBlockStarts: number[],
+  blockMs: number,
+  windowStart: number,
+  windowEnd: number,
+): GuideCell[] => {
+  const runs: Array<[number, number]> = [];
+  for (const blockStart of [...loadedBlockStarts].sort((a, b) => a - b)) {
+    const start = Math.max(windowStart, blockStart);
+    const end = Math.min(windowEnd, blockStart + blockMs);
+    if (end <= start) continue;
+    const last = runs[runs.length - 1];
+    if (last && last[1] >= start) last[1] = Math.max(last[1], end);
+    else runs.push([start, end]);
+  }
+  return runs.flatMap(
+    ([start, end]) =>
+      buildGuideCells([channelId], {[channelId]: programs}, start, end)[
+        channelId
+      ],
+  );
+};
+
 export const nextRange = (
   current: GuideRange,
   need: GuideRange,

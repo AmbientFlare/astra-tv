@@ -1,5 +1,6 @@
 import {
   buildGuideCells,
+  cellsForLoadedBlocks,
   GUIDE_CHANNEL_PAGE,
   GUIDE_WINDOW_MS,
   nextRange,
@@ -107,5 +108,49 @@ describe('nextRange', () => {
         100,
       )?.channelStart,
     ).toBe(10 - GUIDE_CHANNEL_PAGE < 0 ? 0 : 10 - GUIDE_CHANNEL_PAGE);
+  });
+});
+
+describe('cellsForLoadedBlocks', () => {
+  it('keeps a programme that crosses a block edge as one cell', () => {
+    const cells = cellsForLoadedBlocks(
+      'ch',
+      [program('crossing', 8, 14)],
+      [0, 10],
+      10,
+      0,
+      20,
+    );
+    expect(
+      cells.map(({start, end, isGap, programId}) => [
+        start,
+        end,
+        isGap,
+        programId,
+      ]),
+    ).toEqual([
+      [0, 8, true, undefined],
+      [8, 14, false, 'crossing'],
+      [14, 20, true, undefined],
+    ]);
+  });
+
+  it('builds separate runs around a block that has not loaded', () => {
+    const cells = cellsForLoadedBlocks(
+      'ch',
+      [program('early', 2, 6), program('late', 22, 26)],
+      [20, 0],
+      10,
+      0,
+      30,
+    );
+    expect(cells.map(({start, end}) => [start, end])).toEqual([
+      [0, 2],
+      [2, 6],
+      [6, 10],
+      [20, 22],
+      [22, 26],
+      [26, 30],
+    ]);
   });
 });

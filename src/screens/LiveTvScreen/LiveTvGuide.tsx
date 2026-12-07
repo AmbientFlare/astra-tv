@@ -27,7 +27,7 @@ import {colors} from '../../theme';
 import {GuidePreview} from './GuidePreview';
 import {RecordAction, RecordPanel} from './RecordPanel';
 import {
-  buildGuideCells,
+  cellsForLoadedBlocks,
   GUIDE_CHANNEL_PAGE,
   GUIDE_WINDOW_MS,
   GuideCell,
@@ -401,22 +401,21 @@ export const LiveTvGuide = ({
       range.channelStart,
       Math.min(range.channelEnd, channels.length),
     )) {
-      for (const blockStart of timeBlocks) {
+      const loaded = timeBlocks.filter((blockStart) => {
         const status = blocks.current.get(
           blockKey(channel.id, blockStart),
         )?.status;
-        if (status !== 'done' && status !== 'givenUp') continue;
-        const start = Math.max(guideStart, blockStart);
-        const end = Math.min(guideEnd, blockStart + GUIDE_REQUEST_BLOCK_MS);
-        if (end <= start) continue;
-        const built = buildGuideCells(
-          [channel.id],
-          {[channel.id]: programs[channel.id] ?? []},
-          start,
-          end,
-        )[channel.id];
-        (result[channel.id] ??= []).push(...built);
-      }
+        return status === 'done' || status === 'givenUp';
+      });
+      if (!loaded.length) continue;
+      result[channel.id] = cellsForLoadedBlocks(
+        channel.id,
+        programs[channel.id] ?? [],
+        loaded,
+        GUIDE_REQUEST_BLOCK_MS,
+        guideStart,
+        guideEnd,
+      );
     }
     return result;
   }, [
