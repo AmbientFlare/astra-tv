@@ -38,6 +38,12 @@ export const combineSearch = (
   settled: PromiseSettledResult<unknown>[],
 ): SearchResults => {
   const [media, people, channels] = settled;
+  // A failed channel call stays silent (servers without Live TV), but when
+  // the server answers neither media nor people, say so instead of showing
+  // an empty result.
+  if (media?.status === 'rejected' && people?.status === 'rejected') {
+    throw media.reason;
+  }
   return groupResults(
     '',
     media?.status === 'fulfilled' ? (media.value as JellyfinMediaItem[]) : [],

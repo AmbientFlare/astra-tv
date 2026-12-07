@@ -54,6 +54,17 @@ describe('searchModel', () => {
     ]);
   });
 
+  it('reports a failure when both media and people searches fail', () => {
+    const offline = new Error('offline');
+    expect(() =>
+      combineSearch([
+        {status: 'rejected', reason: offline},
+        {status: 'rejected', reason: new Error('also offline')},
+        {status: 'fulfilled', value: [channel]},
+      ]),
+    ).toThrow(offline);
+  });
+
   it('applies character bar keys', () => {
     expect(applyKey('ab', 'backspace')).toBe('a');
     expect(applyKey('ab', 'clear')).toBe('');
