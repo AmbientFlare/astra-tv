@@ -83,9 +83,9 @@ import {useConnectionLoss} from '../services/network/connection';
 import {accentHex, colors} from '../theme';
 import {resolveStartupScreen} from '../services/storage/appearance';
 import {AppShell} from './AppShell';
-import {buildRailItems} from './railItems';
+import {buildRailItems, hasVisibleMusic} from './railItems';
 import {railIdForRoute, routeForRailItem} from './shellFocus';
-import {useRailTailnet, useShellServerData} from './useShellData';
+import {useShellServerData} from './useShellData';
 
 const EXIT_BACK_PRESS_COUNT = 3;
 const EXIT_BACK_PRESS_WINDOW_MS = 2200;
@@ -121,7 +121,7 @@ type RouteEntry =
       title: string;
     }
   | {route: 'search'}
-  | {route: 'settings'; page?: 'tailscale'}
+  | {route: 'settings'; page?: 'tailscale' | 'syncPlay'}
   | {route: 'addServer'}
   | {route: 'personDetail'; personId: string; personName?: string};
 
@@ -252,17 +252,10 @@ export const RootNavigator = () => {
   }, []);
   const exitBackPressState = useRef({count: 0, lastPressedAt: 0});
   const current = stack[stack.length - 1] ?? {route: 'home'};
-  const inPrimaryRoute =
-    current.route === 'home' ||
-    current.route === 'library' ||
-    current.route === 'search' ||
-    current.route === 'liveTv' ||
-    current.route === 'music';
   const {libraries, librariesReady, hasLiveTv} = useShellServerData(
     serverProfile,
     screenKey,
   );
-  const tailscale = useRailTailnet(Boolean(serverProfile) && inPrimaryRoute);
   const profileName = serverProfile?.username || serverProfile?.name || '';
   const locale = getLocale();
   const railItems = useMemo(
@@ -275,16 +268,16 @@ export const RootNavigator = () => {
         hasLiveTv,
         musicVisible:
           preferences.musicEnabled &&
-          libraries.some(({type}) => type === 'music'),
-        tailscale,
+          hasVisibleMusic(libraries, preferences.hiddenRailLibraryIds),
       }),
     // The labels are translated when the item list is built.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [profileName, libraries, preferences, hasLiveTv, tailscale, locale],
+    [profileName, libraries, preferences, hasLiveTv, locale],
   );
   const activeRailId = railIdForRoute(current.route, {
     libraryId: current.route === 'library' ? current.library.id : undefined,
     tab: current.route === 'music' ? current.tab : undefined,
+    page: current.route === 'settings' ? current.page : undefined,
   });
   // The player shows its own connection panel, so it can pause first.
   const inPlayer = current.route === 'player';
@@ -409,8 +402,13 @@ export const RootNavigator = () => {
           setProfileSwitcherVisible(true);
           break;
         case 'library': {
+          const {params} = destination;
+          if (!('libraryId' in params)) {
+            // The Favorites view opens once the library route takes a scope.
+            break;
+          }
           const library = libraries.find(
-            (entry) => entry.id === destination.params.libraryId,
+            (entry) => entry.id === params.libraryId,
           );
           if (library) {
             resetStack({route: 'library', library});
@@ -422,6 +420,9 @@ export const RootNavigator = () => {
           break;
         case 'settings':
           resetStack({route: 'settings', page: destination.params?.page});
+          break;
+        case 'none':
+          // Libraries opens its fold-out inside the menu.
           break;
         default:
           resetStack({route: destination.name});

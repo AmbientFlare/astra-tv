@@ -74,14 +74,6 @@ export const TopBar = ({
         <Text style={[styles.label, (active || lit) && styles.labelOn]}>
           {item.label}
         </Text>
-        {item.badge ? (
-          <View
-            style={[
-              styles.badge,
-              item.badge === 'ok' ? styles.badgeOk : styles.badgeWarn,
-            ]}
-          />
-        ) : null}
       </Pressable>
     );
   };
@@ -123,7 +115,4 @@ const styles = StyleSheet.create({
   active: {backgroundColor: colors.surface.raised},
   label: {color: colors.text.secondary, fontSize: 14},
   labelOn: {color: colors.text.primary},
-  badge: {width: 7, height: 7, borderRadius: 4, marginLeft: 6},
-  badgeOk: {backgroundColor: colors.text.success},
-  badgeWarn: {backgroundColor: colors.text.warning},
 });

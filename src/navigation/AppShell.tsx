@@ -124,6 +124,16 @@ export const AppShell = ({
     }
   }, [activeId, returnToContent]);
 
+  // Until the native rail draws the Libraries fold-out, the libraries are
+  // listed flat in its place so every one stays reachable.
+  const flatItems = useMemo(
+    () => items.filter(({id}) => id !== 'libraries'),
+    [items],
+  );
+  const railItems = useMemo(
+    () => flatItems.map((item) => ({...item, icon: item.icon ?? 'folder'})),
+    [flatItems],
+  );
   const select = (id: string) => {
     if (id === activeId) {
       returnToContent();
@@ -159,7 +169,7 @@ export const AppShell = ({
       <View style={styles.root}>
         {topBar ? (
           <TopBar
-            items={items}
+            items={flatItems}
             activeId={activeId}
             accent={accent}
             onSelect={select}
@@ -192,7 +202,7 @@ export const AppShell = ({
           <View style={styles.railSlot}>
             <AstraRail
               ref={rail}
-              items={items}
+              items={railItems}
               activeId={activeId}
               accent={accent}
               profile={{name: profileName}}

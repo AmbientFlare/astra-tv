@@ -115,6 +115,8 @@ export const en = {
   'nav.music': 'Music',
   'nav.library': 'Library',
   'nav.libraries': 'Libraries',
+  'nav.favorites': 'Favorites',
+  'nav.watchTogether': 'Watch Together',
   'nav.playlists': 'Playlists',
   'nav.liveTv': 'Live TV',
   'nav.tvShows': 'TV Shows',

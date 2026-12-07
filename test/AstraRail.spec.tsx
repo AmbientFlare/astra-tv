@@ -7,10 +7,9 @@ import {
   RAIL_EXPANDED,
   railCommands,
 } from '@astra/home-native';
-import type {AstraRailHandle} from '@astra/home-native';
-import type {RailItem} from '../src/navigation/railItems';
+import type {AstraRailHandle, RailItemLike} from '@astra/home-native';
 
-const items: RailItem[] = [
+const items: RailItemLike[] = [
   {id: 'profile', label: 'Invented Person', icon: 'profile', group: 'main'},
   {id: 'home', label: 'Home', icon: 'home', group: 'main'},
   {id: 'lib:1', label: 'Invented\tLibrary', icon: 'movies', group: 'main'},

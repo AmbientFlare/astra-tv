@@ -9,8 +9,8 @@ const items: RailItem[] = [
   {id: 'profile', label: 'Invented Person', icon: 'profile', group: 'main'},
   {id: 'home', label: 'Home', icon: 'home', group: 'main'},
   {id: 'search', label: 'Search', icon: 'search', group: 'main'},
-  {id: 'lib:1', label: 'Invented Library', icon: 'movies', group: 'main'},
-  {id: 'tailscale', label: 'Tailscale', icon: 'tailscale', group: 'bottom'},
+  {id: 'libraries', label: 'Libraries', icon: 'libraries', group: 'main'},
+  {id: 'lib:1', label: 'Invented Library', group: 'main', parent: 'libraries'},
   {id: 'settings', label: 'Settings', icon: 'settings', group: 'bottom'},
 ];
 
@@ -77,6 +77,22 @@ describe('AppShell', () => {
       });
     });
     expect(onReturn).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists the libraries flat, without the fold-out, until the rail draws it', () => {
+    const native = renderShell('left_rail').getByTestId('native-host');
+    const rows = String(native.props.items).split('\n');
+    expect(rows.map((row) => row.split('\t')[0])).toEqual([
+      'profile',
+      'home',
+      'search',
+      'lib:1',
+      'settings',
+    ]);
+    expect(rows[3].split('\t')[2]).toBe('folder');
+    const bar = renderShell('top_bar');
+    expect(bar.getByTestId('top-tab-lib:1')).toBeTruthy();
+    expect(bar.queryByTestId('top-tab-libraries')).toBeNull();
   });
 
   it('passes a rail selection through', () => {
@@ -147,11 +163,11 @@ describe('AppShell', () => {
   it('reaches every rail destination from the top bar', () => {
     const onSelect = jest.fn();
     const all: RailItem[] = [
-      ...items.slice(0, 4),
+      ...items.slice(0, 5),
       {id: 'liveTv', label: 'Live TV', icon: 'live', group: 'main'},
       {id: 'music', label: 'Music', icon: 'music', group: 'main'},
-      {id: 'playlists', label: 'Playlists', icon: 'playlist', group: 'main'},
-      ...items.slice(4),
+      {id: 'watchTogether', label: 'Together', icon: 'people', group: 'main'},
+      ...items.slice(5),
     ];
     const screen = render(
       <AppShell
@@ -164,14 +180,14 @@ describe('AppShell', () => {
         <Text>content</Text>
       </AppShell>,
     );
-    for (const id of ['liveTv', 'music', 'playlists']) {
+    for (const id of ['liveTv', 'music', 'watchTogether']) {
       fireEvent.press(screen.getByTestId(`top-tab-${id}`));
     }
     fireEvent.press(screen.getByTestId('top-icon-profile'));
     expect(onSelect.mock.calls).toEqual([
       ['liveTv'],
       ['music'],
-      ['playlists'],
+      ['watchTogether'],
       ['profile'],
     ]);
   });

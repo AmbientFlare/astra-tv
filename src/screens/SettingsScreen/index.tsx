@@ -101,7 +101,7 @@ import {
 interface SettingsScreenProps {
   onAddServer?: () => void;
   onBack?: () => void;
-  initialPage?: 'tailscale';
+  initialPage?: 'tailscale' | 'syncPlay';
   onPreferencesChanged?: (preferences: UserPreferences) => void;
   /** The signed-in profile changed in place, such as a new server address. */
   onProfileUpdated?: (profile: ServerProfile) => void;
@@ -119,9 +119,7 @@ export const SettingsScreen = ({
   const keplerBackHandler = useKeplerBackHandler();
   const changeLanguage = useChangeLanguage();
   const [stack, setStack] = useState<SettingsRoute[]>(() =>
-    initialPage === 'tailscale'
-      ? [{route: 'tailscale'}]
-      : [{route: 'preferences'}],
+    initialPage ? [{route: initialPage}] : [{route: 'preferences'}],
   );
   const [profiles, setProfiles] = useState<ServerProfile[]>([]);
   const [libraries, setLibraries] = useState<JellyfinLibrary[]>([]);

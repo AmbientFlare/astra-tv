@@ -115,6 +115,8 @@ export const es: Messages = {
   'nav.music': 'Música',
   'nav.library': 'Biblioteca',
   'nav.libraries': 'Bibliotecas',
+  'nav.favorites': 'Favoritos',
+  'nav.watchTogether': 'Ver juntos',
   'nav.playlists': 'Listas',
   'nav.liveTv': 'TV en directo',
   'nav.tvShows': 'Series',
