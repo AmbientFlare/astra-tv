@@ -359,6 +359,8 @@ export const HomeScreen = ({
   }, []);
 
   const handleHeroFocus = useCallback(() => {
+    // A See all tile reports no card blur, so the hero closes that out.
+    contentFocused.current = false;
     if (modeRef.current !== 'hero') {
       setMode('hero');
       notifyFocusMove();
@@ -408,7 +410,9 @@ export const HomeScreen = ({
     if (
       event.eventKeyAction === 1 ||
       event.eventType?.endsWith('_up') ||
-      !contentFocused.current
+      !contentFocused.current ||
+      // The hero handles its own keys.
+      modeRef.current === 'hero'
     ) {
       return;
     }

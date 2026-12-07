@@ -135,11 +135,12 @@ describe('the hero and the rows', () => {
   const renderHome = (
     heroTitles: ReturnType<typeof film>[],
     extra: Partial<React.ComponentProps<typeof HomeScreen>> = {},
+    latest = [film('latest')],
   ) => {
     jest.mocked(getRandomTitles).mockResolvedValue(heroTitles);
     jest.mocked(getResumeItems).mockResolvedValue([film('resume')]);
     jest.mocked(getNextUp).mockResolvedValue([]);
-    jest.mocked(getLatestItems).mockResolvedValue([film('latest')]);
+    jest.mocked(getLatestItems).mockResolvedValue(latest);
     let back: (() => boolean) | undefined;
     const screen = render(
       <HomeScreen
@@ -200,6 +201,46 @@ describe('the hero and the rows', () => {
     fireEvent(row2, 'blur');
     fireEvent(pill, 'focus');
     expect(back()).toBe(false);
+  });
+
+  it('goes Down from the hero to Row 1 after leaving a See all tile', async () => {
+    const latest = Array.from({length: 21}, (_, i) => film(`latest${i}`));
+    const {screen, back} = renderHome([film('h1')], {
+      libraries: [...films, {id: 'L2', name: 'Shows', type: 'tvshows'}],
+      preferences: {
+        ...defaultUserPreferences,
+        homeRows: [...homeRows, {id: 'latestShows', visible: true}],
+      },
+    }, latest);
+    const pill = await screen.findByTestId('home-hero-more-info');
+    const row2 = await screen.findByTestId('row-wide-latestMovies');
+    const row3 = await screen.findByTestId('row-wide-latestShows');
+    const row3Label = row3.props.accessibilityLabel;
+    fireEvent(pill, 'blur');
+    fireEvent(row2, 'focus');
+    // Right across the 20 cards onto the See all tile.
+    for (let i = 0; i < 20; i++) {
+      press('right');
+    }
+    await waitFor(() =>
+      expect(row2.props.accessibilityLabel).toBe('See all'),
+    );
+    act(() => {
+      back();
+    });
+    fireEvent(row2, 'blur');
+    fireEvent(pill, 'focus');
+    focusRequests.length = 0;
+    press('down');
+    await waitFor(() => expect(lastFocus()).toBe('row-wide-continue'));
+    // Key handlers run in no set order on the device: Home itself must not
+    // also act on the Down, which would move Row 3 to the stale column.
+    expect(focusRequests).not.toContain('row-wide-latestShows');
+    // The wide spot's label trails a column change by DETAILS_DELAY_MS.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    expect(
+      screen.getByTestId('row-wide-latestShows').props.accessibilityLabel,
+    ).toBe(row3Label);
   });
 
   it('starts on Row 1 card 1 and reports no hero when there are no titles', async () => {
