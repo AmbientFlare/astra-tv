@@ -10,6 +10,8 @@
 #include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/IAttributedText.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/IDrawableLayerDelegate.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/IFontStyle.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/IGraphicsModule2.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/IImageFilter.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/ILayer.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/ILineMetric.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/IPaint.h>
@@ -38,7 +40,9 @@
 #include <apmf/iface/com/amazon/kepler/uitoolkit/view/IImageView3.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/view/IInterpolatorModule.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/view/IView2.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/view/IView9.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/view/IViewDelegate.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/view/ImageAlignment.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/view/ImageLoadError.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/view/ViewVisibility.h>
 #include <apmf/log.h>
@@ -80,6 +84,26 @@ constexpr float kNoticeRadius = 6.0f;
 constexpr float kNoticeTitleFont = 10.0f;
 constexpr float kNoticeBodyFont = 8.5f;
 constexpr int kFadeMs = 220;
+// Hero (§5.2). The More Info pill is React Native: it sits kHeroPillBottom
+// above the hero's bottom edge, and the text block ends kHeroPillGap above it.
+constexpr float kHeroHeight = 500.0f;
+constexpr float kHeroPillBottom = 48.0f;
+constexpr float kHeroPillH = 40.0f;
+constexpr float kHeroPillGap = 14.0f;
+constexpr float kHeroGap = 8.0f;
+constexpr float kHeroLogoMaxH = 64.0f;
+constexpr float kHeroLogoMaxW = 360.0f;
+constexpr float kHeroTitleFont = 26.0f;
+constexpr float kHeroFactsFont = 15.0f;
+constexpr float kHeroSynopsisFont = 15.0f;
+constexpr float kHeroSynopsisLine = 1.35f;
+constexpr float kDotSize = 8.0f;
+constexpr float kDotGap = 8.0f;
+constexpr std::size_t kMaxDots = 20;
+constexpr float kFillBlur = 16.0f;
+constexpr float kFillAlpha = 0.45f;
+constexpr int kHeroFadeMs = 500;
+char const kPosterOnBlur[] = "posterOnBlur";
 constexpr int kDebounceMs = 120;
 // Stages detached from the window wait here in case they come back; past
 // this many, the oldest are freed.
@@ -136,6 +160,7 @@ std::vector<std::string> split(std::string const& joined) {
 
 // Height of the stage in dp for each variant; see stageHeight() in JS.
 float variantHeight(std::string const& variant) {
+  if (variant == "hero") return kHeroHeight;
   if (variant == "featured") return 324.0f;
   if (variant == "compact") return 32.0f;
   if (variant == "strip") return 40.0f;
@@ -239,16 +264,19 @@ struct ScrimDrawer
   IView* key_;
 };
 
+// The view the scrim is drawn into. onCreate can run inside
+// makeViewWithDelegate, before the stage's state exists, so the layer is
+// handed over up front rather than looked up.
 struct ScrimViewDelegate
     : apmf::ApmfBase<ScrimViewDelegate, IViewDelegate> {
-  ScrimViewDelegate(AstraStageViewManager* manager, IView* key)
-      : manager_(manager), key_(key) {}
+  explicit ScrimViewDelegate(Ptr<IDrawableLayer> layer)
+      : layer_(std::move(layer)) {}
   void onCreate(View<IView>, View<IViewContext> context) {
-    manager_->onScrimCreated(key_, context);
+    auto const attachment = context->getAttachmentLayer();
+    if (attachment) attachment->addChild(layer_);
   }
 
-  AstraStageViewManager* manager_;
-  IView* key_;
+  Ptr<IDrawableLayer> layer_;
 };
 
 struct StageLifecycleListener
@@ -282,10 +310,15 @@ Ptr<IView> AstraStageViewManager::makeView() {
     layer = viewModule_->makeImageView();
     layer->setFit(Fit::COVER);
   }
-  s->scrim = viewModule_->makeViewWithDelegate(
-      Ptr<ScrimViewDelegate>::Make(this, key));
+  s->fillBox = viewModule_->makeView();
+  s->fillBox->setBackgroundColor(base(1));
+  s->fill = viewModule_->makeImageView();
+  s->fill->setFit(Fit::COVER);
+  s->fill->setOpacity(kFillAlpha);
   s->scrimLayer =
       graphicsModule_->makeDrawableLayer(Ptr<ScrimDrawer>::Make(this, key));
+  s->scrim = viewModule_->makeViewWithDelegate(
+      Ptr<ScrimViewDelegate>::Make(s->scrimLayer));
   s->logo = viewModule_->makeImageView();
   s->logo->setFit(Fit::CONTAIN);
   auto const blank = [this] { return viewModule_->makeTextView(
@@ -294,6 +327,7 @@ Ptr<IView> AstraStageViewManager::makeView() {
   s->subtitle = blank();
   s->meta = blank();
   s->synopsis = blank();
+  s->facts = blank();
   s->strip = blank();
   s->clock = blank();
   s->noticeBg = viewModule_->makeView();
@@ -308,14 +342,21 @@ Ptr<IView> AstraStageViewManager::makeView() {
   if (auto clip = s->noticeImage.TryQueryInterface<IView2>()) {
     clip->setContentClipping(true);
   }
+  if (auto clip = s->fillBox.TryQueryInterface<IView2>()) {
+    clip->setContentClipping(true);
+  }
+  s->fillBox->addChild(s->fill);
+  s->root->addChild(s->fillBox);
   s->root->addChild(s->back[0]);
   s->root->addChild(s->back[1]);
+  s->stack = {s->fillBox.get(), s->back[0].get(), s->back[1].get()};
   s->root->addChild(s->scrim);
   s->root->addChild(s->logo);
   s->root->addChild(s->title);
   s->root->addChild(s->subtitle);
   s->root->addChild(s->meta);
   s->root->addChild(s->synopsis);
+  s->root->addChild(s->facts);
   s->root->addChild(s->strip);
   s->root->addChild(s->clock);
   s->noticeBg->addChild(s->noticeImage);
@@ -325,14 +366,15 @@ Ptr<IView> AstraStageViewManager::makeView() {
 
   // The stage is display-only: nothing in it ever takes focus.
   auto const focus = viewModule_->makeFocusManager()->getFocusState();
-  for (auto const& v : {s->root, s->scrim, s->noticeBg}) {
+  for (auto const& v : {s->root, s->scrim, s->noticeBg, s->fillBox}) {
     focus->setFocusable(v, false);
   }
-  for (auto const& v : {s->back[0], s->back[1], s->logo, s->noticeImage}) {
+  for (auto const& v :
+       {s->back[0], s->back[1], s->logo, s->noticeImage, s->fill}) {
     focus->setFocusable(v, false);
   }
-  for (auto const& v : {s->title, s->subtitle, s->meta, s->synopsis, s->strip,
-                        s->clock, s->noticeTitle, s->noticeBody}) {
+  for (auto const& v : {s->title, s->subtitle, s->meta, s->synopsis, s->facts,
+                        s->strip, s->clock, s->noticeTitle, s->noticeBody}) {
     focus->setFocusable(v, false);
   }
 
@@ -340,6 +382,7 @@ Ptr<IView> AstraStageViewManager::makeView() {
   show(s->noticeBg, false);
   show(s->back[0], false);
   show(s->back[1], false);
+  show(s->fillBox, false);
   s->debounceTask = Ptr<DebounceTask>::Make(this, key);
   s->prefetchListener = Ptr<PrefetchListener>::Make();
   s->lifecycleListener = Ptr<StageLifecycleListener>::Make(this, key);
@@ -359,11 +402,14 @@ Ptr<IPropsRegistry> AstraStageViewManager::registerProps(
   for (auto const* name :
        {"title", "logoUrl", "subtitle", "metaLine", "stripLine", "badges",
         "synopsis", "backdropUrl", "prefetchUrls", "clockText", "noticeId",
-        "noticeTitle", "noticeBody", "noticeImageUrl"}) {
+        "noticeTitle", "noticeBody", "noticeImageUrl", "artKind", "fillUrl",
+        "factsLine"}) {
     builder->stringPropWithDefault(name, "");
   }
   builder->stringPropWithDefault("variant", "dynamic");
   builder->stringPropWithDefault("accent", "#7B61FF");
+  builder->doublePropWithDefault("pageCount", 0);
+  builder->doublePropWithDefault("pageIndex", 0);
   return builder->build();
 }
 
@@ -377,6 +423,8 @@ void AstraStageViewManager::updateProps(View<IView> view,
   std::string const oldPrefetch = s->prefetchUrls;
   std::string const oldNotice = s->noticeId;
   std::string const oldNoticeImage = s->noticeImageUrl;
+  std::string const oldFill = s->fillUrl;
+  std::string const oldArtKind = s->artKind;
 
   for (auto const& key : props->getAllKeys()) {
     // A prop JS stopped sending arrives as null: back to its default.
@@ -418,6 +466,16 @@ void AstraStageViewManager::updateProps(View<IView> view,
       s->noticeBodyText = str("");
     } else if (key == "noticeImageUrl") {
       s->noticeImageUrl = str("");
+    } else if (key == "artKind") {
+      s->artKind = str("");
+    } else if (key == "fillUrl") {
+      s->fillUrl = str("");
+    } else if (key == "factsLine") {
+      s->factsLine = str("");
+    } else if (key == "pageCount") {
+      s->pageCount = unset ? 0 : static_cast<int>(props->getDouble(key));
+    } else if (key == "pageIndex") {
+      s->pageIndex = unset ? 0 : static_cast<int>(props->getDouble(key));
     }
   }
 
@@ -439,7 +497,9 @@ void AstraStageViewManager::updateProps(View<IView> view,
 
   bool const imagesChanged = s->backdropUrl != oldBackdrop ||
                              s->logoUrl != oldLogo ||
-                             s->prefetchUrls != oldPrefetch;
+                             s->prefetchUrls != oldPrefetch ||
+                             s->fillUrl != oldFill ||
+                             s->artKind != oldArtKind;
   if (imagesChanged) scheduleLoads(*s);
   // Nothing to draw behind this item: the stage is complete already.
   if (s->backdropUrl.empty() || !showsBackdrop(*s)) sendFullyDrawn(*s);
@@ -466,14 +526,19 @@ float AstraStageViewManager::scaleOf(StageState const& s) const {
 }
 
 bool AstraStageViewManager::showsBackdrop(StageState const& s) const {
-  return s.variant == "dynamic" || s.variant == "featured";
+  return s.variant == "dynamic" || s.variant == "featured" ||
+         s.variant == "hero";
+}
+
+bool AstraStageViewManager::isHero(StageState const& s) const {
+  return s.variant == "hero";
 }
 
 // ---- Layout ---------------------------------------------------------------
 
 void AstraStageViewManager::hideItemViews(StageState& s) {
-  for (auto const& v : {s.title, s.subtitle, s.meta, s.synopsis, s.strip,
-                        s.clock}) {
+  for (auto const& v : {s.title, s.subtitle, s.meta, s.synopsis, s.facts,
+                        s.strip, s.clock}) {
     show(v, false);
   }
   show(s.logo, false);
@@ -484,30 +549,144 @@ void AstraStageViewManager::layout(StageState& s) {
   if (s.size.width <= 0 || s.size.height <= 0) return;
   float const k = scaleOf(s);
   hideItemViews(s);
+  // The hero lays out below the notice band; other variants draw the notice
+  // over the art.
+  s.band = layoutNotice(s, k);
 
   bool const backdrop = showsBackdrop(s);
+  Point const top{0, s.band};
+  Size const frame{s.size.width, std::max(1.0f, s.size.height - s.band)};
   show(s.scrim, backdrop);
-  s.scrim->setOffset({0, 0});
-  s.scrim->setSize(s.size);
+  s.scrim->setOffset(top);
+  s.scrim->setSize(frame);
   if (s.scrimLayer) {
-    s.scrimLayer->setSize(s.size);
+    s.scrimLayer->setSize(frame);
     s.scrimLayer->invalidate();
   }
   for (auto const& layer : s.back) {
-    layer->setOffset({0, 0});
-    layer->setSize(s.size);
+    layer->setOffset(top);
+    layer->setSize(frame);
+  }
+  s.fillBox->setOffset(top);
+  s.fillBox->setSize(frame);
+  s.fill->setOffset({0, 0});
+  s.fill->setSize(frame);
+  float const sigma = isHero(s) ? kFillBlur * k : 0;
+  if (sigma != s.fillSigma) {
+    s.fillSigma = sigma;
+    auto const filtered = s.fill.TryQueryInterface<IView9>();
+    auto const graphics2 =
+        graphicsModule_.TryQueryInterface<IGraphicsModule2>();
+    if (filtered && graphics2 && sigma > 0) {
+      filtered->setImageFilter(graphics2->makeBlurImageFilter(
+          sigma, sigma, TileMode::CLAMP, nullptr));
+    } else if (filtered) {
+      filtered->clearImageFilter();
+    }
   }
   applyBack(s);
 
   if (s.hasItem) {
-    if (backdrop) {
+    if (isHero(s)) {
+      layoutHero(s, k);
+    } else if (backdrop) {
       layoutFull(s, k);
     } else if (s.variant == "strip") {
       layoutStrip(s, k);
     }
   }
   if (s.variant == "compact") layoutCompact(s, k);
-  layoutNotice(s, k);
+  layoutDots(s, k);
+}
+
+// Hero text, bottom-up above the More Info pill: synopsis, facts, then the
+// logo or the title.
+void AstraStageViewManager::layoutHero(StageState& s, float k) {
+  float const x = kPadX * k;
+  float const blockW = std::max(1.0f, s.size.width * kBlockShare - x);
+  float const gap = kHeroGap * k;
+  float y = s.size.height - (kHeroPillBottom + kHeroPillH + kHeroPillGap) * k;
+
+  if (!s.synopsisText.empty()) {
+    auto const t = text(s.synopsisText, kHeroSynopsisFont * k, kMetaColor,
+                        false, 3, blockW, kHeroSynopsisLine);
+    float const h = t->getDimensions().height;
+    y -= h;
+    s.synopsis->updateTextLayout(t);
+    s.synopsis->setOffset({x, y});
+    s.synopsis->setSize({blockW, h});
+    show(s.synopsis, true);
+    y -= gap;
+  }
+
+  if (!s.factsLine.empty()) {
+    auto const t =
+        text(s.factsLine, kHeroFactsFont * k, kWhite, false, 1, blockW);
+    float const h = t->getDimensions().height;
+    y -= h;
+    s.facts->updateTextLayout(t);
+    s.facts->setOffset({x, y});
+    s.facts->setSize({blockW, h});
+    show(s.facts, true);
+    y -= gap;
+  }
+
+  if (s.logoAspect > 0) {
+    float const maxW = std::min(blockW, kHeroLogoMaxW * k);
+    float h = kHeroLogoMaxH * k;
+    float w = h * s.logoAspect;
+    if (w > maxW) {
+      w = maxW;
+      h = w / s.logoAspect;
+    }
+    s.logo->setOffset({x, y - h});
+    s.logo->setSize({w, h});
+    show(s.logo, true);
+  } else {
+    auto const t =
+        text(s.titleText, kHeroTitleFont * k, kWhite, true, 2, blockW);
+    float const h = t->getDimensions().height;
+    s.title->updateTextLayout(t);
+    s.title->setOffset({x, y - h});
+    s.title->setSize({blockW, h});
+    show(s.title, true);
+  }
+}
+
+// One dot per hero item at the bottom right, level with the More Info pill;
+// the current one filled.
+void AstraStageViewManager::layoutDots(StageState& s, float k) {
+  std::size_t const count =
+      isHero(s) && s.hasItem && s.pageCount > 1
+          ? std::min(static_cast<std::size_t>(s.pageCount), kMaxDots)
+          : 0;
+  while (s.dots.size() < count) {
+    auto dot = viewModule_->makeView();
+    viewModule_->makeFocusManager()->getFocusState()->setFocusable(dot, false);
+    s.root->addChild(dot);
+    s.dots.push_back(dot);
+  }
+  float const d = kDotSize * k;
+  float const gap = kDotGap * k;
+  float x = s.size.width - kPadX * k -
+            (static_cast<float>(count) * d +
+             static_cast<float>(count > 0 ? count - 1 : 0) * gap);
+  float const y =
+      s.size.height - (kHeroPillBottom + kHeroPillH / 2) * k - d / 2;
+  for (std::size_t i = 0; i < s.dots.size(); ++i) {
+    auto const& dot = s.dots[i];
+    if (i >= count) {
+      show(dot, false);
+      continue;
+    }
+    bool const current = static_cast<int>(i) == s.pageIndex;
+    dot->setOffset({x, y});
+    dot->setSize({d, d});
+    dot->setBorderRadius(radius(d / 2));
+    dot->setBackgroundColor(current ? kWhite : Color{1, 1, 1, 0.35f});
+    show(dot, true);
+    x += d + gap;
+  }
 }
 
 void AstraStageViewManager::layoutFull(StageState& s, float k) {
@@ -659,11 +838,11 @@ float AstraStageViewManager::layoutPills(StageState& s, float k, float x,
   return x;
 }
 
-void AstraStageViewManager::layoutNotice(StageState& s, float k) {
+float AstraStageViewManager::layoutNotice(StageState& s, float k) {
   bool const room = showsBackdrop(s);
   if (s.noticeTitleText.empty() || !room) {
     show(s.noticeBg, false);
-    return;
+    return 0;
   }
   float const x = kPadX * k;
   float const w = std::max(1.0f, s.size.width - x * 2);
@@ -706,6 +885,7 @@ void AstraStageViewManager::layoutNotice(StageState& s, float k) {
   s.noticeBg->setBackgroundColor(kNoticeColor);
   s.noticeBg->setOpacity(s.noticeT);
   show(s.noticeBg, s.noticeT > 0);
+  return isHero(s) ? h + kNoticeTop * k * 2 : 0;
 }
 
 Ptr<ITextLayout> AstraStageViewManager::text(std::string const& label,
@@ -733,23 +913,11 @@ Ptr<ITextLayout> AstraStageViewManager::text(std::string const& label,
 
 // ---- Scrim ----------------------------------------------------------------
 
-void AstraStageViewManager::onScrimCreated(IView* key,
-                                           View<IViewContext> context) {
-  StageState* s = find(key);
-  if (!s || s->scrimAttached || !s->scrimLayer) return;
-  auto const attachment = context->getAttachmentLayer();
-  if (attachment && attachment->addChild(s->scrimLayer)) {
-    s->scrimAttached = true;
-    s->scrimLayer->setSize(s->size);
-    s->scrimLayer->invalidate();
-  }
-}
-
 void AstraStageViewManager::drawScrim(IView* key, View<ICanvas> canvas) {
   StageState* s = find(key);
   if (!s) return;
   float const w = s->size.width;
-  float const h = s->size.height;
+  float const h = s->size.height - s->band;
   if (w <= 0 || h <= 0) return;
   Rect const all{0, 0, w, h};
 
@@ -792,6 +960,7 @@ void AstraStageViewManager::onDebounced(IView* key) {
   s->debouncePending = false;
   if (s->parked) return;
   loadBackdrop(*s);
+  loadFill(*s);
   loadLogo(*s);
   prefetch(*s);
 }
@@ -813,6 +982,8 @@ void AstraStageViewManager::loadBackdrop(StageState& s) {
   }
   if (want == s.frontUrl && s.front >= 0) return;
   s.loadingUrl = want;
+  s.loadingKind = s.artKind;
+  s.loadingFillUrl = s.artKind == kPosterOnBlur ? s.fillUrl : "";
   s.backListener = Ptr<StageImageListener>::Make(this, s.root.get(),
                                                  StageSlot::Backdrop, want);
   s.backRequest =
@@ -827,6 +998,66 @@ void AstraStageViewManager::loadLogo(StageState& s) {
                                                  StageSlot::Logo, s.logoUrl);
   s.logoRequest =
       viewModule_->makeImageLoader()->load(s.logoUrl, s.logoListener, nullptr);
+}
+
+// The small copy behind a poster. It is decoded alongside the poster and
+// shown with it, never ahead of it.
+void AstraStageViewManager::loadFill(StageState& s) {
+  std::string const want =
+      isHero(s) && s.artKind == kPosterOnBlur ? s.fillUrl : "";
+  if (s.pendingFillUrl != want) {
+    s.pendingFill = nullptr;
+    s.pendingFillUrl.clear();
+  }
+  if (want.empty() || want == s.fillShownUrl || want == s.pendingFillUrl ||
+      want == s.fillLoadingUrl) {
+    return;
+  }
+  if (s.fillRequest) s.fillRequest->tryCancel();
+  s.fillLoadingUrl = want;
+  s.fillListener =
+      Ptr<StageImageListener>::Make(this, s.root.get(), StageSlot::Fill, want);
+  s.fillRequest =
+      viewModule_->makeImageLoader()->load(want, s.fillListener, nullptr);
+}
+
+void AstraStageViewManager::showFill(StageState& s, View<StageImage> image,
+                                     std::string const& url) {
+  s.fill->setImage(image);
+  s.fillShownUrl = url;
+  s.pendingFill = nullptr;
+  s.pendingFillUrl.clear();
+  applyBack(s);
+}
+
+void AstraStageViewManager::clearFill(StageState& s) {
+  if (s.fillShownUrl.empty()) return;
+  if (auto clearable = s.fill.TryQueryInterface<IImageView3>()) {
+    clearable->clearImage();
+  }
+  s.fillShownUrl.clear();
+  show(s.fillBox, false);
+}
+
+// Puts the fill and the two backdrop layers in `order`, bottom first. The
+// incoming layer always goes on top so it fades in over the outgoing one.
+void AstraStageViewManager::restack(StageState& s,
+                                    std::array<IView*, 3> order) {
+  if (order == s.stack) return;
+  auto const each = [&](auto&& fn) {
+    for (std::uint32_t i = 0; i < 3; ++i) {
+      if (order[i] == s.fillBox.get()) {
+        fn(View<IView>(s.fillBox), i);
+      } else if (order[i] == s.back[0].get()) {
+        fn(View<IView>(s.back[0]), i);
+      } else {
+        fn(View<IView>(s.back[1]), i);
+      }
+    }
+  };
+  each([&](View<IView> v, std::uint32_t) { s.root->removeChild(v); });
+  each([&](View<IView> v, std::uint32_t i) { s.root->addChildAtIndex(v, i); });
+  s.stack = order;
 }
 
 void AstraStageViewManager::loadNoticeImage(StageState& s) {
@@ -867,15 +1098,54 @@ void AstraStageViewManager::onImageLoaded(IView* key, StageSlot slot,
       s->backRequest = nullptr;
       s->loadingUrl.clear();
       finishCrossfade(*s);
-      int const incoming = s->front < 0 ? 0 : 1 - s->front;
-      s->back[incoming]->setImage(image);
+      int const outgoing = s->front;
+      int const incoming = outgoing < 0 ? 0 : 1 - outgoing;
+      bool const hero = isHero(*s);
+      std::string const kind = hero ? s->loadingKind : "cover";
+      bool const poster = kind == kPosterOnBlur;
+      auto const& layer = s->back[incoming];
+      if (hero) {
+        // A poster is shown whole and centred; wide art fills the frame from
+        // the top right so faces stay clear of the text.
+        layer->setFit(poster ? Fit::CONTAIN : Fit::COVER);
+        layer->setAlignment(poster ? ImageAlignment::CENTER
+                                   : ImageAlignment::TOP_END);
+      }
+      layer->setImage(image);
+      s->backKind[incoming] = kind;
       s->frontUrl = url;
       // The outgoing layer stays put underneath while the new one fades in.
       s->front = incoming;
       s->backT = 0;
+      bool const outPoster =
+          outgoing >= 0 && s->backKind[outgoing] == kPosterOnBlur;
+      // A poster arriving over wide art brings its fill in with it; under
+      // another poster the fill is already there.
+      s->fillFades = poster && !outPoster;
+      s->frontFillUrl = poster ? s->loadingFillUrl : "";
+      if (poster && s->pendingFill && s->pendingFillUrl == s->frontFillUrl) {
+        showFill(*s, s->pendingFill, s->frontFillUrl);
+      }
+      IView* const in = layer.get();
+      IView* const out = s->back[1 - incoming].get();
+      IView* const box = s->fillBox.get();
+      restack(*s, s->fillFades ? std::array<IView*, 3>{out, box, in}
+                               : std::array<IView*, 3>{box, out, in});
       applyBack(*s);
-      animate(*s, StageSlot::Backdrop, 0, 1, kFadeMs);
+      animate(*s, StageSlot::Backdrop, 0, 1, hero ? kHeroFadeMs : kFadeMs);
       sendFullyDrawn(*s);
+      break;
+    }
+    case StageSlot::Fill: {
+      if (url != s->fillLoadingUrl) return;
+      s->fillRequest = nullptr;
+      s->fillLoadingUrl.clear();
+      if (url == s->frontFillUrl) {
+        showFill(*s, image, url);
+      } else if (url == s->fillUrl) {
+        s->pendingFill = image;
+        s->pendingFillUrl = url;
+      }
       break;
     }
     case StageSlot::Logo: {
@@ -914,6 +1184,9 @@ void AstraStageViewManager::onImageFailed(IView* key, StageSlot slot,
     s->logoRequest = nullptr;
   } else if (slot == StageSlot::Notice) {
     s->noticeRequest = nullptr;
+  } else if (slot == StageSlot::Fill && url == s->fillLoadingUrl) {
+    s->fillRequest = nullptr;
+    s->fillLoadingUrl.clear();
   }
   APMF_LOG(AstraStageLogger, INFO) << "stage image failed to load";
 }
@@ -931,6 +1204,15 @@ void AstraStageViewManager::applyBack(StageState& s) {
     s.back[i]->setOpacity(isFront ? s.backT : 1.0f);
     show(s.back[i], visible);
   }
+  // The fill shows while a poster is on show or leaving.
+  bool const frontPoster =
+      s.front >= 0 && s.backKind[s.front] == kPosterOnBlur;
+  bool const otherPoster = s.front >= 0 && s.backT < 1 &&
+                           s.backKind[1 - s.front] == kPosterOnBlur;
+  bool const fillOn = backdrop && isHero(s) && !s.fillShownUrl.empty() &&
+                      (frontPoster || otherPoster);
+  s.fillBox->setOpacity(frontPoster && s.fillFades ? s.backT : 1.0f);
+  show(s.fillBox, fillOn);
 }
 
 // Ends any fade at once and frees the layer it was leaving, so no more than
@@ -945,15 +1227,22 @@ void AstraStageViewManager::finishCrossfade(StageState& s) {
   if (auto clearable = s.back[other].TryQueryInterface<IImageView3>()) {
     clearable->clearImage();
   }
+  s.backKind[other].clear();
   if (s.backT <= 0) {
     // A fade-out finished: nothing left on show.
     if (auto clearable = s.back[s.front].TryQueryInterface<IImageView3>()) {
       clearable->clearImage();
     }
+    s.backKind[s.front].clear();
     s.front = -1;
     s.frontUrl.clear();
   }
   s.backT = s.front < 0 ? 0 : 1;
+  s.fillFades = false;
+  if (s.front < 0 || s.backKind[s.front] != kPosterOnBlur) {
+    s.frontFillUrl.clear();
+    clearFill(s);
+  }
   applyBack(s);
 }
 
@@ -1021,6 +1310,8 @@ void AstraStageViewManager::onAnimEnd(IView* key, StageSlot slot,
       // Faded out: let go of what it drew.
       s->noticeTitleText.clear();
       s->noticeBodyText.clear();
+      // The hero takes the band back.
+      if (isHero(*s)) layout(*s);
     }
   }
 }
@@ -1051,7 +1342,8 @@ void AstraStageViewManager::cancelAll(StageState& s) {
     }
     s.debouncePending = false;
   }
-  for (auto* request : {&s.backRequest, &s.logoRequest, &s.noticeRequest}) {
+  for (auto* request :
+       {&s.backRequest, &s.logoRequest, &s.noticeRequest, &s.fillRequest}) {
     if (*request) (*request)->tryCancel();
     *request = nullptr;
   }
@@ -1059,6 +1351,7 @@ void AstraStageViewManager::cancelAll(StageState& s) {
     if (request) request->tryCancel();
   }
   s.prefetches.clear();
+  s.fillLoadingUrl.clear();
   ++s.backGen;
   ++s.noticeGen;
   if (s.backAnimator) s.backAnimator->cancel();
@@ -1084,11 +1377,18 @@ void AstraStageViewManager::park(IView* key) {
   // Let go of decoded images and anything running while off screen.
   s->parked = true;
   cancelAll(*s);
-  for (auto const& layer : {s->back[0], s->back[1], s->logo, s->noticeImage}) {
+  for (auto const& layer :
+       {s->back[0], s->back[1], s->logo, s->noticeImage, s->fill}) {
     if (auto clearable = layer.TryQueryInterface<IImageView3>()) {
       clearable->clearImage();
     }
   }
+  s->backKind = {};
+  s->fillShownUrl.clear();
+  s->frontFillUrl.clear();
+  s->pendingFill = nullptr;
+  s->pendingFillUrl.clear();
+  show(s->fillBox, false);
   s->front = -1;
   s->frontUrl.clear();
   s->loadingUrl.clear();

@@ -6,6 +6,8 @@ import {
   stageHeight,
   variantForHeader,
   stageImageUrl,
+  HERO_HEIGHT,
+  HERO_PILL_BOTTOM,
 } from '@astra/home-native';
 import type {StageItem} from '../src/screens/HomeScreen/stageItem';
 import type {NoticeContent} from '../src/features/stageNotice/types';
@@ -53,6 +55,16 @@ describe('stageHeight', () => {
     expect(stageHeight('featured')).toBe(324);
     expect(stageHeight('compact')).toBe(32);
     expect(stageHeight('strip')).toBe(40);
+  });
+
+  it('gives the hero 500 dp, less any notice band above it', () => {
+    expect(stageHeight('hero')).toBe(500);
+    expect(stageHeight('hero', 60)).toBe(440);
+    expect(HERO_HEIGHT).toBe(500);
+  });
+
+  it('keeps the More Info pill 48 dp above the hero bottom, where the native text block ends above it', () => {
+    expect(HERO_PILL_BOTTOM).toBe(48);
   });
 });
 
@@ -114,6 +126,41 @@ describe('AstraStage', () => {
     expect(props.badges).toBe('');
     expect(props.backdropUrl).toBe('');
     expect(undefinedEntries(props)).toEqual([]);
+  });
+
+  it('sends empty hero fields for an item that has none', () => {
+    const props = nativeProps(<AstraStage {...base} />);
+    expect(props.artKind).toBe('');
+    expect(props.fillUrl).toBe('');
+    expect(props.factsLine).toBe('');
+    expect(props.pageCount).toBe(0);
+    expect(props.pageIndex).toBe(0);
+  });
+
+  it('flattens the hero fields, keeping the small fill unsized', () => {
+    const props = nativeProps(
+      <AstraStage
+        {...base}
+        variant="hero"
+        item={{
+          ...item,
+          artKind: 'posterOnBlur',
+          fillUrl: 'https://x/p?fillWidth=96',
+          facts: 'Drama · 2019',
+          pageCount: 10,
+          pageIndex: 3,
+        }}
+      />,
+    );
+    expect(props.artKind).toBe('posterOnBlur');
+    expect(props.fillUrl).toBe('https://x/p?fillWidth=96');
+    expect(props.factsLine).toBe('Drama · 2019');
+    expect(props.pageCount).toBe(10);
+    expect(props.pageIndex).toBe(3);
+    expect(props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({height: 500})]),
+    );
+    expect(props.accessibilityLabel).toContain('Drama · 2019');
   });
 
   it('renders the empty scrim for no item without throwing', () => {

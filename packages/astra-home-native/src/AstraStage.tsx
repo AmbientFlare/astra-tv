@@ -3,7 +3,12 @@ import {AccessibilityInfo} from 'react-native';
 import type {StyleProp, ViewStyle} from 'react-native';
 import AstraStageNative from './AstraStageSpec';
 
-export type StageVariant = 'dynamic' | 'compact' | 'featured' | 'strip';
+export type StageVariant =
+  | 'hero'
+  | 'dynamic'
+  | 'compact'
+  | 'featured'
+  | 'strip';
 export type StageHeaderStyle = 'dynamic_stage' | 'compact' | 'featured_hero';
 
 /** The focused item as the stage shows it; matches the app's StageItem. */
@@ -20,6 +25,15 @@ export interface StageItemLike {
   synopsis?: string;
   spoilerMasked: boolean;
   backdropUrl?: string;
+  /** How the hero draws `backdropUrl`: filling the frame, or a whole poster. */
+  artKind?: 'cover' | 'posterOnBlur';
+  /** A small copy of the poster, blurred to fill behind it. */
+  fillUrl?: string;
+  /** The hero's facts line, already joined. */
+  facts?: string;
+  /** The hero's page dots: how many, and which one is filled. */
+  pageCount?: number;
+  pageIndex?: number;
 }
 
 /** One notice for the top of the stage; matches the app's NoticeContent. */
@@ -44,15 +58,29 @@ export interface AstraStageProps {
   style?: StyleProp<ViewStyle>;
 }
 
+/** Full-bleed from the top; Row 1's title peeks in the 40 dp below it. */
+export const HERO_HEIGHT = 500;
+/** The More Info pill's distance from the hero's bottom edge; the native text
+ * block ends 14 dp above the 40 dp pill. */
+export const HERO_PILL_BOTTOM = 48;
+
 const HEIGHTS: Record<StageVariant, number> = {
+  hero: HERO_HEIGHT,
   dynamic: 243,
   featured: 324,
   compact: 32,
   strip: 40,
 };
 
-/** The stage's height in dp for a variant. */
-export const stageHeight = (variant: StageVariant): number => HEIGHTS[variant];
+/**
+ * The stage's height in dp for a variant. With a notice band of
+ * `noticeHeight` at the top, the hero's own frame is what is left below it.
+ */
+export const stageHeight = (
+  variant: StageVariant,
+  noticeHeight: number = 0,
+): number =>
+  variant === 'hero' ? HEIGHTS.hero - noticeHeight : HEIGHTS[variant];
 
 /** The stage variant Home uses for the chosen header style. */
 export const variantForHeader = (style: StageHeaderStyle): StageVariant =>
@@ -86,6 +114,12 @@ const flatten = (item: StageItemLike | null) => ({
   badges: item ? item.badges.join('|') : '',
   synopsis: item?.synopsis ?? '',
   backdropUrl: item?.backdropUrl ? stageImageUrl(item.backdropUrl) : '',
+  artKind: item?.artKind ?? '',
+  // Already sized small; the backdrop size would only make it bigger.
+  fillUrl: item?.fillUrl ?? '',
+  factsLine: item?.facts ?? '',
+  pageCount: item?.pageCount ?? 0,
+  pageIndex: item?.pageIndex ?? 0,
 });
 
 const noticeProps = (notice: StageNoticeLike | null) =>
@@ -127,6 +161,7 @@ const AstraStageBase = ({
     flat.title,
     flat.subtitle,
     flat.metaLine,
+    flat.factsLine,
     flat.synopsis,
   ]);
   return (

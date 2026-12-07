@@ -52,7 +52,7 @@ using ISubscription = apmf::iface::com::amazon::apmf::ISubscription;
 using StageImage = apmf::iface::com::amazon::kepler::uitoolkit::view::IImage;
 
 // What an image request or an animation belongs to.
-enum class StageSlot { Backdrop, Logo, Notice };
+enum class StageSlot { Backdrop, Logo, Notice, Fill };
 
 struct StagePill {
   Ptr<IView> bg;
@@ -63,14 +63,21 @@ struct StagePill {
 struct StageState {
   Ptr<IView> root;
   std::array<Ptr<IImageView>, 2> back;
+  // Hero: the blurred, darkened copy behind a poster shown whole. `fillBox`
+  // is opaque so it hides whatever is under it while it fades in.
+  Ptr<IView> fillBox;
+  Ptr<IImageView> fill;
+  // The three art views in the order they are stacked, bottom first.
+  std::array<IView*, 3> stack{};
   Ptr<IView> scrim;
   Ptr<IDrawableLayer> scrimLayer;
-  bool scrimAttached{false};
   Ptr<IImageView> logo;
   Ptr<ITextView> title;
   Ptr<ITextView> subtitle;
   Ptr<ITextView> meta;
   Ptr<ITextView> synopsis;
+  Ptr<ITextView> facts;
+  std::vector<Ptr<IView>> dots;
   Ptr<ITextView> strip;
   Ptr<ITextView> clock;
   std::vector<StagePill> pills;
@@ -97,12 +104,33 @@ struct StageState {
   std::string noticeTitleText;
   std::string noticeBodyText;
   std::string noticeImageUrl;
+  std::string artKind;
+  std::string fillUrl;
+  std::string factsLine;
+  int pageCount{0};
+  int pageIndex{0};
 
   // Backdrop crossfade: `front` is the layer on show, -1 for none.
   int front{-1};
   std::string frontUrl;
   std::string loadingUrl;
   float backT{1};
+  // How each backdrop layer draws its image ("cover" or "posterOnBlur"),
+  // and what the load in flight will be.
+  std::array<std::string, 2> backKind;
+  std::string loadingKind;
+  std::string loadingFillUrl;
+  // The fill goes with the poster on show; one that arrives before its
+  // poster waits in `pendingFill`.
+  std::string frontFillUrl;
+  std::string fillShownUrl;
+  std::string fillLoadingUrl;
+  std::string pendingFillUrl;
+  Ptr<StageImage> pendingFill;
+  bool fillFades{false};
+  float fillSigma{0};
+  // Height of the notice band above the hero; 0 with no notice.
+  float band{0};
   // Logo: the URL drawn, and its width over its height; 0 while not loaded.
   std::string logoShownUrl;
   float logoAspect{0};
@@ -117,6 +145,8 @@ struct StageState {
   Ptr<IImageLoadListener> logoListener;
   Ptr<IImageLoadRequest> noticeRequest;
   Ptr<IImageLoadListener> noticeListener;
+  Ptr<IImageLoadRequest> fillRequest;
+  Ptr<IImageLoadListener> fillListener;
   std::vector<Ptr<IImageLoadRequest>> prefetches;
   Ptr<IImageLoadListener> prefetchListener;
 
@@ -161,7 +191,6 @@ struct AstraStageViewManager
   void onAnimFrame(IView* key, StageSlot slot, std::uint32_t gen, float t);
   void onAnimEnd(IView* key, StageSlot slot, std::uint32_t gen);
   void onDebounced(IView* key);
-  void onScrimCreated(IView* key, View<IViewContext> context);
   void drawScrim(IView* key, View<ICanvas> canvas);
   void onMounted(IView* key);
   void onUnmounted(IView* key);
@@ -170,11 +199,14 @@ struct AstraStageViewManager
   StageState* find(IView* key);
   float scaleOf(StageState const& s) const;
   bool showsBackdrop(StageState const& s) const;
+  bool isHero(StageState const& s) const;
   void layout(StageState& s);
   void layoutFull(StageState& s, float k);
   void layoutStrip(StageState& s, float k);
   void layoutCompact(StageState& s, float k);
-  void layoutNotice(StageState& s, float k);
+  float layoutNotice(StageState& s, float k);
+  void layoutHero(StageState& s, float k);
+  void layoutDots(StageState& s, float k);
   float layoutPills(StageState& s, float k, float x, float centerY);
   void hideItemViews(StageState& s);
   void applyBack(StageState& s);
@@ -183,6 +215,10 @@ struct AstraStageViewManager
   void finishCrossfade(StageState& s);
   void loadLogo(StageState& s);
   void loadNoticeImage(StageState& s);
+  void loadFill(StageState& s);
+  void showFill(StageState& s, View<StageImage> image, std::string const& url);
+  void clearFill(StageState& s);
+  void restack(StageState& s, std::array<IView*, 3> order);
   void prefetch(StageState& s);
   void fadeNotice(StageState& s, bool show);
   void animate(StageState& s, StageSlot slot, float from, float to, int ms);

@@ -3,6 +3,8 @@ export type {AstraCardArtProps} from './AstraCardArt';
 export {
   AstraStage,
   stageHeight,
+  HERO_HEIGHT,
+  HERO_PILL_BOTTOM,
   stageImageUrl,
   variantForHeader,
 } from './AstraStage';

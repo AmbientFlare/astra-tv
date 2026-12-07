@@ -26,6 +26,13 @@ export interface AstraStageNativeProps extends ViewProps {
   /** Backdrops to warm the cache with, joined with '|'. */
   prefetchUrls: string;
   variant: string;
+  /** 'cover', 'posterOnBlur', or '' outside the hero. */
+  artKind: string;
+  fillUrl: string;
+  /** The hero's genres · year · length · rating · score line. */
+  factsLine: string;
+  pageCount: number;
+  pageIndex: number;
   accent: string;
   clockText: string;
   noticeId?: string;
@@ -55,6 +62,11 @@ register(NAME, {
     backdropUrl: true,
     prefetchUrls: true,
     variant: true,
+    artKind: true,
+    fillUrl: true,
+    factsLine: true,
+    pageCount: true,
+    pageIndex: true,
     accent: true,
     clockText: true,
     noticeId: true,
