@@ -19,28 +19,36 @@ the screen at the moment a step failed.
 
 ## What it checks
 
-1. A cold start reaches Home.
-2. Home leads to a detail page.
-3. Playback starts at the beginning (through Play from Start when the title
+1. A cold start reaches Home content, identified by Continue Watching. On a
+   server without that row, On Now can identify Home for the navigation step;
+   playback checks still require the test fixture.
+2. Left opens the rail. OCR of the left side must find Home, Search and
+   Settings together; Down twice and Right close it, and those labels must
+   disappear while Home content remains visible. When Continue Watching is
+   present, its Menu action also confirms focus returned to content.
+3. Select on the launch focused Continue Watching card starts playback in one
+   press.
+4. Menu on the Continue Watching card opens its detail page.
+5. Playback starts at the beginning (through Play from Start when the title
    has saved progress), the position advances, and the build on the stick is
    the one in `src/config/app.ts`.
-4. Pause holds the position and resume moves on.
-5. Seeking forward and back lands where it should and keeps playing.
-6. Menu opens Playback Options and Back closes it.
-7. Back asks before stopping; Stay keeps playing and Leave returns to the
+6. Pause holds the position and resume moves on.
+7. Seeking forward and back lands where it should and keeps playing.
+8. Menu opens Playback Options and Back closes it.
+9. Back asks before stopping; Stay keeps playing and Leave returns to the
    detail page.
-8. A second session starts straight after the first was torn down.
-9. Leaving well into the film makes the detail page offer Resume, and Resume
+10. A second session starts straight after the first was torn down.
+11. Leaving well into the film makes the detail page offer Resume, and Resume
    picks up where it left off.
-10. Home during playback: the same Astra process is still there 20 s later,
+12. Home during playback: the same Astra process is still there 20 s later,
    returning to it shows the detail page, and it plays again.
 
-11. Astra ended mid-film: the server is left holding the whole transcode,
+13. Astra ended mid-film: the server is left holding the whole transcode,
     and the next launch of Astra makes it let go.
-12. A film left paused until the server's clean-up deletes its transcode
+14. A film left paused until the server's clean-up deletes its transcode
     still carries on when Play is pressed.
 
-Steps 11 and 12 look at the server's disk, so they need the server settings
+Steps 13 and 14 look at the server's disk, so they need the server settings
 below and are reported as skipped without them.
 
 After every step it also checks that Astra is still the process the run
@@ -67,13 +75,29 @@ saved log for both and says so.
 
 - One stick connected (`vega device list`). With several, set `ASTRA_STICK`
   to a serial.
-- Astra signed in on the stick, with **Settings → Stats for Nerds** on. The
-  tests read the position, build and failure line from that panel.
+- Astra signed in with the dedicated development test profile, with
+  **Settings → Stats for Nerds** on. This suite plays media and writes resume
+  progress, so do not run it under a personal account. The tests read
+  position, build and failure state from that panel.
+- Use the English UI labels the OCR checks. The signed-in test profile should
+  start on Home, have Continue Watching visible as the first Home row, and use
+  the left-rail layout. The runner does not change saved settings on the stick.
 - `tesseract` and Python 3 with Pillow on this machine.
-- A playable title. `ASTRA_STICK_ITEM_PATH` is the remote presses from a
-  fresh Home to its detail page; the default,
-  `RIGHT,RIGHT,RIGHT,ENTER,ENTER`, is the first title of the fourth library
-  on Home's rail on the lab server.
+- A playable Continue Watching card on Home. `ASTRA_STICK_ITEM_PATH` is the
+  remote presses from a fresh Home to start it; the default, `ENTER`, selects
+  the launch focused card. The detail-page checks open that card with Menu.
+
+## Bench connection layout
+
+```text
+TV HDMI input  <──  Fire TV Stick
+USB power      ───> Stick power connector (bench power supply)
+Test host      ───> Configured Vega device bridge ───> Stick
+```
+
+The USB lead supplies power; automation controls the stick through the
+configured Vega device bridge. Keep the TV on the stick's HDMI input for the
+whole run so a display sleep or HDMI disconnect does not end Astra.
 
 For the two transcode steps, which are skipped otherwise:
 
@@ -104,6 +128,9 @@ Things learned the hard way:
 - `KEY_HOME` is accepted and does nothing. `KEY_HOMEPAGE` is the Home button.
 - `vega device launch-app` restarts a running app. `vlcm launch-app` on the
   stick returns to it, as picking the tile does.
+- The navigation rail is an overlay. Its Search and Settings labels are not
+  visible while collapsed, so the rail step OCRs the left side to prove both
+  the expanded and collapsed states.
 - A seek commits itself after 0.8 s. Pressing OK after that pauses.
 - Ending Astra while it plays means the server is never told to stop. A
   server with throttling off has by then transcoded the whole film, and it

@@ -18,10 +18,9 @@ from typing import Callable, Dict, List, Optional, Tuple
 from stick import Stats, Stick, StickError
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-# Remote presses that take a freshly started app from Home to the detail page
-# of something playable. The default suits the lab server: down to the Movies
-# row, second library, first title.
-DEFAULT_ITEM_PATH = 'RIGHT,RIGHT,RIGHT,ENTER,ENTER'
+# Launch focus is the first Continue Watching card on the test fixture.
+DEFAULT_ITEM_PATH = 'ENTER'
+HOME_LANDMARKS = ('Continue Watching', 'On Now')
 
 
 # Long enough for the system to suspend JS and look for a held decoder.
@@ -105,6 +104,7 @@ class Session:
         # app crashed or was ended and came back, whatever the screen shows.
         self.pid: Optional[int] = None
         self.server = Server()
+        self.home_landmark: Optional[str] = None
 
     def expect_same_process(self, state: str = 'VISIBLE') -> None:
         pid, now = self.stick.process()
@@ -161,6 +161,49 @@ class Session:
         if text is None:
             raise Failed('Expected "%s" on screen.' % wanted)
         return text
+
+    def expect_home_landmark(self, name: str, timeout: float = 30) -> str:
+        """Wait for visible Home content; On Now is the documented fallback."""
+        deadline = time.time() + timeout
+        text = ''
+        while time.time() < deadline:
+            text = self.stick.screen_text(name)
+            for landmark in HOME_LANDMARKS:
+                if landmark.lower() in text.lower():
+                    self.home_landmark = landmark
+                    return landmark
+            time.sleep(1.5)
+        raise Failed(
+            'Home did not show Continue Watching or On Now. Check the Home '
+            'rows and server content. Last screen text: ' + text
+        )
+
+    def require_continue_card(self, name: str) -> None:
+        text = self.stick.screen_text(name)
+        if 'continue watching' not in text.lower():
+            raise Failed(
+                'Playback checks require the dedicated Continue Watching '
+                'fixture card. The Home landmark was %s.'
+                % (self.home_landmark or 'not detected')
+            )
+
+    def expect_rail_state(self, opened: bool, name: str, timeout: float = 8) -> str:
+        deadline = time.time() + timeout
+        text = ''
+        while time.time() < deadline:
+            text = self.stick.screen_text_left(name)
+            has_rail_labels = all(
+                label.lower() in text.lower()
+                for label in ('Home', 'Search', 'Settings')
+            )
+            if has_rail_labels == opened:
+                return text
+            time.sleep(1)
+        state = 'open' if opened else 'closed'
+        raise Failed(
+            'The left-side OCR did not prove the rail was %s. Last text: %s'
+            % (state, text)
+        )
 
     def open_exit_prompt(self) -> None:
         # Back hides the controls first if they are up, then asks. A third
@@ -237,16 +280,42 @@ class Session:
         time.sleep(6)
         if "what's new" in stick.screen_text('launch').lower():
             stick.press('ENTER')
-        text = self.expect_text('home', 'Settings', 30)
-        if 'Search' not in text:
-            raise Failed('Home did not render its top bar.')
+        self.expect_home_landmark('home', 30)
         self.pid, state = self.stick.process()
         if self.pid is None or state != 'VISIBLE':
             raise Failed('Astra is not in the foreground after launch.')
 
     def open_item(self) -> None:
-        self.stick.press(*self.item_path, gap=2.5)
+        # Menu opens the focused Continue card's detail page. Select now plays
+        # directly from Home, so detail-page checks use the context action.
+        self.require_continue_card('open-item-home')
+        self.stick.press('MENU')
         self.expect_text('detail', 'Favorite', 20)
+
+    def rail(self) -> None:
+        self.stick.press('LEFT')
+        left_text = self.expect_rail_state(True, 'rail-open')
+        if 'Home' not in left_text:
+            raise Failed('The navigation rail did not appear on Home.')
+        self.stick.press('DOWN', 'DOWN', 'RIGHT')
+        self.expect_rail_state(False, 'rail-closed')
+        landmark = self.expect_home_landmark('rail-content', 12)
+        # When the fixture card is present, its context action also verifies
+        # that Right returned focus to content. On Now-only servers, the
+        # collapsed rail and visible Home landmark prove the navigation cycle.
+        if landmark == 'Continue Watching':
+            self.stick.press('MENU')
+            self.expect_text('rail-content-detail', 'Favorite', 12)
+            self.stick.press('BACK')
+            self.expect_home_landmark('rail-content-home', 12)
+
+    def one_press_play(self) -> None:
+        self.require_continue_card('one-press-home')
+        self.stick.press(*self.item_path, gap=2.5)
+        self.expect_advancing('one-press-play')
+        self.open_exit_prompt()
+        self.stick.press('RIGHT', 'ENTER')
+        self.expect_home_landmark('one-press-home', 20)
 
     def start(self) -> None:
         # A title with saved progress offers Resume first and Play from
@@ -390,7 +459,7 @@ class Session:
             raise Skipped('the server removed the transcode by itself')
         self.stick.launch()
         time.sleep(6)
-        self.expect_text('relaunch', 'Settings', 30)
+        self.expect_home_landmark('relaunch', 30)
         self.pid, state = self.stick.process()
         if self.pid is None or state != 'VISIBLE':
             raise Failed('Astra is not in the foreground after relaunch.')
@@ -410,8 +479,7 @@ class Session:
         self.server.require(sweep=True)
         # The step before leaves Astra on Home, unless it was skipped.
         if 'Favorite' not in self.stick.screen_text('sweep-where'):
-            self.stick.press(*self.item_path, gap=2.5)
-            self.expect_text('sweep-detail', 'Favorite', 20)
+            self.open_item()
         before = self.server.sessions()
         self.play_from_detail('sweep')
         prefix, files = self.finished_transcode(before)
@@ -440,11 +508,13 @@ class Session:
                 reached = stats.position
         self.open_exit_prompt()
         self.stick.press('RIGHT', 'ENTER')
-        self.expect_text('sweep-end', 'Favorite', 15)
+        self.expect_home_landmark('sweep-end', 15)
 
 
 STEPS: List[Tuple[str, str]] = [
     ('launch', 'Cold start reaches Home'),
+    ('rail', 'The navigation rail opens and returns to Home content'),
+    ('one_press_play', 'Select on the launch card starts playback'),
     ('open_item', 'Home to a detail page'),
     ('start', 'Playback starts and advances, on this build'),
     ('pause_and_resume', 'Pause holds the position; resume moves on'),
