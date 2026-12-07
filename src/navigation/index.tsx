@@ -870,6 +870,7 @@ export const RootNavigator = () => {
       <HomeScreen
         serverProfile={serverProfile}
         libraries={libraries}
+        librariesReady={librariesReady}
         hasLiveTv={hasLiveTv}
         preferences={preferences}
         onPlayItem={playItem}
@@ -1148,6 +1149,8 @@ export const RootNavigator = () => {
     return withExitPrompt(
       <SearchScreen
         hasLiveTv={hasLiveTv}
+        libraries={libraries}
+        hiddenLibraryIds={preferences.hiddenRailLibraryIds}
         onBack={pop}
         onSelectChannel={playChannel}
         onSelectItem={openItem}

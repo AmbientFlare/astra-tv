@@ -89,6 +89,8 @@ export interface JellyfinMediaItem {
   }>;
   productionYear?: number;
   premiereDate?: string;
+  /** When the server added it, ISO 8601. Orders merged "latest" lists. */
+  dateCreated?: string;
   recursiveItemCount?: number | null;
   runTimeTicks?: number;
   resumePositionTicks?: number;

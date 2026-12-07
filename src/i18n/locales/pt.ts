@@ -278,6 +278,9 @@ export const pt: Messages = {
   'settings.railLibraries': 'Bibliotecas da barra',
   'settings.railLibrariesHint':
     'Escolha quais bibliotecas aparecem e defina a ordem',
+  'settings.hiddenInAstra': 'Oculta no Astra',
+  'settings.hiddenInAstraHint':
+    'Bibliotecas ocultas não aparecem no Início, na pesquisa nem no menu.',
   'settings.noLibraries': 'Nenhuma biblioteca encontrada.',
   'settings.homeSections': 'Seções da tela inicial',
   'settings.homeSectionsHint': 'Escolha as fileiras visíveis no Início',

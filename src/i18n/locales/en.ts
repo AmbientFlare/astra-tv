@@ -276,6 +276,9 @@ export const en = {
   'settings.railLibraries': 'Rail libraries',
   'settings.railLibrariesHint':
     'Choose which libraries appear and set their order',
+  'settings.hiddenInAstra': 'Hidden in Astra',
+  'settings.hiddenInAstraHint':
+    "Hidden libraries don't appear on Home, in search or in the menu.",
   'settings.noLibraries': 'No libraries found.',
   'settings.homeSections': 'Home sections',
   'settings.homeSectionsHint': 'Choose visible Home rows',

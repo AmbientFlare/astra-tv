@@ -285,6 +285,9 @@ export const fr: Messages = {
   'settings.railLibraries': 'Bibliothèques de la barre',
   'settings.railLibrariesHint':
     'Choisir les bibliothèques affichées et leur ordre',
+  'settings.hiddenInAstra': 'Masquée dans Astra',
+  'settings.hiddenInAstraHint':
+    'Les bibliothèques masquées n’apparaissent ni sur l’accueil, ni dans la recherche, ni dans le menu.',
   'settings.noLibraries': 'Aucune bibliothèque trouvée.',
   'settings.homeSections': 'Sections de l’accueil',
   'settings.homeSectionsHint': 'Choisir les rangées visibles sur l’accueil',

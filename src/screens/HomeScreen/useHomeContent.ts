@@ -10,6 +10,12 @@ import {
   JellyfinLibrary,
   JellyfinMediaItem,
 } from '../../services/jellyfin';
+import {
+  acrossLibraries,
+  newestFirst,
+  scopeParentIds,
+  visibleLibraries,
+} from '../../services/jellyfin/libraryScope';
 import {getOnNowPrograms, OnNowProgram} from '../../services/jellyfin/liveTv';
 import type {
   HomeRowId,
@@ -23,6 +29,8 @@ import {buildHomeRows, HomeRowModel} from './rows';
 type HomeItems = Partial<Record<HomeRowId, JellyfinMediaItem[]>>;
 
 const EMPTY_IDS: ReadonlySet<string> = new Set();
+const NO_HIDDEN: readonly string[] = [];
+const ROW_LIMIT = 24;
 const EMPTY_PROGRAMS: OnNowProgram[] = [];
 const LIVE_REFRESH_MS = 30_000;
 
@@ -44,7 +52,25 @@ export const useHomeContent = (
   libraries: JellyfinLibrary[],
   hasLiveTv: boolean,
   locale: string,
+  hiddenIds: readonly string[] = NO_HIDDEN,
+  librariesReady = true,
 ) => {
+  // With libraries hidden, nothing loads until the library list is known:
+  // an unscoped request would show the hidden ones' titles for a moment.
+  const scopeReady = hiddenIds.length === 0 || librariesReady;
+  const hiddenKey = hiddenIds.join(',');
+  const scope = useMemo(
+    () => ({
+      all: scopeParentIds(libraries, hiddenIds),
+      movies: scopeParentIds(libraries, hiddenIds, ['movies', '']),
+      shows: scopeParentIds(libraries, hiddenIds, ['tvshows', '']),
+      visible: visibleLibraries(libraries, hiddenIds),
+    }),
+    // hiddenKey stands in for the array, which may be rebuilt each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [libraries, hiddenKey],
+  );
+  const scopeKey = JSON.stringify([scope.all, scope.movies, scope.shows]);
   const [revision, setRevision] = useState(0);
   const retry = useCallback(() => setRevision((value) => value + 1), []);
   const [core, setCore] = useState<{
@@ -65,7 +91,7 @@ export const useHomeContent = (
   }>();
 
   useEffect(() => {
-    if (!profile) {
+    if (!profile || !scopeReady) {
       return;
     }
     let active = true;
@@ -78,16 +104,37 @@ export const useHomeContent = (
       id: HomeRowId;
       load: () => Promise<JellyfinMediaItem[]>;
     }> = [
-      {id: 'latestMovies', load: () => getLatestItems(...args, 'Movie')},
-      {id: 'latestShows', load: () => getLatestItems(...args, 'Episode')},
+      {
+        id: 'latestMovies',
+        load: () =>
+          acrossLibraries(
+            scope.movies,
+            (parentId) => getLatestItems(...args, 'Movie', parentId),
+            {compare: newestFirst, limit: ROW_LIMIT},
+          ),
+      },
+      {
+        id: 'latestShows',
+        load: () =>
+          acrossLibraries(
+            scope.shows,
+            (parentId) => getLatestItems(...args, 'Episode', parentId),
+            {compare: newestFirst, limit: ROW_LIMIT},
+          ),
+      },
       {
         id: 'favorites',
         load: () =>
-          getItems(serverUrl, accessToken, '', userId, {
-            filters: ['IsFavorite'],
-            limit: 24,
-            includeItemTypes: 'Movie,Series,Episode',
-          }),
+          acrossLibraries(
+            scope.all,
+            (parentId) =>
+              getItems(serverUrl, accessToken, parentId ?? '', userId, {
+                filters: ['IsFavorite'],
+                limit: ROW_LIMIT,
+                includeItemTypes: 'Movie,Series,Episode',
+              }),
+            {limit: ROW_LIMIT},
+          ),
       },
     ];
     const loads = candidates.filter(({id}) => visibleIds.has(id));
@@ -123,21 +170,26 @@ export const useHomeContent = (
       );
     };
     if (loadRowOne) {
-      Promise.allSettled([getResumeItems(...args), getNextUp(...args)]).then(
-        ([resume, nextUp]) => {
-          const resumed = recover(resume, []);
-          const next = recover(nextUp, []);
-          const resumedIds = new Set(resumed.map(({id}) => id));
-          store(
-            'continue',
-            mergeRowOne(resumed, next),
-            resume.status === 'rejected' && nextUp.status === 'rejected',
-            new Set(
-              next.filter(({id}) => !resumedIds.has(id)).map(({id}) => id),
-            ),
-          );
-        },
-      );
+      Promise.allSettled([
+        acrossLibraries(
+          scope.all,
+          (parentId) => getResumeItems(...args, parentId),
+          {limit: ROW_LIMIT},
+        ),
+        acrossLibraries(scope.all, (parentId) => getNextUp(...args, parentId), {
+          limit: ROW_LIMIT,
+        }),
+      ]).then(([resume, nextUp]) => {
+        const resumed = recover(resume, []);
+        const next = recover(nextUp, []);
+        const resumedIds = new Set(resumed.map(({id}) => id));
+        store(
+          'continue',
+          mergeRowOne(resumed, next),
+          resume.status === 'rejected' && nextUp.status === 'rejected',
+          new Set(next.filter(({id}) => !resumedIds.has(id)).map(({id}) => id)),
+        );
+      });
     }
     for (const {id, load} of loads) {
       Promise.resolve()
@@ -148,10 +200,12 @@ export const useHomeContent = (
     return () => {
       active = false;
     };
-  }, [profile, revision, settings]);
+    // scopeKey changes exactly when the libraries asked for change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile, revision, settings, scopeKey, scopeReady]);
 
   useEffect(() => {
-    if (!profile) {
+    if (!profile || !scopeReady) {
       return;
     }
     let active = true;
@@ -159,7 +213,7 @@ export const useHomeContent = (
     const hidden = new Set(
       settings.filter(({visible}) => !visible).map(({id}) => id),
     );
-    const generated = selectExtraLibraryRows(libraries).flatMap(
+    const generated = selectExtraLibraryRows(scope.visible).flatMap(
       ({libraryId, title}) => {
         const id: HomeRowId = `lib:${libraryId}`;
         return hidden.has(id)
@@ -184,6 +238,9 @@ export const useHomeContent = (
         return [];
       }
       const itemId = id.slice(4);
+      if (hiddenIds.includes(itemId)) {
+        return [];
+      }
       return [
         Promise.all([
           getItemDetails(serverUrl, accessToken, userId, itemId),
@@ -225,8 +282,10 @@ export const useHomeContent = (
     return () => {
       active = false;
     };
-    // selectExtraLibraryRows uses the active locale for its labels.
-  }, [libraries, locale, profile, revision, settings]);
+    // selectExtraLibraryRows uses the active locale for its labels;
+    // scope.visible covers libraries and the hidden ids.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scope.visible, locale, profile, revision, settings, scopeReady]);
 
   const onNowEnabled =
     hasLiveTv && settings.some(({id, visible}) => id === 'onNow' && visible);
@@ -274,7 +333,10 @@ export const useHomeContent = (
   const current = core?.profile === profile ? core : undefined;
   const additional = extra?.profile === profile ? extra.rows : undefined;
   const extrasPending = Boolean(
-    profile && (!additional || (onNowEnabled && live?.profile !== profile)),
+    profile &&
+      (!scopeReady ||
+        !additional ||
+        (onNowEnabled && live?.profile !== profile)),
   );
   const programs =
     onNowEnabled && live?.profile === profile ? live.programs : EMPTY_PROGRAMS;

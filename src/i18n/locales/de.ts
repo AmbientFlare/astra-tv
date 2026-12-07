@@ -285,6 +285,9 @@ export const de: Messages = {
   'settings.noCollections': 'Keine Sammlungen oder Playlists gefunden.',
   'settings.railLibraries': 'Mediatheken in der Seitenleiste',
   'settings.railLibrariesHint': 'Mediatheken auswählen und sortieren',
+  'settings.hiddenInAstra': 'In Astra ausgeblendet',
+  'settings.hiddenInAstraHint':
+    'Ausgeblendete Mediatheken erscheinen nicht auf der Startseite, in der Suche oder im Menü.',
   'settings.noLibraries': 'Keine Mediatheken gefunden.',
   'settings.homeSections': 'Startseiten-Bereiche',
   'settings.homeSectionsHint': 'Sichtbare Zeilen der Startseite wählen',

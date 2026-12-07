@@ -279,6 +279,9 @@ export const es: Messages = {
   'settings.noCollections': 'No se encontraron colecciones ni listas.',
   'settings.railLibraries': 'Bibliotecas de la barra',
   'settings.railLibrariesHint': 'Elegir qué bibliotecas aparecen y ordenarlas',
+  'settings.hiddenInAstra': 'Oculta en Astra',
+  'settings.hiddenInAstraHint':
+    'Las bibliotecas ocultas no aparecen en Inicio, en la búsqueda ni en el menú.',
   'settings.noLibraries': 'No se encontraron bibliotecas.',
   'settings.homeSections': 'Secciones de inicio',
   'settings.homeSectionsHint': 'Elige las filas visibles en Inicio',

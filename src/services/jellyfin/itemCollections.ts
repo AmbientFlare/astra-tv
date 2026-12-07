@@ -6,8 +6,10 @@ export const getResumeItems = (
   serverUrl: string,
   accessToken: string,
   userId: string,
+  parentId?: string,
 ) =>
   getItemCollection(serverUrl, accessToken, `/Users/${userId}/Items/Resume`, {
+    ParentId: parentId,
     MediaTypes: 'Video',
     IncludeItemTypes: 'Movie,Episode',
     Fields: itemFields,
@@ -25,6 +27,7 @@ export const getNextUp = async (
   serverUrl: string,
   accessToken: string,
   userId: string,
+  parentId?: string,
 ): Promise<JellyfinMediaItem[]> => {
   const episodes = await getItemCollection(
     serverUrl,
@@ -32,6 +35,7 @@ export const getNextUp = async (
     '/Shows/NextUp',
     {
       UserId: userId,
+      ParentId: parentId,
       Fields: itemFields,
       ImageTypeLimit: 1,
       EnableImageTypes: 'Primary,Backdrop,Logo,Thumb',
@@ -151,10 +155,12 @@ export const getLatestItems = async (
   accessToken: string,
   userId: string,
   includeItemTypes: string,
+  parentId?: string,
 ): Promise<JellyfinMediaItem[]> => {
   const baseUrl = normalizeServerUrl(serverUrl);
   const response = await getJson<Array<Parameters<typeof mapItem>[2]>>(
     buildUrl(baseUrl, `/Users/${userId}/Items/Latest`, {
+      ParentId: parentId,
       IncludeItemTypes: includeItemTypes,
       Fields: itemFields,
       ImageTypeLimit: 1,

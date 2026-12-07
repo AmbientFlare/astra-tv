@@ -279,6 +279,9 @@ export const it: Messages = {
   'settings.railLibraries': 'Librerie nella barra',
   'settings.railLibrariesHint':
     'Scegli quali librerie mostrare e imposta l’ordine',
+  'settings.hiddenInAstra': 'Nascosta in Astra',
+  'settings.hiddenInAstraHint':
+    'Le librerie nascoste non compaiono nella Home, nella ricerca o nel menu.',
   'settings.noLibraries': 'Nessuna libreria trovata.',
   'settings.homeSections': 'Sezioni della Home',
   'settings.homeSectionsHint': 'Scegli le righe visibili nella Home',

@@ -17,7 +17,7 @@ import {
  * listed here — asking for them by name is what breaks the request.
  */
 export const itemFields =
-  'Overview,Genres,People,MediaSources,ProviderIds,RecursiveItemCount,ChildCount,MediaStreams,Chapters,PrimaryImageAspectRatio,RemoteTrailers,Tags';
+  'Overview,Genres,People,MediaSources,ProviderIds,RecursiveItemCount,ChildCount,MediaStreams,Chapters,PrimaryImageAspectRatio,RemoteTrailers,Tags,DateCreated';
 
 /**
  * An episode with no poster of its own (common for ones a plugin adds before
@@ -105,6 +105,7 @@ export const mapItem = (
     }>;
     ProductionYear?: number;
     PremiereDate?: string;
+    DateCreated?: string;
     ImageTags?: {
       Banner?: string;
       Logo?: string;
@@ -176,6 +177,7 @@ export const mapItem = (
   })),
   productionYear: item.ProductionYear,
   premiereDate: item.PremiereDate,
+  dateCreated: item.DateCreated,
   chapters: item.Chapters?.map((chapter, index) => ({
     name: chapter.Name ?? `Chapter ${index + 1}`,
     startPositionTicks: chapter.StartPositionTicks ?? 0,

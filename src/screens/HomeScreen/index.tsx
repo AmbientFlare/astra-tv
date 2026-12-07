@@ -36,6 +36,8 @@ import {useHomeContent} from './useHomeContent';
 interface HomeScreenProps {
   serverProfile: ServerProfile | null;
   libraries?: JellyfinLibrary[];
+  /** False while the server's library list is still loading. */
+  librariesReady?: boolean;
   hasLiveTv?: boolean;
   preferences?: UserPreferences;
   onPlayItem?: (item: JellyfinMediaItem) => void;
@@ -55,6 +57,7 @@ const keyExtractor = (row: HomeRowModel) => row.id;
 export const HomeScreen = ({
   serverProfile,
   libraries = NO_LIBRARIES,
+  librariesReady = true,
   hasLiveTv = false,
   preferences = defaultUserPreferences,
   onPlayItem,
@@ -70,6 +73,8 @@ export const HomeScreen = ({
       libraries,
       hasLiveTv,
       getLocale(),
+      preferences.hiddenRailLibraryIds,
+      librariesReady,
     );
   const {notice, notifyFocusMove, notifyLeaveHome} = useStageNotice({
     enabled: NOTICE_ENABLED,

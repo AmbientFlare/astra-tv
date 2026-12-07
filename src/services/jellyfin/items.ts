@@ -334,8 +334,10 @@ export const searchItems = (
   accessToken: string,
   userId: string,
   searchTerm: string,
+  parentId?: string,
 ) =>
   getItemCollection(serverUrl, accessToken, `/Users/${userId}/Items`, {
+    ParentId: parentId,
     SearchTerm: searchTerm,
     Recursive: true,
     IncludeItemTypes: 'Movie,Series,Episode',
