@@ -1,0 +1,87 @@
+import React, {useContext, useEffect} from 'react';
+import {Text} from 'react-native';
+import {act, fireEvent, render} from '@testing-library/react-native';
+import {AppShell, ShellContext} from '../src/navigation/AppShell';
+import type {RailItem} from '../src/navigation/railItems';
+
+const items: RailItem[] = [
+  {id: 'profile', label: 'Invented Person', icon: 'profile', group: 'main'},
+  {id: 'home', label: 'Home', icon: 'home', group: 'main'},
+  {id: 'search', label: 'Search', icon: 'search', group: 'main'},
+  {id: 'lib:1', label: 'Invented Library', icon: 'movies', group: 'main'},
+  {id: 'tailscale', label: 'Tailscale', icon: 'tailscale', group: 'bottom'},
+  {id: 'settings', label: 'Settings', icon: 'settings', group: 'bottom'},
+];
+
+const Content = ({onReturn}: {onReturn: () => void}) => {
+  const shell = useContext(ShellContext);
+  useEffect(() => {
+    shell.registerContentReturn(onReturn);
+  }, [onReturn, shell]);
+  return <Text>{`content ${shell.layout} ${shell.topInset}`}</Text>;
+};
+
+const renderShell = (
+  layout: 'left_rail' | 'top_bar',
+  onSelect = jest.fn(),
+  onReturn = jest.fn(),
+) =>
+  render(
+    <AppShell
+      layout={layout}
+      items={items}
+      activeId="home"
+      accent="#7B61FF"
+      profileName="Invented Person"
+      onSelect={onSelect}>
+      <Content onReturn={onReturn} />
+    </AppShell>,
+  );
+
+describe('AppShell', () => {
+  it('draws the rail, and no top bar, in left_rail mode', () => {
+    const screen = renderShell('left_rail');
+    expect(screen.getByTestId('native-host')).toBeTruthy();
+    expect(screen.queryByTestId('top-bar')).toBeNull();
+    expect(screen.getByText('content left_rail 0')).toBeTruthy();
+  });
+
+  it('draws the top bar, and no rail, in top_bar mode', () => {
+    const screen = renderShell('top_bar');
+    expect(screen.getByTestId('top-bar')).toBeTruthy();
+    expect(screen.queryByTestId('native-host')).toBeNull();
+    expect(screen.getByText('content top_bar 28')).toBeTruthy();
+  });
+
+  it('hands focus back to the content when the rail exits', () => {
+    const onReturn = jest.fn();
+    const screen = renderShell('left_rail', jest.fn(), onReturn);
+    act(() => {
+      fireEvent(screen.getByTestId('native-host'), 'onExit', {
+        nativeEvent: {reason: 'right'},
+      });
+    });
+    expect(onReturn).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes a rail selection through', () => {
+    const onSelect = jest.fn();
+    const screen = renderShell('left_rail', onSelect);
+    fireEvent(screen.getByTestId('native-host'), 'onSelect', {
+      nativeEvent: {id: 'lib:1'},
+    });
+    expect(onSelect).toHaveBeenCalledWith('lib:1');
+  });
+
+  it('shows Home, Search and the libraries as top-bar tabs', () => {
+    const onSelect = jest.fn();
+    const screen = renderShell('top_bar', onSelect);
+    expect(screen.getByTestId('top-tab-home')).toBeTruthy();
+    expect(screen.getByTestId('top-tab-search')).toBeTruthy();
+    expect(screen.getByTestId('top-tab-lib:1')).toBeTruthy();
+    expect(screen.queryByTestId('top-tab-profile')).toBeNull();
+    fireEvent.press(screen.getByTestId('top-tab-lib:1'));
+    fireEvent.press(screen.getByTestId('top-icon-settings'));
+    expect(onSelect.mock.calls).toEqual([['lib:1'], ['settings']]);
+  });
+});
