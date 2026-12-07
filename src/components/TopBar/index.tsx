@@ -18,12 +18,17 @@ interface TopBarProps {
   activeRef?: React.Ref<any>;
 }
 
+// Every main rail destination is a tab, so nothing the rail offers is out of
+// reach in this layout; the profile sits on the right with the icons.
 const isTab = (item: RailItem) =>
-  item.id === 'home' || item.id === 'search' || item.id.startsWith('lib:');
+  item.group === 'main' && item.id !== 'profile';
+const isIcon = (item: RailItem) =>
+  item.id === 'profile' || item.group === 'bottom';
 
 /**
- * Top-bar navigation: the Astra mark, pill tabs for Home, Search and the
- * libraries, and Tailscale and Settings on the right. Plain React Native.
+ * Top-bar navigation: the Astra mark, pill tabs for the rail's main
+ * destinations, and the profile, Tailscale and Settings on the right. Plain
+ * React Native.
  */
 export const TopBar = ({
   items,
@@ -35,7 +40,7 @@ export const TopBar = ({
 }: TopBarProps) => {
   const [focused, setFocused] = React.useState<string | null>(null);
   const focusId = items.some(
-    (item) => item.id === activeId && (isTab(item) || item.group === 'bottom'),
+    (item) => item.id === activeId && (isTab(item) || isIcon(item)),
   )
     ? activeId
     : 'home';
@@ -88,9 +93,7 @@ export const TopBar = ({
         {items.filter(isTab).map((item) => pill(item, 'tab'))}
       </View>
       <View style={styles.icons}>
-        {items
-          .filter((item) => item.group === 'bottom')
-          .map((item) => pill(item, 'icon'))}
+        {items.filter(isIcon).map((item) => pill(item, 'icon'))}
       </View>
     </View>
   );

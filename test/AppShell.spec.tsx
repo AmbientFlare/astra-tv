@@ -143,4 +143,36 @@ describe('AppShell', () => {
     fireEvent.press(screen.getByTestId('top-icon-settings'));
     expect(onSelect.mock.calls).toEqual([['lib:1'], ['settings']]);
   });
+
+  it('reaches every rail destination from the top bar', () => {
+    const onSelect = jest.fn();
+    const all: RailItem[] = [
+      ...items.slice(0, 4),
+      {id: 'liveTv', label: 'Live TV', icon: 'live', group: 'main'},
+      {id: 'music', label: 'Music', icon: 'music', group: 'main'},
+      {id: 'playlists', label: 'Playlists', icon: 'playlist', group: 'main'},
+      ...items.slice(4),
+    ];
+    const screen = render(
+      <AppShell
+        layout="top_bar"
+        items={all}
+        activeId="home"
+        accent="#7B61FF"
+        profileName="Invented Person"
+        onSelect={onSelect}>
+        <Text>content</Text>
+      </AppShell>,
+    );
+    for (const id of ['liveTv', 'music', 'playlists']) {
+      fireEvent.press(screen.getByTestId(`top-tab-${id}`));
+    }
+    fireEvent.press(screen.getByTestId('top-icon-profile'));
+    expect(onSelect.mock.calls).toEqual([
+      ['liveTv'],
+      ['music'],
+      ['playlists'],
+      ['profile'],
+    ]);
+  });
 });
