@@ -1,4 +1,5 @@
 export {colors} from './colors';
+export {ACCENT_COLORS, accentHex, applyAccent, appliedAccent} from './accent';
 export {
   appliedTheme,
   getStoredTheme,
