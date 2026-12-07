@@ -264,6 +264,8 @@ export const it: Messages = {
   'home.latestMovies': 'Ultimi film',
   'home.latestShows': 'Ultime serie',
   'home.onNow': 'In onda ora',
+  'home.spoilerHidden':
+    'Descrizione dell’episodio nascosta per evitare spoiler.',
   'settings.imageSize': 'Dimensione immagine',
   'settings.small': 'Piccola',
   'settings.medium': 'Media',

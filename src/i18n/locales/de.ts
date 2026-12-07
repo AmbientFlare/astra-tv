@@ -269,6 +269,8 @@ export const de: Messages = {
   'home.latestMovies': 'Neueste Filme',
   'home.latestShows': 'Neueste Serien',
   'home.onNow': 'Jetzt läuft',
+  'home.spoilerHidden':
+    'Episodenbeschreibung ausgeblendet, um Spoiler zu vermeiden.',
   'settings.imageSize': 'Bildgröße',
   'settings.small': 'Klein',
   'settings.medium': 'Mittel',

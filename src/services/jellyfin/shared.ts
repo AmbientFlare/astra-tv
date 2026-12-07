@@ -54,6 +54,30 @@ const cardImageUrl = (
   });
 };
 
+/** The item's clearlogo, or its series' for an episode. */
+const logoUrl = (
+  baseUrl: string,
+  accessToken: string,
+  item: {
+    Id?: string;
+    ImageTags?: {Logo?: string};
+    ParentLogoImageTag?: string;
+    ParentLogoItemId?: string;
+  },
+): string | undefined => {
+  const [id, tag] = item.ImageTags?.Logo
+    ? [item.Id, item.ImageTags.Logo]
+    : [item.ParentLogoItemId, item.ParentLogoImageTag];
+  return id && tag
+    ? buildUrl(baseUrl, `/Items/${id}/Images/Logo`, {
+        fillHeight: 144,
+        quality: 90,
+        tag,
+        ...tokenQuery(accessToken),
+      })
+    : undefined;
+};
+
 export const mapItem = (
   baseUrl: string,
   accessToken: string,
@@ -72,6 +96,8 @@ export const mapItem = (
         Index?: number;
         IsDefault?: boolean;
         Language?: string;
+        Profile?: string;
+        Title?: string;
         Type?: string;
         VideoRangeType?: string;
         Width?: number;
@@ -79,7 +105,16 @@ export const mapItem = (
     }>;
     ProductionYear?: number;
     PremiereDate?: string;
-    ImageTags?: {Banner?: string; Primary?: string; Thumb?: string};
+    ImageTags?: {
+      Banner?: string;
+      Logo?: string;
+      Primary?: string;
+      Thumb?: string;
+    };
+    ParentBackdropImageTags?: string[];
+    ParentBackdropItemId?: string;
+    ParentLogoImageTag?: string;
+    ParentLogoItemId?: string;
     BackdropImageTags?: string[];
     ChildCount?: number;
     Chapters?: Array<{Name?: string; StartPositionTicks?: number}>;
@@ -91,6 +126,7 @@ export const mapItem = (
       Played?: boolean;
       PlayCount?: number;
       PlaybackPositionTicks?: number;
+      LastPlayedDate?: string;
       UnplayedItemCount?: number;
     };
     Overview?: string;
@@ -132,6 +168,8 @@ export const mapItem = (
     index: stream.Index,
     isDefault: stream.IsDefault,
     language: stream.Language,
+    profile: stream.Profile,
+    title: stream.Title,
     type: stream.Type,
     videoRangeType: stream.VideoRangeType,
     width: stream.Width,
@@ -152,7 +190,22 @@ export const mapItem = (
           ...tokenQuery(accessToken),
         })
       : undefined,
+  logoUrl: logoUrl(baseUrl, accessToken, item),
+  seriesBackdropUrl:
+    item.ParentBackdropItemId && item.ParentBackdropImageTags?.[0]
+      ? buildUrl(
+          baseUrl,
+          `/Items/${item.ParentBackdropItemId}/Images/Backdrop/0`,
+          {
+            fillWidth: 1280,
+            quality: 85,
+            tag: item.ParentBackdropImageTags[0],
+            ...tokenQuery(accessToken),
+          },
+        )
+      : undefined,
   runTimeTicks: item.RunTimeTicks,
+  lastPlayedDate: item.UserData?.LastPlayedDate,
   resumePositionTicks: item.UserData?.PlaybackPositionTicks,
   isFavorite: item.UserData?.IsFavorite,
   isPlayed: item.UserData?.Played,

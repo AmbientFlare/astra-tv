@@ -260,6 +260,7 @@ export const en = {
   'home.latestMovies': 'Latest Movies',
   'home.latestShows': 'Latest Shows',
   'home.onNow': 'On Now',
+  'home.spoilerHidden': 'Episode description hidden to prevent spoilers.',
   'settings.imageSize': 'Image size',
   'settings.small': 'Small',
   'settings.medium': 'Medium',

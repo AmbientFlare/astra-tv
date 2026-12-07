@@ -60,6 +60,12 @@ export interface JellyfinMediaItem {
   indexNumber?: number;
   isFavorite?: boolean;
   isPlayed?: boolean;
+  /** When the viewer last played it, ISO 8601. */
+  lastPlayedDate?: string;
+  /** The clearlogo: the item's own, or its series' for an episode. */
+  logoUrl?: string;
+  /** The series fanart for an episode, used when its own art is masked. */
+  seriesBackdropUrl?: string;
   unplayedItemCount?: number;
   /** Unwatched episodes in this episode's season, itself included. Next Up only. */
   seasonUnplayedCount?: number;
@@ -98,8 +104,13 @@ export interface JellyfinMediaSource {
   MediaStreams?: Array<{
     Channels?: number;
     Codec?: string;
+    DisplayTitle?: string;
     Height?: number;
+    Profile?: string;
+    Title?: string;
     Type?: string;
+    VideoRangeType?: string;
+    Width?: number;
   }>;
   Size?: number;
 }
@@ -113,6 +124,8 @@ export interface JellyfinMediaStream {
   index?: number;
   isDefault?: boolean;
   language?: string;
+  /** Codec profile, such as `DTS-HD MA` or `Dolby TrueHD + Dolby Atmos`. */
+  profile?: string;
   title?: string;
   type?: string;
   videoRangeType?: string;
