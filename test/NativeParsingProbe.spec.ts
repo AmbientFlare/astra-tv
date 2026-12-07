@@ -3,7 +3,9 @@ import {
   probeNativeParsingSupport,
 } from '../src/services/mediaCapabilities/nativeParsing';
 
-const makeDeps = (support = (name: string) => name === 'shaka') => {
+const makeDeps = (
+  support: (name: string) => boolean = (name) => name === 'shaka',
+) => {
   const calls: string[] = [];
   const registerNativePlayerUtils = jest.fn(() => {
     calls.push('register');

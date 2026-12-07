@@ -26,7 +26,11 @@ describe('profile switcher', () => {
       expect(screen.getByTestId('profile-switcher-b')).toBeTruthy(),
     );
 
-    const dialog = screen.getByText("Who's watching?").parent;
+    // The nearest ancestor that sets a focus trap is the dialog.
+    let dialog = screen.getByText("Who's watching?").parent;
+    while (dialog && dialog.props.trapFocusUp === undefined) {
+      dialog = dialog.parent;
+    }
     expect(dialog?.props).toMatchObject({
       trapFocusDown: true,
       trapFocusLeft: true,

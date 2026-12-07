@@ -4,22 +4,36 @@
     "^.+\\.tsx?$": "ts-jest"
   },
   "setupFiles": [
-    "./node_modules/@amazon-devices/react-native-kepler/jest/setup.js",
     "./test/setup.js"
   ],
   "testRegex": "/test/.*\\.(test|spec)\\.(ts|tsx|js)$",
-  "moduleFileExtensions": ["ts", "tsx", "js", "jsx", "json", "node"],
+  "moduleFileExtensions": [
+    "ts",
+    "tsx",
+    "js",
+    "jsx",
+    "json",
+    "node"
+  ],
   "moduleNameMapper": {
-    "^~/(.*)$": "<rootDir>/src/$1"
+    "^~/(.*)$": "<rootDir>/src/$1",
+    "^@amazon-devices/react-native-kepler$": "<rootDir>/test/__mocks__/react-native-kepler.js"
   },
-  "modulePaths": ["<rootDir>/src"],
+  "modulePaths": [
+    "<rootDir>/src"
+  ],
   "roots": [
     "<rootDir>/src/",
     "<rootDir>/test/",
     "<rootDir>/node_modules/"
   ],
   "collectCoverage": false,
-  "coverageReporters": ["json", "json-summary", "lcov", "text"],
+  "coverageReporters": [
+    "json",
+    "json-summary",
+    "lcov",
+    "text"
+  ],
   "collectCoverageFrom": [
     "src/**/*",
     "!**/index.{ts,js,tsx}",
