@@ -8,7 +8,7 @@ icon = "@image/icon_512x512.png"
 
 [os.version]
 min = "1.2"
-target = "1.2"
+target = "2.0"
 
 [components]
 [[components.interactive]]
@@ -85,5 +85,3 @@ attribute_options = ["AudioAdvanceMuted"]
 features = ["AdvancedSeek", "VariableSpeed", "AudioTracks", "TextTracks"]
 
 [needs]
-[[needs.module]]
-id = "/com.amazon.vega.os@IVega_1_2"
