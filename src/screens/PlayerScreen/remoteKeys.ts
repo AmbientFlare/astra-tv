@@ -15,6 +15,12 @@ export interface RemoteKey {
 }
 
 const FORWARD_KEYS = ['right', 'forward', 'fast_forward', 'skip_forward'];
+
+// Vega OS 1.3 sends raw key names on RN 0.83; 2.0+ sends normalized ones.
+const RAW_KEY_ALIASES: Record<string, string> = {
+  enter: 'select',
+  fastforward: 'fast_forward',
+};
 const BACKWARD_KEYS = ['left', 'rewind', 'skip_backward'];
 
 /** Normalises one remote event into the shape the key handler switches on. */
@@ -23,7 +29,8 @@ export const classifyRemoteKey = (
   eventKeyAction: number | undefined,
 ): RemoteKey => {
   const rawKey = eventType ?? '';
-  const key = rawKey.replace(/_(up|down)$/, '');
+  const stripped = rawKey.replace(/_(up|down)$/, '');
+  const key = RAW_KEY_ALIASES[stripped] ?? stripped;
   const seekDirection: SeekDirection = FORWARD_KEYS.includes(key)
     ? 1
     : BACKWARD_KEYS.includes(key)

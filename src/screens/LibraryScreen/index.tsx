@@ -155,10 +155,10 @@ const PAGE_AHEAD_ROWS = 4;
 
 /** Cards per row, and the gap the grid styles put between rows. */
 const GRID_COLUMNS = 3;
-const GRID_ROW_GAP = 26;
+const GRID_ROW_GAP = 13;
 
 /** Unscaled card height, from MediaCard's own style. */
-const CARD_HEIGHT = 412;
+const CARD_HEIGHT = 206;
 
 /**
  * What a library grid looked like when it was last left. The navigation stack
@@ -1218,9 +1218,9 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.surface.screen,
-    paddingLeft: 84,
-    paddingRight: 64,
-    paddingTop: 64,
+    paddingLeft: 42,
+    paddingRight: 32,
+    paddingTop: 32,
   },
   contentRow: {
     flex: 1,
@@ -1237,41 +1237,41 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 30,
+    marginBottom: 15,
   },
   title: {
     color: colors.text.primary,
-    fontSize: 58,
+    fontSize: 29,
     fontWeight: '800',
     flex: 1,
   },
   countText: {
     color: colors.text.secondary,
-    fontSize: 22,
+    fontSize: 11,
     fontWeight: '700',
-    minWidth: 96,
+    minWidth: 48,
     textAlign: 'center',
   },
   status: {
     color: colors.text.secondary,
-    fontSize: 30,
+    fontSize: 15,
   },
   error: {
     color: colors.text.error,
-    fontSize: 28,
+    fontSize: 14,
   },
   retryButton: {
-    width: 130,
-    height: 50,
-    borderRadius: 8,
+    width: 65,
+    height: 25,
+    borderRadius: 4,
     backgroundColor: colors.surface.control,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 16,
+    marginTop: 8,
   },
   retryText: {
     color: colors.text.primary,
-    fontSize: 20,
+    fontSize: 10,
     fontWeight: '700',
   },
   gridGuide: {
@@ -1279,97 +1279,97 @@ const styles = StyleSheet.create({
   },
   toolbar: {
     flexDirection: 'row',
-    gap: 14,
-    marginBottom: 22,
+    gap: 7,
+    marginBottom: 11,
   },
   toolbarButton: {
     backgroundColor: colors.surface.control,
     borderColor: 'transparent',
-    borderRadius: 8,
-    borderWidth: 2,
+    borderRadius: 4,
+    borderWidth: 1,
     justifyContent: 'center',
-    maxWidth: 420,
-    minHeight: 50,
-    paddingHorizontal: 18,
+    maxWidth: 210,
+    minHeight: 25,
+    paddingHorizontal: 9,
   },
   toolbarButtonActive: {
     borderColor: colors.border.focus,
   },
   toolbarButtonText: {
     color: colors.text.primary,
-    fontSize: 20,
+    fontSize: 10,
     fontWeight: '700',
   },
   searchInput: {
     backgroundColor: colors.surface.card,
     borderColor: colors.border.focus,
-    borderRadius: 8,
-    borderWidth: 2,
-    height: 62,
-    marginBottom: 14,
-    paddingHorizontal: 18,
+    borderRadius: 4,
+    borderWidth: 1,
+    height: 31,
+    marginBottom: 7,
+    paddingHorizontal: 9,
   },
   searchInputText: {
     color: colors.text.primary,
-    fontSize: 26,
+    fontSize: 13,
   },
   genreList: {
-    maxHeight: 560,
+    maxHeight: 280,
   },
   panelStatus: {
     color: colors.text.secondary,
-    fontSize: 22,
-    marginBottom: 14,
+    fontSize: 11,
+    marginBottom: 7,
   },
   grid: {
-    gap: 26,
-    paddingBottom: 80,
+    gap: 13,
+    paddingBottom: 40,
   },
   gridRow: {
-    gap: 26,
+    gap: 13,
   },
   overlay: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'flex-end',
     backgroundColor: colors.scrim.medium,
-    paddingRight: 84,
-    paddingTop: 122,
+    paddingRight: 42,
+    paddingTop: 61,
   },
   panel: {
-    width: 780,
-    borderRadius: 8,
+    width: 390,
+    borderRadius: 4,
     backgroundColor: colors.surface.sunken,
     borderColor: colors.border.subtle,
-    borderWidth: 2,
-    padding: 22,
+    borderWidth: 1,
+    padding: 11,
   },
   panelTitle: {
     color: colors.text.primary,
-    fontSize: 28,
+    fontSize: 14,
     fontWeight: '800',
-    marginBottom: 16,
+    marginBottom: 8,
   },
   panelActions: {
-    gap: 2,
+    gap: 1,
   },
   panelGroupTitle: {
     color: colors.text.muted,
-    fontSize: 20,
+    fontSize: 10,
     fontWeight: '800',
-    marginBottom: 8,
-    marginTop: 12,
+    marginBottom: 4,
+    marginTop: 6,
   },
   panelButton: {
-    minHeight: 50,
-    borderRadius: 8,
+    minHeight: 25,
+    borderRadius: 4,
     backgroundColor: colors.surface.control,
     justifyContent: 'center',
-    marginBottom: 10,
-    paddingHorizontal: 14,
+    marginBottom: 5,
+    paddingHorizontal: 7,
   },
   panelButtonText: {
     color: colors.text.primary,
-    fontSize: 20,
+    fontSize: 10,
     fontWeight: '700',
   },
 });

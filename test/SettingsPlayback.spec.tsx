@@ -220,12 +220,12 @@ describe('playback diagnostics entry points', () => {
       StyleSheet.flatten(
         screen.getByText('This is how your subtitles will look.').props.style,
       );
-    expect(preview().fontSize).toBe(30);
+    expect(preview().fontSize).toBe(15);
     expect(preview().color).toBe('#FFFFFF');
 
     // The storage mock answers with only the patch, so check one at a time.
     fireEvent.press(screen.getByText('Extra large'));
-    await waitFor(() => expect(preview().fontSize).toBe(48));
+    await waitFor(() => expect(preview().fontSize).toBe(24));
     expect(mockUpdateUserPreferences).toHaveBeenCalledWith({
       subtitleSize: 'extraLarge',
     });

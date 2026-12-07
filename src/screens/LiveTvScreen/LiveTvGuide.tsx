@@ -54,9 +54,9 @@ interface Props {
   session: LiveTvSession;
 }
 
-const CHANNEL_COLUMN = 220;
-const ROW_HEIGHT = 76;
-const RULER_HEIGHT = 36;
+const CHANNEL_COLUMN = 110;
+const ROW_HEIGHT = 38;
+const RULER_HEIGHT = 18;
 
 // Guide data is fetched a block of hours at a time, aligned to the clock so
 // the blocks line up whatever time the guide opens.
@@ -771,49 +771,49 @@ const GuideCellView = ({
 
 const styles = StyleSheet.create({
   root: {flex: 1},
-  details: {height: 118, justifyContent: 'flex-start', paddingBottom: 8},
-  detailsTitle: {color: colors.text.primary, fontSize: 26, fontWeight: '700'},
-  detailsMeta: {color: colors.text.muted, fontSize: 16, marginTop: 4},
-  detailsOverview: {color: colors.text.secondary, fontSize: 16, marginTop: 6},
+  details: {height: 59, justifyContent: 'flex-start', paddingBottom: 4},
+  detailsTitle: {color: colors.text.primary, fontSize: 13, fontWeight: '700'},
+  detailsMeta: {color: colors.text.muted, fontSize: 8, marginTop: 2},
+  detailsOverview: {color: colors.text.secondary, fontSize: 8, marginTop: 3},
   gridArea: {flex: 1},
-  grid: {borderRadius: 10, flex: 1},
+  grid: {borderRadius: 5, flex: 1},
   gridInner: {flex: 1, overflow: 'hidden'},
   ruler: {height: RULER_HEIGHT},
   rulerText: {
     color: colors.text.muted,
-    fontSize: 15,
+    fontSize: 7.5,
     position: 'absolute',
-    top: 8,
+    top: 4,
   },
   row: {flexDirection: 'row', height: ROW_HEIGHT},
   channel: {
     alignItems: 'center',
     backgroundColor: colors.surface.sunken,
-    borderRadius: 8,
+    borderRadius: 4,
     flexDirection: 'row',
-    marginBottom: 4,
-    marginRight: 4,
-    paddingHorizontal: 10,
-    width: CHANNEL_COLUMN - 4,
+    marginBottom: 2,
+    marginRight: 2,
+    paddingHorizontal: 5,
+    width: CHANNEL_COLUMN - 2,
   },
   channelCurrent: {backgroundColor: colors.surface.raised},
   channelNumber: {
     color: colors.text.muted,
-    fontSize: 16,
+    fontSize: 8,
     fontWeight: '600',
-    width: 52,
+    width: 26,
   },
-  channelLogo: {flex: 1, height: 48},
-  channelName: {color: colors.text.secondary, flex: 1, fontSize: 15},
+  channelLogo: {flex: 1, height: 24},
+  channelName: {color: colors.text.secondary, flex: 1, fontSize: 7.5},
   cells: {flex: 1},
   cell: {
     backgroundColor: colors.surface.sunken,
     borderColor: colors.border.screen,
-    borderRadius: 6,
-    borderWidth: 2,
-    bottom: 4,
+    borderRadius: 3,
+    borderWidth: 1,
+    bottom: 2,
     justifyContent: 'center',
-    paddingHorizontal: 10,
+    paddingHorizontal: 5,
     position: 'absolute',
     top: 0,
   },
@@ -822,8 +822,8 @@ const styles = StyleSheet.create({
     borderColor: colors.border.selected,
   },
   cellEmpty: {backgroundColor: colors.surface.screen},
-  cellTitle: {color: colors.text.primary, fontSize: 17, fontWeight: '600'},
-  cellSub: {color: colors.text.muted, fontSize: 14, marginTop: 2},
+  cellTitle: {color: colors.text.primary, fontSize: 8.5, fontWeight: '600'},
+  cellSub: {color: colors.text.muted, fontSize: 7, marginTop: 1},
   cellTitleFocused: {color: colors.text.primary},
   cellEmptyText: {color: colors.text.faint, fontWeight: '400'},
   recDot: {color: colors.text.live},
@@ -831,7 +831,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.fill.live,
     bottom: 0,
     position: 'absolute',
-    top: RULER_HEIGHT - 4,
-    width: 2,
+    top: RULER_HEIGHT - 2,
+    width: 1,
   },
 });

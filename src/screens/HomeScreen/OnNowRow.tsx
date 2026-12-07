@@ -141,27 +141,27 @@ const OnNowCard = ({
   </FocusableItem>
 );
 
-const CARD_WIDTH = 280;
+const CARD_WIDTH = 140;
 
 const styles = StyleSheet.create({
   rowTitle: {
     color: colors.text.primary,
-    fontSize: 30,
+    fontSize: 15,
     fontWeight: '800',
-    marginBottom: 14,
-    marginTop: 18,
+    marginBottom: 7,
+    marginTop: 9,
   },
   scroller: {
     flexGrow: 0,
-    marginBottom: 30,
+    marginBottom: 15,
   },
   row: {
     flexDirection: 'row',
-    gap: 28,
+    gap: 14,
   },
   card: {
     backgroundColor: colors.surface.control,
-    borderRadius: 8,
+    borderRadius: 4,
     overflow: 'hidden',
     width: CARD_WIDTH,
   },
@@ -173,18 +173,18 @@ const styles = StyleSheet.create({
   fallback: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
-    gap: 14,
+    gap: 7,
     justifyContent: 'center',
-    padding: 24,
+    padding: 12,
   },
   logo: {
-    height: 90,
+    height: 45,
     resizeMode: 'contain',
     width: '80%',
   },
   fallbackText: {
     color: colors.text.muted,
-    fontSize: 20,
+    fontSize: 10,
     fontWeight: '700',
     textAlign: 'center',
   },
@@ -195,33 +195,33 @@ const styles = StyleSheet.create({
   progressTrack: {
     backgroundColor: colors.fill.trackOnArt,
     bottom: 0,
-    height: 6,
+    height: 3,
     left: 0,
     position: 'absolute',
     right: 0,
   },
   progressFill: {
     backgroundColor: colors.fill.accent,
-    height: 6,
+    height: 3,
   },
   caption: {
     alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingHorizontal: 7,
+    paddingVertical: 6,
   },
   title: {
     color: colors.text.primary,
-    fontSize: 22,
+    fontSize: 11,
     fontWeight: '700',
   },
   subtitle: {
     color: colors.text.secondary,
-    fontSize: 18,
-    marginTop: 4,
+    fontSize: 9,
+    marginTop: 2,
   },
   time: {
     color: colors.text.muted,
-    fontSize: 17,
-    marginTop: 4,
+    fontSize: 8.5,
+    marginTop: 2,
   },
 });

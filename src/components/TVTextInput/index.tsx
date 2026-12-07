@@ -126,7 +126,7 @@ export const TVTextInput = forwardRef<TextInput, TVTextInputProps>(
 const styles = StyleSheet.create({
   input: {
     color: colors.text.primary,
-    fontSize: 26,
+    fontSize: 13,
     padding: 0,
   },
 });

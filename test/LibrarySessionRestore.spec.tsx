@@ -234,8 +234,8 @@ describe('LibraryScreen session restore', () => {
     // Card 27 is the first card of row 9 of a three-wide grid.
     expect(grid.props.initialScrollIndex).toBe(9);
 
-    // 412pt card at the default scale, plus the 26pt gap between rows.
-    const rowHeight = 438;
+    // 206dp card at the default scale, plus the 13dp gap between rows.
+    const rowHeight = 219;
     expect(grid.props.getItemLayout(null, 9)).toEqual({
       index: 9,
       length: rowHeight,

@@ -19,8 +19,8 @@ export const VideoPauseIdleVisual = ({
 }: VideoPauseIdleVisualProps) => {
   const [visible, setVisible] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const driftX = useRef(new Animated.Value(-45)).current;
-  const driftY = useRef(new Animated.Value(-24)).current;
+  const driftX = useRef(new Animated.Value(-22.5)).current;
+  const driftY = useRef(new Animated.Value(-12)).current;
 
   const clearTimer = () => {
     if (timer.current) {
@@ -58,24 +58,24 @@ export const VideoPauseIdleVisual = ({
         Animated.parallel([
           Animated.timing(driftX, {
             duration: 14000,
-            toValue: 45,
+            toValue: 22.5,
             useNativeDriver: true,
           }),
           Animated.timing(driftY, {
             duration: 14000,
-            toValue: 24,
+            toValue: 12,
             useNativeDriver: true,
           }),
         ]),
         Animated.parallel([
           Animated.timing(driftX, {
             duration: 14000,
-            toValue: -45,
+            toValue: -22.5,
             useNativeDriver: true,
           }),
           Animated.timing(driftY, {
             duration: 14000,
-            toValue: -24,
+            toValue: -12,
             useNativeDriver: true,
           }),
         ]),
@@ -124,19 +124,19 @@ const styles = StyleSheet.create({
     top: 0,
     zIndex: 1200,
   },
-  art: {borderRadius: 18, height: 390, width: 390},
+  art: {borderRadius: 9, height: 195, width: 195},
   placeholder: {
     alignItems: 'center',
     backgroundColor: colors.surface.sunken,
     justifyContent: 'center',
   },
-  mark: {color: colors.text.accent, fontSize: 44, fontWeight: '900'},
+  mark: {color: colors.text.accent, fontSize: 22, fontWeight: '900'},
   title: {
     color: colors.text.body,
-    fontSize: 28,
+    fontSize: 14,
     fontWeight: '700',
-    marginTop: 42,
-    maxWidth: 820,
+    marginTop: 21,
+    maxWidth: 410,
   },
-  hint: {color: colors.text.faint, fontSize: 16, marginTop: 10},
+  hint: {color: colors.text.faint, fontSize: 8, marginTop: 5},
 });

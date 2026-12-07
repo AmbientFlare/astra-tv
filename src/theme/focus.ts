@@ -17,7 +17,7 @@ import {colors} from './colors';
  */
 export type FocusKind = 'control' | 'card' | 'danger' | 'outline' | 'none';
 
-export const FOCUS_BORDER_WIDTH = 3;
+export const FOCUS_BORDER_WIDTH = 1.5;
 export const CARD_FOCUS_SCALE = 1.04;
 
 /** Focus arrives a little slower than it leaves, so a fast scroll stays crisp. */

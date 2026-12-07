@@ -63,10 +63,10 @@ export const ExternalSubtitleOverlay = ({
 };
 
 const SIZES: Record<SubtitleSize, {fontSize: number; lineHeight: number}> = {
-  small: {fontSize: 24, lineHeight: 31},
-  medium: {fontSize: 30, lineHeight: 38},
-  large: {fontSize: 38, lineHeight: 48},
-  extraLarge: {fontSize: 48, lineHeight: 60},
+  small: {fontSize: 12, lineHeight: 15.5},
+  medium: {fontSize: 15, lineHeight: 19},
+  large: {fontSize: 19, lineHeight: 24},
+  extraLarge: {fontSize: 24, lineHeight: 30},
 };
 
 const COLORS: Record<SubtitleColor, string> = {
@@ -103,27 +103,27 @@ const styles = StyleSheet.create({
   subtitleOverlay: {
     position: 'absolute',
     alignItems: 'center',
-    bottom: 84,
-    left: 72,
-    right: 72,
+    bottom: 42,
+    left: 36,
+    right: 36,
     zIndex: 2,
   },
   subtitleText: {
     backgroundColor: 'transparent',
     fontWeight: '600',
-    paddingHorizontal: 12,
-    paddingVertical: 5,
+    paddingHorizontal: 6,
+    paddingVertical: 2.5,
     textAlign: 'center',
     textShadowColor: '#000000',
-    textShadowOffset: {width: 0, height: 1},
-    textShadowRadius: 3,
+    textShadowOffset: {width: 0, height: 0.5},
+    textShadowRadius: 1.5,
   },
   subtitleBackground: {
     backgroundColor: 'rgba(0,0,0,0.78)',
-    borderRadius: 5,
+    borderRadius: 2.5,
     textShadowRadius: 0,
   },
   subtitleAboveControls: {
-    bottom: 240,
+    bottom: 120,
   },
 });

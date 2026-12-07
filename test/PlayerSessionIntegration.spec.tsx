@@ -1226,7 +1226,7 @@ describe('PlayerScreen native session integration', () => {
       const style = StyleSheet.flatten(
         view.getByText('First line\nSecond line').props.style,
       );
-      expect(style.fontSize).toBe(38);
+      expect(style.fontSize).toBe(19);
       expect(style.color).toBe('#FFE600');
       view.unmount();
     });

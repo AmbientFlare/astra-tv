@@ -107,23 +107,23 @@ export const EditServerAddressPage = ({
 
 const styles = StyleSheet.create({
   field: {
-    marginBottom: 14,
-    marginTop: 10,
+    marginBottom: 7,
+    marginTop: 5,
   },
   input: {
     backgroundColor: colors.surface.card,
-    borderRadius: 8,
-    minHeight: 64,
-    paddingHorizontal: 18,
+    borderRadius: 4,
+    minHeight: 32,
+    paddingHorizontal: 9,
   },
   inputText: {
     color: colors.text.primary,
-    fontSize: 24,
+    fontSize: 12,
   },
   message: {
     color: colors.text.primary,
-    fontSize: 22,
-    marginTop: 14,
+    fontSize: 11,
+    marginTop: 7,
   },
   error: {
     color: colors.text.warning,

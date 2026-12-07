@@ -15,8 +15,8 @@ describe('series unwatched badge', () => {
 
     expect(screen.getByText('12')).toBeTruthy();
     expect(style.backgroundColor).toBe('#d6232f');
-    expect(style.height).toBe(50);
-    expect(style.width).toBe(50);
+    expect(style.height).toBe(25);
+    expect(style.width).toBe(25);
     expect(style.left).toBe(0);
     expect(style.top).toBe(0);
   });

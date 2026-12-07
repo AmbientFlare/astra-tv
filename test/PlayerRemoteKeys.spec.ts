@@ -46,4 +46,12 @@ describe('classifyRemoteKey', () => {
     expect(isMenuKey('context_menu')).toBe(true);
     expect(isMenuKey('back')).toBe(false);
   });
+
+  it('reads Vega OS 1.3 raw key names like the 2.0 names', () => {
+    expect(classifyRemoteKey('enter', 0).key).toBe('select');
+    expect(classifyRemoteKey('fastforward', 0)).toMatchObject({
+      seekDirection: 1,
+      transport: true,
+    });
+  });
 });

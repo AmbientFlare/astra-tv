@@ -85,7 +85,11 @@ const ACTION_BY_KEY: Record<string, RemoteAction> = {
   back: 'back',
   context_menu: 'menu',
   down: 'down',
+  // Vega OS 1.3 sends raw key names (enter, fastforward) on RN 0.83; 2.0+
+  // sends the normalized ones (select, skip_forward).
+  enter: 'select',
   fast_forward: 'seekForward',
+  fastforward: 'seekForward',
   forward: 'seekForward',
   left: 'left',
   menu: 'menu',

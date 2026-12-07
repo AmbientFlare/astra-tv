@@ -21,10 +21,10 @@ export const AudioIdleVisual = () => {
   const [artwork, setArtwork] = useState<string[]>([]);
   const [artIndex, setArtIndex] = useState(0);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const artX = useRef(new Animated.Value(-520)).current;
-  const artY = useRef(new Animated.Value(-180)).current;
-  const metadataX = useRef(new Animated.Value(380)).current;
-  const metadataY = useRef(new Animated.Value(330)).current;
+  const artX = useRef(new Animated.Value(-260)).current;
+  const artY = useRef(new Animated.Value(-90)).current;
+  const metadataX = useRef(new Animated.Value(190)).current;
+  const metadataY = useRef(new Animated.Value(165)).current;
   const hasTrack = artwork.length > 0;
 
   const clearIdleTimer = () => {
@@ -96,10 +96,10 @@ export const AudioIdleVisual = () => {
       return;
     }
 
-    artX.setValue(-520);
-    artY.setValue(-180);
-    metadataX.setValue(380);
-    metadataY.setValue(330);
+    artX.setValue(-260);
+    artY.setValue(-90);
+    metadataX.setValue(190);
+    metadataY.setValue(165);
 
     const artDrift = Animated.loop(
       Animated.sequence([
@@ -107,13 +107,13 @@ export const AudioIdleVisual = () => {
           Animated.timing(artX, {
             duration: 16000,
             easing: Easing.linear,
-            toValue: 500,
+            toValue: 250,
             useNativeDriver: true,
           }),
           Animated.timing(artY, {
             duration: 16000,
             easing: Easing.linear,
-            toValue: -120,
+            toValue: -60,
             useNativeDriver: true,
           }),
         ]),
@@ -121,13 +121,13 @@ export const AudioIdleVisual = () => {
           Animated.timing(artX, {
             duration: 14000,
             easing: Easing.linear,
-            toValue: 430,
+            toValue: 215,
             useNativeDriver: true,
           }),
           Animated.timing(artY, {
             duration: 14000,
             easing: Easing.linear,
-            toValue: 180,
+            toValue: 90,
             useNativeDriver: true,
           }),
         ]),
@@ -135,13 +135,13 @@ export const AudioIdleVisual = () => {
           Animated.timing(artX, {
             duration: 17000,
             easing: Easing.linear,
-            toValue: -480,
+            toValue: -240,
             useNativeDriver: true,
           }),
           Animated.timing(artY, {
             duration: 17000,
             easing: Easing.linear,
-            toValue: 130,
+            toValue: 65,
             useNativeDriver: true,
           }),
         ]),
@@ -149,13 +149,13 @@ export const AudioIdleVisual = () => {
           Animated.timing(artX, {
             duration: 13000,
             easing: Easing.linear,
-            toValue: -520,
+            toValue: -260,
             useNativeDriver: true,
           }),
           Animated.timing(artY, {
             duration: 13000,
             easing: Easing.linear,
-            toValue: -180,
+            toValue: -90,
             useNativeDriver: true,
           }),
         ]),
@@ -168,13 +168,13 @@ export const AudioIdleVisual = () => {
           Animated.timing(metadataX, {
             duration: 15000,
             easing: Easing.linear,
-            toValue: -390,
+            toValue: -195,
             useNativeDriver: true,
           }),
           Animated.timing(metadataY, {
             duration: 15000,
             easing: Easing.linear,
-            toValue: 280,
+            toValue: 140,
             useNativeDriver: true,
           }),
         ]),
@@ -182,13 +182,13 @@ export const AudioIdleVisual = () => {
           Animated.timing(metadataX, {
             duration: 18000,
             easing: Easing.linear,
-            toValue: -360,
+            toValue: -180,
             useNativeDriver: true,
           }),
           Animated.timing(metadataY, {
             duration: 18000,
             easing: Easing.linear,
-            toValue: -330,
+            toValue: -165,
             useNativeDriver: true,
           }),
         ]),
@@ -196,13 +196,13 @@ export const AudioIdleVisual = () => {
           Animated.timing(metadataX, {
             duration: 14000,
             easing: Easing.linear,
-            toValue: 410,
+            toValue: 205,
             useNativeDriver: true,
           }),
           Animated.timing(metadataY, {
             duration: 14000,
             easing: Easing.linear,
-            toValue: -270,
+            toValue: -135,
             useNativeDriver: true,
           }),
         ]),
@@ -210,13 +210,13 @@ export const AudioIdleVisual = () => {
           Animated.timing(metadataX, {
             duration: 17000,
             easing: Easing.linear,
-            toValue: 380,
+            toValue: 190,
             useNativeDriver: true,
           }),
           Animated.timing(metadataY, {
             duration: 17000,
             easing: Easing.linear,
-            toValue: 330,
+            toValue: 165,
             useNativeDriver: true,
           }),
         ]),
@@ -292,11 +292,11 @@ const styles = StyleSheet.create({
     zIndex: 1000,
   },
   artFrame: {
-    borderRadius: 18,
+    borderRadius: 9,
     elevation: 8,
-    height: 390,
+    height: 195,
     overflow: 'hidden',
-    width: 390,
+    width: 195,
   },
   art: {height: '100%', width: '100%'},
   metadata: {
@@ -305,9 +305,9 @@ const styles = StyleSheet.create({
   },
   title: {
     color: colors.text.primary,
-    fontSize: 30,
+    fontSize: 15,
     fontWeight: '700',
-    maxWidth: 760,
+    maxWidth: 380,
   },
-  artist: {color: colors.text.faint, fontSize: 20, marginTop: 8, maxWidth: 760},
+  artist: {color: colors.text.faint, fontSize: 10, marginTop: 4, maxWidth: 380},
 });
