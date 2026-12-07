@@ -4,8 +4,8 @@ import type {StyleProp, ViewStyle} from 'react-native';
 import AstraRailNative from './AstraRailSpec';
 import {railCommands} from './AstraRailCommands';
 
-export const RAIL_COLLAPSED = 30;
-export const RAIL_EXPANDED = 110;
+export const RAIL_COLLAPSED = 64;
+export const RAIL_EXPANDED = 228;
 
 /** One rail destination; matches the app's RailItem. */
 export interface RailItemLike {

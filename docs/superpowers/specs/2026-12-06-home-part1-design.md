@@ -117,7 +117,7 @@ The owner was open to a full rewrite if it were faster and lighter. C was reject
    │● │ Recently Added Movies                                        │
    │⚙ │ ┌──┐┌──┐┌──┐┌──┐┌──┐┌──┐┌──┐┌──┐┌──┐┌──┐                   │
 540└──┴─────────────────────────────────────────────────────────────┘
-  rail 30 dp collapsed / 110 dp expanded, which overlays the content
+  rail: a floating panel, 56 dp collapsed / 220 dp expanded, which overlays the content
 ```
 
 The safe zone is applied at the root: 24 dp left and right, 16 dp top and bottom. The rail sits inside it.
@@ -161,8 +161,9 @@ The safe zone is applied at the root: 24 dp left and right, 16 dp top and bottom
    Requests are sized to the card: Jellyfin `fillWidth` and `fillHeight` at 2× the dp size, `quality=80`. Full-size posters are never decoded.
 
 3. **`<AstraRail>`** is the left rail, a **focusable** native view. It owns:
-   - **Collapsed state:** 30 dp wide, monochrome icons only.
-   - **Expanding:** it opens to 110 dp when focus enters. The expansion is a clip and translate animation of about 180 ms on the native animator. The panel **overlays** the rows, with a background panel and a scrim over the content, so nothing re-lays-out.
+   - **Shape (revised 2026-12-06 after the owner viewed it on a 30-inch TV from 7 ft):** a self-contained rounded panel (18 dp radius, 1 dp hairline border) that floats 8 dp in from the safe zone, is sized to its items and centred vertically. A hairline divides the main and bottom groups. Rows are 40 dp, shrinking to no less than 30 dp only when the items cannot fit. Icons are 24 dp, labels 16 dp. The view is 228 dp wide (`RAIL_EXPANDED`), and the content leaves 64 dp (`RAIL_COLLAPSED`) for it.
+   - **Collapsed state:** 56 dp wide, monochrome icons only.
+   - **Expanding:** it opens to 220 dp when focus enters. The expansion is a clip and translate animation of about 180 ms on the native animator. The panel **overlays** the rows, with a background panel and a scrim over the content, so nothing re-lays-out.
    - **Up and Down inside the rail:** handled natively, with its own focus highlight. JavaScript is not involved.
    - **Select:** emits `onSelect(id)` and collapses.
    - **Right or Back:** emits `onExit` and collapses. React Native then returns focus to the remembered card.

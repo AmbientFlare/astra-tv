@@ -65,6 +65,15 @@ struct RailEntry {
   std::string shownLabel;
 };
 
+// Where the floating panel and its rows sit, in dp.
+struct RailGeometry {
+  float row{0};     // row pitch
+  float gap{0};     // between the main and bottom groups
+  float top{0};     // panel top
+  float height{0};  // panel height
+  int firstBottom{0};
+};
+
 // Everything one <AstraRail> draws, keyed by its root view.
 struct RailState {
   Ptr<IView> root;
@@ -78,7 +87,7 @@ struct RailState {
   std::string accent{"#7B61FF"};
   std::string profileName;
   std::string profileAvatarUrl;
-  float expandedWidth{110};
+  float expandedWidth{228};
 
   // `highlight` is the item the D-pad is on; it only shows while open.
   int highlight{0};
@@ -138,6 +147,7 @@ struct AstraRailViewManager
   void parseItems(RailState& s);
   void layout(RailState& s);
   void layoutLabels(RailState& s);
+  RailGeometry geometry(RailState const& s, float k) const;
   float rowCenter(RailState const& s, int index, float k) const;
   void setOpen(RailState& s, bool open);
   void moveHighlight(RailState& s, int step);

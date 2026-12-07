@@ -61,19 +61,27 @@ using KeyState = apmf::iface::com::amazon::kepler::input::events::KeyState;
 namespace {
 
 // Sizes in dp; multiplied by the rail's dp-to-pixel scale when drawn.
-constexpr float kCollapsed = 30.0f;  // RAIL_COLLAPSED in JS
-constexpr float kRow = 24.0f;
-constexpr float kEdge = 6.0f;  // space above the first and below the last row
-constexpr float kIcon = 12.0f;
-constexpr float kIconX = 15.0f;  // icon centre, in the collapsed strip
+// The rail is a self-contained panel that floats kMargin in from the view's
+// left edge, sized to its items and centred vertically. Sized to be read on
+// a small TV from across a room.
+constexpr float kMargin = 8.0f;
+constexpr float kCollapsed = 56.0f;  // panel width; RAIL_COLLAPSED is this + kMargin
+constexpr float kMarginY = 8.0f;  // the panel never comes closer to the top or bottom
+constexpr float kRow = 40.0f;  // row pitch, shrunk only when the items cannot fit
+constexpr float kMinRow = 30.0f;
+constexpr float kEdge = 10.0f;  // panel padding above the first and below the last row
+constexpr float kGroupGap = 13.0f;  // between the main and bottom groups, with a divider
+constexpr float kRadius = 18.0f;
+constexpr float kIcon = 24.0f;
+constexpr float kIconX = kMargin + kCollapsed / 2;  // icon centre
 constexpr float kStroke = 2.0f;  // in the icons' 24-unit grid
-constexpr float kLabelX = 30.0f;
-constexpr float kLabelSlide = 8.0f;  // labels slide in from the left this far
-constexpr float kLabelFont = 8.5f;
-constexpr float kHighlightInset = 3.0f;
-constexpr float kHighlightRadius = 4.0f;
-constexpr float kActiveBar = 2.0f;
-constexpr float kBadgeRadius = 2.5f;
+constexpr float kLabelX = kMargin + kCollapsed;
+constexpr float kLabelSlide = 10.0f;  // labels slide in from the left this far
+constexpr float kLabelFont = 16.0f;
+constexpr float kHighlightInset = 6.0f;
+constexpr float kHighlightRadius = 10.0f;
+constexpr float kActiveBar = 3.0f;
+constexpr float kBadgeRadius = 4.5f;
 constexpr int kOpenMs = 180;
 // Rails detached from the window wait here in case they come back; past
 // this many, the oldest are freed.
@@ -81,7 +89,8 @@ constexpr std::size_t kMaxParked = 2;
 
 Color const kPanel{0x0B / 255.0f, 0x0D / 255.0f, 0x12 / 255.0f, 0.94f};
 Color const kPanelOpen{0x0B / 255.0f, 0x0D / 255.0f, 0x12 / 255.0f, 0.98f};
-Color const kIconIdle{1, 1, 1, 0.62f};
+Color const kIconIdle{1, 1, 1, 0.72f};
+Color const kBorder{1, 1, 1, 0.10f};
 Color const kWhite{1, 1, 1, 1};
 Color const kOk{0x22 / 255.0f, 0xC5 / 255.0f, 0x5E / 255.0f, 1};
 Color const kWarn{0xF5 / 255.0f, 0x9E / 255.0f, 0x0B / 255.0f, 1};
@@ -326,7 +335,7 @@ Ptr<IPropsRegistry> AstraRailViewManager::registerProps(
     builder->stringPropWithDefault(name, "");
   }
   builder->stringPropWithDefault("accent", "#7B61FF");
-  builder->doublePropWithDefault("expandedWidth", 110);
+  builder->doublePropWithDefault("expandedWidth", 228);
   return builder->build();
 }
 
@@ -354,8 +363,8 @@ void AstraRailViewManager::updateProps(View<IView> view,
     } else if (key == "profileAvatarUrl") {
       s->profileAvatarUrl = str("");
     } else if (key == "expandedWidth") {
-      double const w = unset ? 110.0 : props->getDouble(key);
-      s->expandedWidth = w > kCollapsed ? static_cast<float>(w) : 110.0f;
+      double const w = unset ? 228.0 : props->getDouble(key);
+      s->expandedWidth = w > kMargin + kCollapsed ? static_cast<float>(w) : 228.0f;
     }
   }
   if (s->itemsText != oldItems || s->profileName != oldProfile) {
@@ -437,29 +446,28 @@ void AstraRailViewManager::parseItems(RailState& s) {
   }
 }
 
+RailGeometry AstraRailViewManager::geometry(RailState const& s,
+                                          float k) const {
+  RailGeometry g;
+  int count = static_cast<int>(s.items.size());
+  int bottomCount = 0;
+  for (auto const& item : s.items) bottomCount += item.bottom ? 1 : 0;
+  g.gap = bottomCount > 0 && bottomCount < count ? kGroupGap : 0;
+  float const height = s.size.height / k;
+  float const room = height - 2 * kMarginY - 2 * kEdge - g.gap;
+  g.row = count > 0 ? std::max(kMinRow, std::min(kRow, room / count)) : kRow;
+  g.height = 2 * kEdge + g.gap + g.row * count;
+  g.top = std::max(0.0f, (height - g.height) / 2);
+  g.firstBottom = count - bottomCount;
+  return g;
+}
+
 float AstraRailViewManager::rowCenter(RailState const& s, int index,
                                       float k) const {
-  int mainCount = 0;
-  for (auto const& item : s.items) mainCount += item.bottom ? 0 : 1;
-  int const bottomCount = static_cast<int>(s.items.size()) - mainCount;
-  float const height = s.size.height / k;
-  // The main group hangs from the top and the bottom group sits on the
-  // bottom; when they would meet, the bottom group follows the main one.
-  float const mainEnd = kEdge + kRow * mainCount;
-  float const bottomStart =
-      std::max(mainEnd, height - kEdge - kRow * bottomCount);
-  int mainSeen = 0;
-  int bottomSeen = 0;
-  for (int i = 0; i < index; ++i) {
-    if (s.items[i].bottom) {
-      ++bottomSeen;
-    } else {
-      ++mainSeen;
-    }
-  }
-  float const top = s.items[index].bottom ? bottomStart + kRow * bottomSeen
-                                          : kEdge + kRow * mainSeen;
-  return (top + kRow / 2) * k;
+  RailGeometry const g = geometry(s, k);
+  // Bottom items come after the main ones in the list JS sends.
+  float const gap = s.items[index].bottom ? g.gap : 0;
+  return (g.top + kEdge + gap + g.row * index + g.row / 2) * k;
 }
 
 // ---- Layout ---------------------------------------------------------------
@@ -485,8 +493,7 @@ void AstraRailViewManager::layout(RailState& s) {
                width));
       item.shownLabel = item.label;
     }
-    float const h = kRow * k;
-    item.text->setSize({width, h});
+    item.text->setSize({width, geometry(s, k).row * k});
   }
   layoutLabels(s);
   s.layer->invalidate();
@@ -498,9 +505,10 @@ void AstraRailViewManager::layoutLabels(RailState& s) {
     auto const& item = s.items[i];
     if (!item.text) continue;
     float const x = (kLabelX - kLabelSlide * (1 - s.t)) * k;
-    float const y = rowCenter(s, static_cast<int>(i), k) - kRow * k / 2;
+    float const row = geometry(s, k).row;
+    float const y = rowCenter(s, static_cast<int>(i), k) - row * k / 2;
     // Text centres itself on the row by its own height, roughly a line.
-    item.text->setOffset({x, y + (kRow - kLabelFont * 1.3f) * k / 2});
+    item.text->setOffset({x, y + (row - kLabelFont * 1.3f) * k / 2});
     item.text->setOpacity(s.t);
     show(item.text, s.t > 0.01f);
   }
@@ -606,8 +614,12 @@ void AstraRailViewManager::draw(IView* key, View<ICanvas> canvas) {
   RailState* s = find(key);
   if (!s || s->size.width <= 0 || s->size.height <= 0) return;
   float const k = scaleOf(*s);
-  float const h = s->size.height;
-  float const panelW = lerp(kCollapsed, s->expandedWidth, s->t) * k;
+  RailGeometry const g = geometry(*s, k);
+  float const panelW =
+      lerp(kCollapsed, s->expandedWidth - kMargin, s->t) * k;
+  float const left = kMargin * k;
+  float const top = g.top * k;
+  float const bottom = (g.top + g.height) * k;
   Color const accent = parseColor(s->accent, Color{0x7B / 255.0f,
                                                    0x61 / 255.0f, 1, 1});
 
@@ -619,17 +631,35 @@ void AstraRailViewManager::draw(IView* key, View<ICanvas> canvas) {
     return paint;
   };
   Color panel = s->t > 0 ? kPanelOpen : kPanel;
-  canvas->drawRect(Rect{0, 0, panelW, h}, fill(panel));
+  float const radius = kRadius * k;
+  RRect const body{Rect{left, top, left + panelW, bottom},
+                   Point{radius, radius}, Point{radius, radius},
+                   Point{radius, radius}, Point{radius, radius}};
+  canvas->drawRRect(body, fill(panel));
+  auto const edge = graphicsModule_->makePaint();
+  edge->setStyle(PaintStyle::STROKE);
+  edge->setAntiAlias(true);
+  edge->setStrokeWidth(1.0f * k);
+  edge->setColor(kBorder);
+  canvas->drawRRect(body, edge);
+  if (g.gap > 0) {
+    float const y = (g.top + kEdge + g.row * g.firstBottom + g.gap / 2) * k;
+    float const pad = 12.0f * k;
+    canvas->drawRect(Rect{left + pad, y - 0.5f * k, left + panelW - pad,
+                          y + 0.5f * k},
+                     fill(kBorder));
+  }
 
   // The D-pad highlight shows only while the rail is open.
   if (s->focused && s->t > 0 && !s->items.empty()) {
     float const cy = rowCenter(*s, s->highlight, k);
     float const inset = kHighlightInset * k;
-    float const half = (kRow / 2 - 2) * k;
+    float const half = (g.row / 2 - 3) * k;
     float const r = kHighlightRadius * k;
     Color glow = accent;
     glow.a = s->t;
-    RRect const box{Rect{inset, cy - half, panelW - inset, cy + half},
+    RRect const box{Rect{left + inset, cy - half, left + panelW - inset,
+                         cy + half},
                     Point{r, r}, Point{r, r}, Point{r, r}, Point{r, r}};
     canvas->drawRRect(box, fill(glow));
   }
@@ -649,9 +679,14 @@ void AstraRailViewManager::draw(IView* key, View<ICanvas> canvas) {
     bool const lit = s->focused && s->t > 0 &&
                      static_cast<int>(i) == s->highlight;
     if (active) {
-      float const half = (kRow / 2 - 5) * k;
-      canvas->drawRect(Rect{0, cy - half, kActiveBar * k, cy + half},
-                       fill(accent));
+      // A short accent bar just inside the panel's left edge.
+      float const half = (g.row / 2 - 10) * k;
+      float const x = left + 4 * k;
+      float const r = kActiveBar * k / 2;
+      canvas->drawRRect(RRect{Rect{x, cy - half, x + kActiveBar * k, cy + half},
+                              Point{r, r}, Point{r, r}, Point{r, r},
+                              Point{r, r}},
+                        fill(accent));
     }
     stroke->setColor(active || lit ? kWhite : kIconIdle);
     canvas->save();
@@ -659,7 +694,7 @@ void AstraRailViewManager::draw(IView* key, View<ICanvas> canvas) {
     canvas->drawPath(iconPath(*s, item.icon, iconPx), stroke);
     canvas->restore();
     if (item.badge == "ok" || item.badge == "warn") {
-      canvas->drawCircle(Point{(kIconX + 5) * k, cy - 5 * k},
+      canvas->drawCircle(Point{(kIconX + 10) * k, cy - 9 * k},
                          kBadgeRadius * k,
                          fill(item.badge == "ok" ? kOk : kWarn));
     }

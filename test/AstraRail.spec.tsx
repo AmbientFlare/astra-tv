@@ -48,9 +48,10 @@ const renderRail = (h = handlers(), ref?: React.Ref<AstraRailHandle>) =>
 describe('AstraRail', () => {
   afterEach(() => jest.restoreAllMocks());
 
-  it('has the collapsed and expanded widths from the spec', () => {
-    expect(RAIL_COLLAPSED).toBe(30);
-    expect(RAIL_EXPANDED).toBe(110);
+  it('is sized to read from across a room', () => {
+    // An 8 dp gap, then a floating 56 dp panel that opens to 220 dp.
+    expect(RAIL_COLLAPSED).toBe(64);
+    expect(RAIL_EXPANDED).toBe(228);
   });
 
   it('serialises the items to the native prop in order', () => {
@@ -66,7 +67,7 @@ describe('AstraRail', () => {
     expect(props.accent).toBe('#7B61FF');
     expect(props.profileName).toBe('Invented Person');
     expect(props.profileAvatarUrl).toBe('https://x/u/1/Images/Primary');
-    expect(props.expandedWidth).toBe(110);
+    expect(props.expandedWidth).toBe(228);
     expect(props.focusable).toBe(true);
     expect(props.accessibilityRole).toBeUndefined();
   });
@@ -83,7 +84,7 @@ describe('AstraRail', () => {
         left: 0,
         top: 0,
         bottom: 0,
-        width: 110,
+        width: 228,
       }),
     );
   });
