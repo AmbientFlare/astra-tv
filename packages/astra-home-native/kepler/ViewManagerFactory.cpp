@@ -1,6 +1,7 @@
 #include "ViewManagerFactory.h"
 
 #include "card/AstraCardArtViewManager.h"
+#include "guide/AstraGuideGridViewManager.h"
 #include "rail/AstraRailViewManager.h"
 #include "stage/AstraStageViewManager.h"
 
@@ -30,6 +31,9 @@ apmf::Ptr<IViewManager> ViewManagerFactory::makeViewManager(
   }
   if (name == "AstraStage") {
     return apmf::Ptr<AstraStageViewManager>::Make(viewModule, graphicsModule);
+  }
+  if (name == "AstraGuideGrid") {
+    return apmf::Ptr<AstraGuideGridViewManager>::Make(viewModule, graphicsModule);
   }
   throw apmf::InvalidArgumentError("Unknown Astra native component");
 }

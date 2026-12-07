@@ -22,6 +22,10 @@ describe('native view event names', () => {
   it.each([
     ['AstraRailSpec', ['onSelect', 'onExit', 'onExpandedChange']],
     ['AstraStageSpec', ['onFullyDrawn']],
+    [
+      'AstraGuideGridSpec',
+      ['onFocusProgram', 'onSelectProgram', 'onNeedRange', 'onExit'],
+    ],
   ])('%s registers each event as top + its name', (spec, names) => {
     const expected: Direct = {};
     for (const name of names) {

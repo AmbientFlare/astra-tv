@@ -16,3 +16,15 @@ export type {
 export {AstraRail, RAIL_COLLAPSED, RAIL_EXPANDED} from './AstraRail';
 export type {AstraRailHandle, AstraRailProps, RailItemLike} from './AstraRail';
 export {railCommands} from './AstraRailCommands';
+export {AstraGuideGrid} from './AstraGuideGrid';
+export type {
+  AstraGuideGridHandle,
+  AstraGuideGridProps,
+  GuideGridCell,
+  GuideGridChannel,
+  GuideGridExitDirection,
+  GuideGridProgramEvent,
+  GuideGridRangeEvent,
+  GuideGridTimeLabel,
+} from './AstraGuideGrid';
+export {guideGridCommands} from './AstraGuideGridCommands';

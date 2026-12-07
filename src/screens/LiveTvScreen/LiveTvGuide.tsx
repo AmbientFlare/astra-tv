@@ -1,17 +1,16 @@
-/**
- * The Live TV guide grid: channels down the side, time across the top.
- *
- * The grid is one focus target, and the remote moves a cursor through it in
- * code. Rows that each scroll sideways on their own fall out of line with
- * each other on a TV, and native focus picks odd neighbours between cells of
- * different widths. The header above keeps ordinary focus; Up from the first
- * row goes back to it.
- */
+/** Native guide grid with a small React Native data and recording adapter. */
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Image, LayoutChangeEvent, StyleSheet, Text, View} from 'react-native';
-import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
-import {FocusableItem} from '../../components/FocusableItem';
-import {RemoteAction, useRemoteInput} from '../../hooks/useRemoteInput';
+import {StyleSheet, View} from 'react-native';
+import {AstraGuideGrid} from '@astra/home-native';
+import type {
+  AstraGuideGridHandle,
+  GuideGridCell,
+  GuideGridChannel,
+  GuideGridExitDirection,
+  GuideGridProgramEvent,
+  GuideGridRangeEvent,
+  GuideGridTimeLabel,
+} from '@astra/home-native';
 import {
   cancelRecording,
   cancelSeriesRecording,
@@ -24,72 +23,53 @@ import {
   recordProgram,
 } from '../../services/jellyfin/liveTv';
 import {t} from '../../i18n';
+import {colors} from '../../theme';
+import {GuidePreview} from './GuidePreview';
 import {RecordAction, RecordPanel} from './RecordPanel';
 import {
-  cellIndexAt,
-  firstVisibleRowFor,
-  floorToSlot,
-  GUIDE_HORIZON_MS,
+  buildGuideCells,
+  GUIDE_CHANNEL_PAGE,
   GUIDE_WINDOW_MS,
   GuideCell,
-  moveHorizontally,
-  rowBlocks,
-  rowCells,
-  slotMarks,
-  windowFor,
-} from './guideLayout';
-import {colors, focusStyles} from '../../theme';
+  GuideRange,
+} from './guideWindow';
 
 interface Props {
   /** Whether selecting a programme that has not started offers to record it. */
   canRecord?: boolean;
   channels: LiveTvChannel[];
+  totalChannels?: number;
   hasTVPreferredFocus?: boolean;
   /** The channel to start on, such as the one last watched. */
   initialChannelId?: string;
   now: number;
-  /** Asks the list for its next page when the cursor nears the end. */
+  /** Asks the screen for its next channel page when the requested range needs it. */
   onNeedMore: () => void;
   onSelectChannel: (channel: LiveTvChannel) => void;
   session: LiveTvSession;
+  headerFocusRef?: React.RefObject<any>;
 }
 
-const CHANNEL_COLUMN = 110;
-const ROW_HEIGHT = 38;
-const RULER_HEIGHT = 18;
-
-// Guide data is fetched a block of hours at a time, aligned to the clock so
-// the blocks line up whatever time the guide opens.
-const TIME_BLOCK_MS = 6 * 60 * 60 * 1000;
-const CHANNELS_PER_REQUEST = 20;
-
-// How many rows past the screen to fetch ahead, and how close to the end of
-// the loaded channels the cursor gets before the next page is asked for.
+const GUIDE_HORIZON_MS = 24 * 60 * 60 * 1000;
+const GUIDE_REQUEST_BLOCK_MS = 6 * 60 * 60 * 1000;
 const ROW_PREFETCH = 4;
-const PAGE_AHEAD_ROWS = 10;
-
-// The key press that moves focus into the grid can reach the grid as well.
-// Ignore arrows for a moment after it gains focus so it does not also move.
-const FOCUS_SETTLE_MS = 300;
-
-// A block that fails to load is asked for again after each of these waits. A
-// server that is briefly unreachable then fills in on its own; one that stays
-// down is given up on, and shown as having no guide information.
-const RETRY_DELAYS_MS = [4000, 15000];
-// A block that was given up on is asked for once more when the viewer moves
-// in the guide with it in view this much later.
-const GIVEN_UP_RETRY_MS = 60000;
-
-// Guide data is kept only for channels this many rows either side of the
-// screen. Further away it is dropped and fetched again on the way back, so a
-// long lineup scrolled end to end does not hold every channel's day in memory.
+const MAX_CHANNEL_WINDOW = GUIDE_CHANNEL_PAGE + 2 * ROW_PREFETCH;
+const MAX_TIME_WINDOW_MS = 2 * GUIDE_REQUEST_BLOCK_MS;
 const KEEP_ROWS = 60;
+const RETRY_DELAYS_MS = [4000, 15000];
+const GIVEN_UP_RETRY_MS = 60000;
+const PREVIEW_DEBOUNCE_MS = 120;
 
 type BlockState =
   | {status: 'loading'; attempts: number}
   | {status: 'done'}
-  /** Failed; asked for again once `retryAt` passes. */
   | {status: 'retrying' | 'givenUp'; attempts: number; retryAt: number};
+
+interface PreviewState {
+  channel: LiveTvChannel | null;
+  program: LiveTvProgram | null;
+  loading: boolean;
+}
 
 const blockKey = (channelId: string, blockStart: number) =>
   `${channelId}:${blockStart}`;
@@ -104,132 +84,172 @@ const mergePrograms = (
     (existing ?? []).map((program) => [program.id, program]),
   );
   incoming.forEach((program) => byId.set(program.id, program));
+  return [...byId.values()].sort(
+    (left, right) => left.startTime - right.startTime,
+  );
+};
 
-  return [...byId.values()].sort((a, b) => a.startTime - b.startTime);
+const initialRange = (
+  channels: LiveTvChannel[],
+  totalChannels: number,
+  initialChannelId: string | undefined,
+  start: number,
+  end: number,
+): GuideRange => {
+  const selectedIndex = Math.max(
+    0,
+    channels.findIndex((channel) => channel.id === initialChannelId),
+  );
+  return {
+    channelStart: 0,
+    channelEnd: Math.min(
+      totalChannels,
+      Math.max(GUIDE_CHANNEL_PAGE, selectedIndex + 1),
+    ),
+    timeStart: start,
+    timeEnd: Math.min(end, start + GUIDE_WINDOW_MS),
+  };
 };
 
 export const LiveTvGuide = ({
   canRecord = false,
   channels,
+  totalChannels = channels.length,
   hasTVPreferredFocus,
   initialChannelId,
   now,
   onNeedMore,
   onSelectChannel,
   session,
+  headerFocusRef,
 }: Props) => {
-  const guideStart = floorToSlot(now);
+  const guideStart = Math.floor(now / (30 * 60 * 1000)) * (30 * 60 * 1000);
   const guideEnd = guideStart + GUIDE_HORIZON_MS;
-
-  const [size, setSize] = useState({height: 0, width: 0});
-  const [isFocused, setFocused] = useState(false);
-  const focusedAt = useRef(0);
-  const [cursor, setCursor] = useState(() => ({
-    anchor: now,
-    firstRow: 0,
-    row: Math.max(
-      0,
-      channels.findIndex((channel) => channel.id === initialChannelId),
-    ),
-    windowStart: guideStart,
-  }));
   const [programs, setPrograms] = useState<Record<string, LiveTvProgram[]>>({});
-  // Which channel and time blocks have been asked for, and which answered.
-  const blocks = useRef(new Map<string, BlockState>());
-  const [, setBlocksVersion] = useState(0);
-  // Bumped to fetch the rows on screen again: after a recording change, and
-  // when a failed block is due another try.
-  const [refreshCount, setRefreshCount] = useState(0);
-  const retryTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    const timers = retryTimers.current;
-
-    return () => {
-      mounted.current = false;
-      timers.forEach((timer) => clearTimeout(timer));
-      timers.clear();
-    };
-  }, []);
+  const [range, setRange] = useState<GuideRange>(() =>
+    initialRange(
+      channels,
+      totalChannels,
+      initialChannelId,
+      guideStart,
+      guideEnd,
+    ),
+  );
+  const rangeRef = useRef(range);
+  rangeRef.current = range;
+  const [focusedChannelIndex, setFocusedChannelIndex] = useState(() =>
+    Math.max(
+      0,
+      channels.findIndex(({id}) => id === initialChannelId),
+    ),
+  );
+  const [preview, setPreview] = useState<PreviewState>({
+    channel: null,
+    program: null,
+    loading: false,
+  });
   const [recordTarget, setRecordTarget] = useState<{
     channel: LiveTvChannel;
     program: LiveTvProgram;
   } | null>(null);
-  const gridRef = useRef<any>(null);
+  const [refreshCount, setRefreshCount] = useState(0);
+  const blocks = useRef(new Map<string, BlockState>());
+  const retryTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const mounted = useRef(true);
+  const gridRef = useRef<AstraGuideGridHandle | null>(null);
+  const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cellMapRef = useRef(new Map<string, GuideCell>());
+  const programsRef = useRef(programs);
+  const channelsRef = useRef(channels);
+  programsRef.current = programs;
+  channelsRef.current = channels;
 
-  const visibleRows = Math.max(
-    1,
-    Math.floor((size.height - RULER_HEIGHT) / ROW_HEIGHT),
-  );
-  const gridWidth = Math.max(1, size.width - CHANNEL_COLUMN);
-  const pxPerMs = gridWidth / GUIDE_WINDOW_MS;
+  useEffect(() => {
+    mounted.current = true;
+    const timers = retryTimers.current;
+    return () => {
+      mounted.current = false;
+      timers.forEach(clearTimeout);
+      timers.clear();
+      if (previewTimer.current) clearTimeout(previewTimer.current);
+    };
+  }, []);
 
-  // The clock moving on can leave the cursor or window on a past half hour.
-  const anchor = Math.max(cursor.anchor, guideStart);
-  const windowStart = windowFor(cursor.windowStart, anchor, guideStart);
-  const row = Math.min(cursor.row, Math.max(0, channels.length - 1));
-  const firstRow = firstVisibleRowFor(cursor.firstRow, row, visibleRows);
-  const windowEnd = windowStart + GUIDE_WINDOW_MS;
-
-  // A new filter is a new list: start again at the top, at now.
+  // A new filter resets channel and time bounds. A half-hour tick advances the
+  // start of the valid grid, while preserving any range already loaded ahead.
   const firstChannelId = channels[0]?.id;
   const listStart = useRef(firstChannelId);
   useEffect(() => {
-    if (listStart.current === firstChannelId) {
+    if (listStart.current !== firstChannelId) {
+      listStart.current = firstChannelId;
+      blocks.current.clear();
+      setPrograms({});
+      setRange(
+        initialRange(
+          channels,
+          totalChannels,
+          initialChannelId,
+          guideStart,
+          guideEnd,
+        ),
+      );
+      setFocusedChannelIndex(
+        Math.max(
+          0,
+          channels.findIndex(({id}) => id === initialChannelId),
+        ),
+      );
       return;
     }
+    setRange((current) => ({
+      ...current,
+      timeStart: guideStart,
+      timeEnd: Math.max(
+        guideStart,
+        Math.min(
+          guideEnd,
+          Math.max(current.timeEnd, guideStart + GUIDE_WINDOW_MS),
+        ),
+      ),
+    }));
+  }, [
+    channels,
+    firstChannelId,
+    guideEnd,
+    guideStart,
+    initialChannelId,
+    totalChannels,
+  ]);
 
-    listStart.current = firstChannelId;
-    setCursor({
-      anchor: Date.now(),
-      firstRow: 0,
-      row: 0,
-      windowStart: floorToSlot(Date.now()),
-    });
-  }, [firstChannelId]);
-
-  const programsFor = useCallback(
-    (channel: LiveTvChannel) => {
-      const loaded = programs[channel.id];
-
-      if (loaded) {
-        return loaded;
-      }
-
-      // The channel list already knows now and next; show those until the
-      // guide answers.
-      return [channel.current, channel.next].filter(
-        (program): program is LiveTvProgram => Boolean(program),
-      );
-    },
-    [programs],
-  );
+  // Keep requesting channel pages up to the native grid's requested range.
+  useEffect(() => {
+    if (range.channelEnd > channels.length && channels.length < totalChannels) {
+      onNeedMore();
+    }
+  }, [channels.length, onNeedMore, range.channelEnd, totalChannels]);
 
   const timeBlocks = useMemo(() => {
     const starts: number[] = [];
-
     for (
-      let start = Math.floor(windowStart / TIME_BLOCK_MS) * TIME_BLOCK_MS;
-      start < windowEnd;
-      start += TIME_BLOCK_MS
-    ) {
+      let start =
+        Math.floor(range.timeStart / GUIDE_REQUEST_BLOCK_MS) *
+        GUIDE_REQUEST_BLOCK_MS;
+      start < range.timeEnd;
+      start += GUIDE_REQUEST_BLOCK_MS
+    )
       starts.push(start);
-    }
-
     return starts;
-  }, [windowEnd, windowStart]);
+  }, [range.timeEnd, range.timeStart]);
 
-  // Fetch the guide for the rows on screen and a few past them.
+  // Fetch channel/time blocks on demand. Retry intervals, per-block cache, and
+  // off-screen eviction retain the old screen's bounded loading behavior.
   useEffect(() => {
     const rows = channels.slice(
-      Math.max(0, firstRow - ROW_PREFETCH),
-      firstRow + visibleRows + ROW_PREFETCH,
+      range.channelStart,
+      Math.min(channels.length, range.channelEnd),
     );
-
     const due = (id: string, blockStart: number) => {
       const state = blocks.current.get(blockKey(id, blockStart));
-
       return (
         !state ||
         ((state.status === 'retrying' || state.status === 'givenUp') &&
@@ -238,47 +258,36 @@ export const LiveTvGuide = ({
     };
 
     timeBlocks.forEach((blockStart) => {
-      const missing = rows
-        .map((channel) => channel.id)
-        .filter((id) => due(id, blockStart));
-
-      for (
-        let index = 0;
-        index < missing.length;
-        index += CHANNELS_PER_REQUEST
-      ) {
-        const ids = missing.slice(index, index + CHANNELS_PER_REQUEST);
-        // Each request is one state object shared by its channels, so a
-        // block that was dropped or asked for again in the meantime is told
-        // apart from this one when the answer comes.
+      const ids = rows.map(({id}) => id).filter((id) => due(id, blockStart));
+      for (let offset = 0; offset < ids.length; offset += GUIDE_CHANNEL_PAGE) {
+        const batch = ids.slice(offset, offset + GUIDE_CHANNEL_PAGE);
         const loading: BlockState = {
           status: 'loading',
           attempts: Math.max(
-            ...ids.map((id) => {
-              const state = blocks.current.get(blockKey(id, blockStart));
-              return state && 'attempts' in state ? state.attempts : 0;
+            ...batch.map((id) => {
+              const current = blocks.current.get(blockKey(id, blockStart));
+              return current && 'attempts' in current ? current.attempts : 0;
             }),
           ),
         };
-        ids.forEach((id) =>
+        batch.forEach((id) =>
           blocks.current.set(blockKey(id, blockStart), loading),
         );
-        const settle = (state: BlockState) => {
-          ids.forEach((id) => {
-            const key = blockKey(id, blockStart);
-            if (blocks.current.get(key) === loading) {
-              blocks.current.set(key, state);
+        const settle = (state: BlockState) =>
+          batch.forEach((id) => {
+            if (blocks.current.get(blockKey(id, blockStart)) === loading) {
+              blocks.current.set(blockKey(id, blockStart), state);
             }
           });
-        };
-
-        getGuidePrograms(session, ids, blockStart, blockStart + TIME_BLOCK_MS)
+        const requestStart = Math.max(guideStart, blockStart);
+        const requestEnd = Math.min(
+          guideEnd,
+          blockStart + GUIDE_REQUEST_BLOCK_MS,
+        );
+        getGuidePrograms(session, batch, requestStart, requestEnd)
           .then((result) => {
-            if (!mounted.current) {
-              return;
-            }
-            // Channels dropped for being far off screen stay dropped.
-            const wanted = ids.filter(
+            if (!mounted.current) return;
+            const wanted = batch.filter(
               (id) => blocks.current.get(blockKey(id, blockStart)) === loading,
             );
             settle({status: 'done'});
@@ -292,160 +301,335 @@ export const LiveTvGuide = ({
           })
           .catch((error) => {
             console.warn('[Astra] Unable to load the guide:', error);
-            if (!mounted.current) {
-              return;
-            }
+            if (!mounted.current) return;
             const attempts = loading.attempts + 1;
             const delay = RETRY_DELAYS_MS[attempts - 1];
-
             if (delay === undefined) {
-              // Shown as no guide information rather than retried in a loop.
               settle({
                 status: 'givenUp',
                 attempts,
                 retryAt: Date.now() + GIVEN_UP_RETRY_MS,
               });
-              return;
+            } else {
+              settle({
+                status: 'retrying',
+                attempts,
+                retryAt: Date.now() + delay,
+              });
+              const timer = setTimeout(() => {
+                retryTimers.current.delete(timer);
+                setRefreshCount((count) => count + 1);
+              }, delay);
+              retryTimers.current.add(timer);
             }
-
-            settle({status: 'retrying', attempts, retryAt: Date.now() + delay});
-            const timer = setTimeout(() => {
-              retryTimers.current.delete(timer);
-              setRefreshCount((count) => count + 1);
-            }, delay);
-            retryTimers.current.add(timer);
           })
           .finally(() => {
-            if (mounted.current) {
-              setBlocksVersion((version) => version + 1);
-            }
+            if (mounted.current) setRefreshCount((count) => count + 1);
           });
       }
     });
-  }, [channels, firstRow, refreshCount, session, timeBlocks, visibleRows]);
+  }, [
+    channels,
+    guideEnd,
+    guideStart,
+    range.channelEnd,
+    range.channelStart,
+    refreshCount,
+    session,
+    timeBlocks,
+  ]);
 
-  // Drop the guide for channels far from the screen.
   useEffect(() => {
     const keep = new Set(
       channels
         .slice(
-          Math.max(0, firstRow - KEEP_ROWS),
-          firstRow + visibleRows + KEEP_ROWS,
+          Math.max(0, range.channelStart - KEEP_ROWS),
+          Math.min(channels.length, range.channelEnd + KEEP_ROWS),
         )
-        .map((channel) => channel.id),
+        .map(({id}) => id),
     );
-
+    const keepTimeStart = Math.max(
+      guideStart,
+      range.timeStart - GUIDE_REQUEST_BLOCK_MS,
+    );
+    const keepTimeEnd = Math.min(
+      guideEnd,
+      range.timeEnd + GUIDE_REQUEST_BLOCK_MS,
+    );
     blocks.current.forEach((_state, key) => {
-      if (!keep.has(channelOfBlock(key))) {
+      const split = key.lastIndexOf(':');
+      const blockStart = Number(key.slice(split + 1));
+      const blockEnd = blockStart + GUIDE_REQUEST_BLOCK_MS;
+      if (
+        !keep.has(channelOfBlock(key)) ||
+        blockEnd <= keepTimeStart ||
+        blockStart >= keepTimeEnd
+      ) {
         blocks.current.delete(key);
       }
     });
     setPrograms((existing) => {
-      const ids = Object.keys(existing);
-
-      if (ids.every((id) => keep.has(id))) {
-        return existing;
-      }
-
+      let changed = false;
       const next: Record<string, LiveTvProgram[]> = {};
-      ids.forEach((id) => {
-        if (keep.has(id)) {
-          next[id] = existing[id];
-        }
-      });
-      return next;
-    });
-  }, [channels, firstRow, visibleRows]);
-
-  useEffect(() => {
-    if (channels.length && row >= channels.length - PAGE_AHEAD_ROWS) {
-      onNeedMore();
-    }
-  }, [channels.length, onNeedMore, row]);
-
-  const cellsFor = useCallback(
-    (channel: LiveTvChannel) =>
-      rowCells(programsFor(channel), guideStart, guideEnd),
-    [guideEnd, guideStart, programsFor],
-  );
-
-  const move = useCallback(
-    (action: RemoteAction) => {
-      const channel = channels[row];
-
-      if (!channel) {
-        return;
-      }
-
-      const next = {anchor, firstRow, row, windowStart};
-
-      switch (action) {
-        case 'up':
-          next.row = Math.max(0, row - 1);
-          break;
-        case 'down':
-          next.row = Math.min(channels.length - 1, row + 1);
-          break;
-        case 'left':
-        case 'right':
-          next.anchor = moveHorizontally(
-            cellsFor(channel),
-            anchor,
-            action === 'right' ? 1 : -1,
-            guideStart,
-          );
-          next.windowStart = windowFor(windowStart, next.anchor, guideStart);
-          break;
-        default:
+      Object.entries(existing).forEach(([id, items]) => {
+        if (!keep.has(id)) {
+          changed = true;
           return;
+        }
+        const retained = items.filter(
+          (program) =>
+            program.endTime > keepTimeStart && program.startTime < keepTimeEnd,
+        );
+        if (retained.length !== items.length) changed = true;
+        if (retained.length) next[id] = retained;
+      });
+      return changed ? next : existing;
+    });
+  }, [
+    channels,
+    guideEnd,
+    guideStart,
+    range.channelEnd,
+    range.channelStart,
+    range.timeEnd,
+    range.timeStart,
+  ]);
+
+  const cellsByChannel = useMemo(() => {
+    const result: Record<string, GuideCell[]> = {};
+    for (const channel of channels.slice(
+      range.channelStart,
+      Math.min(range.channelEnd, channels.length),
+    )) {
+      for (const blockStart of timeBlocks) {
+        const status = blocks.current.get(
+          blockKey(channel.id, blockStart),
+        )?.status;
+        if (status !== 'done' && status !== 'givenUp') continue;
+        const start = Math.max(guideStart, blockStart);
+        const end = Math.min(guideEnd, blockStart + GUIDE_REQUEST_BLOCK_MS);
+        if (end <= start) continue;
+        const built = buildGuideCells(
+          [channel.id],
+          {[channel.id]: programs[channel.id] ?? []},
+          start,
+          end,
+        )[channel.id];
+        (result[channel.id] ??= []).push(...built);
+      }
+    }
+    return result;
+  }, [
+    channels,
+    guideEnd,
+    guideStart,
+    programs,
+    range.channelEnd,
+    range.channelStart,
+    refreshCount,
+    timeBlocks,
+  ]);
+
+  const gridChannels: GuideGridChannel[] = useMemo(
+    () =>
+      channels.map((channel) => ({
+        id: channel.id,
+        number: channel.number,
+        name: channel.name,
+        logoUrl: channel.imageUrl,
+      })),
+    [channels],
+  );
+  const gridCells: GuideGridCell[] = useMemo(() => {
+    const result = Object.values(cellsByChannel).flat();
+    const map = new Map<string, GuideCell>();
+    for (const cells of Object.values(cellsByChannel))
+      cells.forEach((cell) => map.set(cell.id, cell));
+    cellMapRef.current = map;
+    return result.map(({id, channelId, start, end, title, isGap}) => ({
+      id,
+      channelId,
+      start,
+      end,
+      title: isGap ? t('liveTv.noGuide') : title,
+      isGap,
+    }));
+  }, [cellsByChannel]);
+  const timeLabels: GuideGridTimeLabel[] = useMemo(() => {
+    const labels: GuideGridTimeLabel[] = [];
+    for (let time = guideStart; time < guideEnd; time += 30 * 60 * 1000) {
+      labels.push({time, label: formatClockTime(time)});
+    }
+    return labels;
+  }, [guideEnd, guideStart]);
+  const cellPrograms = useMemo(() => {
+    const map = new Map<string, LiveTvProgram>();
+    Object.values(programs)
+      .flat()
+      .forEach((program) => map.set(program.id, program));
+    return map;
+  }, [programs]);
+
+  const handleNeedRange = useCallback(
+    (need: GuideGridRangeEvent) => {
+      const current = rangeRef.current;
+      const requestedChannelStart = Math.max(0, need.channelStart);
+      const requestedChannelEnd = Math.min(totalChannels, need.channelEnd);
+      const requestedTimeStart = Math.max(guideStart, need.timeStart);
+      const requestedTimeEnd = Math.min(guideEnd, need.timeEnd);
+
+      let channelStart = current.channelStart;
+      let channelEnd = current.channelEnd;
+      if (
+        requestedChannelStart < current.channelStart ||
+        requestedChannelEnd > current.channelEnd
+      ) {
+        // Native requests the visible rows and two rows on either side. Keep
+        // four more rows around it without accumulating previously scanned rows.
+        channelStart = Math.max(0, requestedChannelStart - ROW_PREFETCH);
+        channelEnd = Math.min(
+          totalChannels,
+          Math.max(
+            requestedChannelEnd + ROW_PREFETCH,
+            channelStart + GUIDE_CHANNEL_PAGE,
+          ),
+        );
+        if (channelEnd - channelStart > MAX_CHANNEL_WINDOW) {
+          const center = (requestedChannelStart + requestedChannelEnd) / 2;
+          channelStart = Math.max(
+            0,
+            Math.min(
+              totalChannels - MAX_CHANNEL_WINDOW,
+              Math.floor(center - MAX_CHANNEL_WINDOW / 2),
+            ),
+          );
+          channelEnd = Math.min(
+            totalChannels,
+            channelStart + MAX_CHANNEL_WINDOW,
+          );
+        }
       }
 
-      next.firstRow = firstVisibleRowFor(firstRow, next.row, visibleRows);
-      setCursor(next);
+      let timeStart = current.timeStart;
+      let timeEnd = current.timeEnd;
+      if (
+        requestedTimeStart < current.timeStart ||
+        requestedTimeEnd > current.timeEnd
+      ) {
+        // Snap to 6-hour blocks for request reuse; the adjacent block remains
+        // cached so a short backtrack does not fetch it again.
+        timeStart = Math.max(
+          guideStart,
+          Math.floor(requestedTimeStart / GUIDE_REQUEST_BLOCK_MS) *
+            GUIDE_REQUEST_BLOCK_MS,
+        );
+        timeEnd = Math.min(
+          guideEnd,
+          Math.max(
+            timeStart + GUIDE_REQUEST_BLOCK_MS,
+            Math.ceil(requestedTimeEnd / GUIDE_REQUEST_BLOCK_MS) *
+              GUIDE_REQUEST_BLOCK_MS,
+          ),
+        );
+        if (timeEnd - timeStart > MAX_TIME_WINDOW_MS) {
+          const center = (requestedTimeStart + requestedTimeEnd) / 2;
+          const centeredStart =
+            Math.floor(
+              (center - MAX_TIME_WINDOW_MS / 2) / GUIDE_REQUEST_BLOCK_MS,
+            ) * GUIDE_REQUEST_BLOCK_MS;
+          timeStart = Math.max(
+            guideStart,
+            Math.min(guideEnd - MAX_TIME_WINDOW_MS, centeredStart),
+          );
+          timeEnd = Math.min(guideEnd, timeStart + MAX_TIME_WINDOW_MS);
+        }
+      }
+
+      const next = {channelStart, channelEnd, timeStart, timeEnd};
+      if (
+        next.channelStart !== current.channelStart ||
+        next.channelEnd !== current.channelEnd ||
+        next.timeStart !== current.timeStart ||
+        next.timeEnd !== current.timeEnd
+      ) {
+        rangeRef.current = next;
+        setRange(next);
+      }
+
+      // Page before the viewport reaches the last channel. loadMore guards
+      // duplicate calls while its request is in flight.
+      if (
+        requestedChannelEnd >= channels.length - ROW_PREFETCH &&
+        channels.length < totalChannels
+      ) {
+        onNeedMore();
+      }
     },
-    [
-      anchor,
-      cellsFor,
-      channels,
-      firstRow,
-      guideStart,
-      row,
-      visibleRows,
-      windowStart,
-    ],
+    [channels.length, guideEnd, guideStart, onNeedMore, totalChannels],
   );
 
-  useRemoteInput(
-    (action) => {
-      if (Date.now() - focusedAt.current < FOCUS_SETTLE_MS) {
-        return;
-      }
+  const updatePreview = useCallback((event: GuideGridProgramEvent) => {
+    setFocusedChannelIndex(event.channelIndex);
+    if (previewTimer.current) clearTimeout(previewTimer.current);
+    const channel = channelsRef.current[event.channelIndex];
+    const cell = cellMapRef.current.get(event.cellId);
+    if (!channel) return;
+    const blockStart =
+      Math.floor(event.time / GUIDE_REQUEST_BLOCK_MS) * GUIDE_REQUEST_BLOCK_MS;
+    const state = blocks.current.get(blockKey(channel.id, blockStart));
+    setPreview({
+      channel,
+      program: null,
+      loading:
+        !state || state.status === 'loading' || state.status === 'retrying',
+    });
+    previewTimer.current = setTimeout(() => {
+      const focusedCell = cellMapRef.current.get(event.cellId) ?? cell;
+      const program = focusedCell?.programId
+        ? cellProgramsForCurrent(focusedCell, programsRef.current)
+        : undefined;
+      setPreview({channel, program: program ?? null, loading: false});
+      previewTimer.current = null;
+    }, PREVIEW_DEBOUNCE_MS);
+  }, []);
 
-      move(action);
+  const selectProgram = useCallback(
+    (event: GuideGridProgramEvent) => {
+      const channel = channelsRef.current[event.channelIndex];
+      const cell = cellMapRef.current.get(event.cellId);
+      if (!channel || !cell || cell.isGap || !cell.programId) return;
+      const program = cellPrograms.get(cell.programId);
+      if (!program) return;
+      if (program.startTime <= now && now < program.endTime) {
+        onSelectChannel(channel);
+      } else if (canRecord && program.startTime > now) {
+        setRecordTarget({channel, program});
+      }
     },
-    {allowWhileDisabled: [], enabled: isFocused && !recordTarget},
+    [canRecord, cellPrograms, now, onSelectChannel],
+  );
+
+  const exitGrid = useCallback(
+    (_direction: GuideGridExitDirection) => {
+      headerFocusRef?.current?.requestTVFocus?.();
+    },
+    [headerFocusRef],
   );
 
   const closeRecordPanel = useCallback(() => {
     setRecordTarget(null);
-    // Focus does not come back to the grid on its own.
-    setTimeout(() => gridRef.current?.requestTVFocus?.(), 120);
+    setTimeout(() => gridRef.current?.focus(), 120);
   }, []);
 
   const runRecordAction = useCallback(
     async (action: RecordAction) => {
-      if (!recordTarget) {
-        return;
-      }
-
+      if (!recordTarget) return;
       const {channel, program} = recordTarget;
-
       if (action === 'watch') {
         setRecordTarget(null);
         onSelectChannel(channel);
         return;
       }
-
       if (action === 'record' || action === 'recordSeries') {
         await recordProgram(session, program.id, action === 'recordSeries');
       } else if (action === 'cancel' && program.timerId) {
@@ -453,11 +637,9 @@ export const LiveTvGuide = ({
       } else if (action === 'cancelSeries' && program.seriesTimerId) {
         await cancelSeriesRecording(session, program.seriesTimerId);
       }
-
       const updated = await getProgram(session, program.id).catch(
         () => undefined,
       );
-
       if (updated) {
         setPrograms((existing) =>
           existing[channel.id]
@@ -468,8 +650,6 @@ export const LiveTvGuide = ({
             : existing,
         );
       }
-
-      // A series change reaches its other airings too, so fetch again.
       blocks.current.clear();
       setRefreshCount((count) => count + 1);
       closeRecordPanel();
@@ -477,165 +657,32 @@ export const LiveTvGuide = ({
     [closeRecordPanel, onSelectChannel, recordTarget, session],
   );
 
-  const focusedChannel = channels[row];
-  const focusedCells = focusedChannel ? cellsFor(focusedChannel) : [];
-  const focusedCell = focusedCells[cellIndexAt(focusedCells, anchor)];
-
-  const onLayout = (event: LayoutChangeEvent) => {
-    const {height, width} = event.nativeEvent.layout;
-    setSize({height, width});
-  };
-
-  // A block that was given up on counts as loaded: there is nothing more
-  // coming for it, so the row says it has no guide information.
-  const isRowLoaded = (channelId: string) =>
-    timeBlocks.every((blockStart) => {
-      const status = blocks.current.get(
-        blockKey(channelId, blockStart),
-      )?.status;
-
-      return status === 'done' || status === 'givenUp';
-    });
-
-  const nowX = (now - windowStart) * pxPerMs;
-
   return (
-    <View style={styles.root}>
-      <ProgramDetails
-        cell={focusedCell}
-        channel={focusedChannel}
-        loaded={focusedChannel ? isRowLoaded(focusedChannel.id) : false}
+    <View style={styles.root} testID="livetv-guide-screen">
+      <GuidePreview
+        channel={preview.channel}
+        program={preview.program}
+        now={now}
+        accent={colors.fill.accent}
+        loading={preview.loading}
       />
-      <TVFocusGuideView
-        style={styles.gridArea}
-        trapFocusDown
-        trapFocusLeft
-        trapFocusRight
-        trapFocusUp={row > 0}>
-        <FocusableItem
-          focus="none"
-          hasTVPreferredFocus={hasTVPreferredFocus}
-          onBlur={() => setFocused(false)}
-          onFocus={() => {
-            focusedAt.current = Date.now();
-            setFocused(true);
-          }}
-          focusRef={gridRef}
-          onPress={() => {
-            const program = focusedCell?.program;
-
-            if (!focusedChannel) {
-              return;
-            }
-
-            if (canRecord && program && program.startTime > Date.now()) {
-              setRecordTarget({channel: focusedChannel, program});
-            } else {
-              onSelectChannel(focusedChannel);
-            }
-          }}
-          style={styles.grid}
-          testID="livetv-guide">
-          <View onLayout={onLayout} style={styles.gridInner}>
-            <View style={styles.ruler}>
-              {slotMarks(windowStart).map((mark) => (
-                <Text
-                  key={mark}
-                  numberOfLines={1}
-                  style={[
-                    styles.rulerText,
-                    {left: CHANNEL_COLUMN + (mark - windowStart) * pxPerMs},
-                  ]}>
-                  {formatClockTime(mark)}
-                </Text>
-              ))}
-            </View>
-            {channels
-              .slice(firstRow, firstRow + visibleRows)
-              .map((channel, index) => {
-                const rowIndex = firstRow + index;
-                const cells = cellsFor(channel);
-                const focusedIndex =
-                  isFocused && rowIndex === row
-                    ? cellIndexAt(cells, anchor)
-                    : -1;
-                const loaded = isRowLoaded(channel.id);
-                const span = (range: {start: number; end: number}) => ({
-                  left:
-                    (Math.max(range.start, windowStart) - windowStart) *
-                    pxPerMs,
-                  width:
-                    (Math.min(range.end, windowEnd) -
-                      Math.max(range.start, windowStart)) *
-                    pxPerMs,
-                });
-
-                return (
-                  <View
-                    key={channel.id}
-                    style={styles.row}
-                    testID={`livetv-guide-row-${channel.id}`}>
-                    <ChannelLabel
-                      channel={channel}
-                      isCurrent={rowIndex === row}
-                    />
-                    <View style={styles.cells}>
-                      {rowBlocks(cells).map((block) => {
-                        if (
-                          block.end <= windowStart ||
-                          block.start >= windowEnd
-                        ) {
-                          return null;
-                        }
-
-                        const cursorCell = cells[focusedIndex];
-                        const focusedHere =
-                          focusedIndex >= 0 &&
-                          cursorCell.start < block.end &&
-                          block.start < cursorCell.end;
-
-                        return (
-                          <GuideCellView
-                            clippedStart={
-                              (block.program?.startTime ?? block.start) <
-                              windowStart
-                            }
-                            emptyText={loaded ? channel.name : ''}
-                            isFocused={focusedHere && Boolean(block.program)}
-                            isOnNow={block.start <= now && now < block.end}
-                            key={`${block.start}`}
-                            program={block.program}
-                            {...span(block)}
-                          />
-                        );
-                      })}
-                      {/* An empty stretch is one bar; the half hour the
-                          cursor is on is lit on top of it. */}
-                      {focusedIndex >= 0 &&
-                      !cells[focusedIndex].program &&
-                      cells[focusedIndex].end > windowStart &&
-                      cells[focusedIndex].start < windowEnd ? (
-                        <GuideCellView
-                          clippedStart={false}
-                          emptyText={loaded ? channel.name : ''}
-                          isFocused
-                          isOnNow={false}
-                          {...span(cells[focusedIndex])}
-                        />
-                      ) : null}
-                    </View>
-                  </View>
-                );
-              })}
-            {nowX >= 0 && nowX <= gridWidth ? (
-              <View
-                pointerEvents="none"
-                style={[styles.nowLine, {left: CHANNEL_COLUMN + nowX}]}
-              />
-            ) : null}
-          </View>
-        </FocusableItem>
-      </TVFocusGuideView>
+      <AstraGuideGrid
+        ref={gridRef}
+        channels={gridChannels}
+        cells={gridCells}
+        timeLabels={timeLabels}
+        windowStart={guideStart}
+        windowEnd={guideEnd}
+        now={now}
+        accent={colors.fill.accent}
+        initialChannelId={initialChannelId}
+        hasTVPreferredFocus={hasTVPreferredFocus}
+        onFocusProgram={updatePreview}
+        onSelectProgram={selectProgram}
+        onNeedRange={handleNeedRange}
+        onExit={exitGrid}
+        style={styles.grid}
+      />
       {recordTarget ? (
         <RecordPanel
           channel={recordTarget.channel}
@@ -648,190 +695,12 @@ export const LiveTvGuide = ({
   );
 };
 
-const isRecording = (program?: LiveTvProgram) =>
-  Boolean(program?.timerId || program?.seriesTimerId);
-
-const ProgramDetails = ({
-  cell,
-  channel,
-  loaded,
-}: {
-  cell?: GuideCell;
-  channel?: LiveTvChannel;
-  loaded: boolean;
-}) => {
-  const program = cell?.program;
-
-  return (
-    <View style={styles.details} testID="livetv-guide-details">
-      <Text numberOfLines={1} style={styles.detailsTitle}>
-        {isRecording(program) ? <Text style={styles.recDot}>● </Text> : null}
-        {program ? program.name : channel?.name ?? ''}
-      </Text>
-      <Text numberOfLines={1} style={styles.detailsMeta}>
-        {[
-          program
-            ? `${formatClockTime(program.startTime)} – ${formatClockTime(
-                program.endTime,
-              )}`
-            : '',
-          program?.episodeTitle ?? '',
-          !program && loaded ? t('liveTv.noGuide') : '',
-          channel
-            ? [channel.number, channel.name].filter(Boolean).join(' ')
-            : '',
-        ]
-          .filter(Boolean)
-          .join('  ·  ')}
-      </Text>
-      <Text numberOfLines={2} style={styles.detailsOverview}>
-        {program?.overview ?? ''}
-      </Text>
-    </View>
-  );
-};
-
-const ChannelLabel = ({
-  channel,
-  isCurrent,
-}: {
-  channel: LiveTvChannel;
-  isCurrent: boolean;
-}) => {
-  // A server can advertise a logo it then fails to serve; show the name then.
-  const [logoFailed, setLogoFailed] = useState(false);
-  useEffect(() => setLogoFailed(false), [channel.imageUrl]);
-
-  return (
-    <View style={[styles.channel, isCurrent && styles.channelCurrent]}>
-      <Text numberOfLines={1} style={styles.channelNumber}>
-        {channel.number ?? ''}
-      </Text>
-      {channel.imageUrl && !logoFailed ? (
-        <Image
-          onError={() => setLogoFailed(true)}
-          resizeMode="contain"
-          source={{uri: channel.imageUrl}}
-          style={styles.channelLogo}
-        />
-      ) : (
-        <Text numberOfLines={2} style={styles.channelName}>
-          {channel.name}
-        </Text>
-      )}
-    </View>
-  );
-};
-
-const GuideCellView = ({
-  clippedStart,
-  emptyText,
-  isFocused,
-  isOnNow,
-  left,
-  program,
-  width,
-}: {
-  clippedStart: boolean;
-  /** What a stretch without guide data says: the channel's own name. */
-  emptyText: string;
-  isFocused: boolean;
-  isOnNow: boolean;
-  left: number;
-  program?: LiveTvProgram;
-  width: number;
-}) => (
-  <View
-    style={[
-      styles.cell,
-      isOnNow && styles.cellOnNow,
-      !program && styles.cellEmpty,
-      isFocused && focusStyles.control,
-      {left, width},
-    ]}>
-    <Text
-      numberOfLines={1}
-      style={[
-        styles.cellTitle,
-        !program && styles.cellEmptyText,
-        isFocused && styles.cellTitleFocused,
-      ]}>
-      {isRecording(program) ? <Text style={styles.recDot}>● </Text> : null}
-      {program ? `${clippedStart ? '‹ ' : ''}${program.name}` : emptyText}
-    </Text>
-    {program?.episodeTitle ? (
-      <Text
-        numberOfLines={1}
-        style={[styles.cellSub, isFocused && styles.cellTitleFocused]}>
-        {program.episodeTitle}
-      </Text>
-    ) : null}
-  </View>
-);
+const cellProgramsForCurrent = (
+  cell: GuideCell,
+  current: Record<string, LiveTvProgram[]>,
+) => current[cell.channelId]?.find((program) => program.id === cell.programId);
 
 const styles = StyleSheet.create({
   root: {flex: 1},
-  details: {height: 59, justifyContent: 'flex-start', paddingBottom: 4},
-  detailsTitle: {color: colors.text.primary, fontSize: 13, fontWeight: '700'},
-  detailsMeta: {color: colors.text.muted, fontSize: 8, marginTop: 2},
-  detailsOverview: {color: colors.text.secondary, fontSize: 8, marginTop: 3},
-  gridArea: {flex: 1},
-  grid: {borderRadius: 5, flex: 1},
-  gridInner: {flex: 1, overflow: 'hidden'},
-  ruler: {height: RULER_HEIGHT},
-  rulerText: {
-    color: colors.text.muted,
-    fontSize: 7.5,
-    position: 'absolute',
-    top: 4,
-  },
-  row: {flexDirection: 'row', height: ROW_HEIGHT},
-  channel: {
-    alignItems: 'center',
-    backgroundColor: colors.surface.sunken,
-    borderRadius: 4,
-    flexDirection: 'row',
-    marginBottom: 2,
-    marginRight: 2,
-    paddingHorizontal: 5,
-    width: CHANNEL_COLUMN - 2,
-  },
-  channelCurrent: {backgroundColor: colors.surface.raised},
-  channelNumber: {
-    color: colors.text.muted,
-    fontSize: 8,
-    fontWeight: '600',
-    width: 26,
-  },
-  channelLogo: {flex: 1, height: 24},
-  channelName: {color: colors.text.secondary, flex: 1, fontSize: 7.5},
-  cells: {flex: 1},
-  cell: {
-    backgroundColor: colors.surface.sunken,
-    borderColor: colors.border.screen,
-    borderRadius: 3,
-    borderWidth: 1,
-    bottom: 2,
-    justifyContent: 'center',
-    paddingHorizontal: 5,
-    position: 'absolute',
-    top: 0,
-  },
-  cellOnNow: {
-    backgroundColor: colors.surface.success,
-    borderColor: colors.border.selected,
-  },
-  cellEmpty: {backgroundColor: colors.surface.screen},
-  cellTitle: {color: colors.text.primary, fontSize: 8.5, fontWeight: '600'},
-  cellSub: {color: colors.text.muted, fontSize: 7, marginTop: 1},
-  cellTitleFocused: {color: colors.text.primary},
-  cellEmptyText: {color: colors.text.faint, fontWeight: '400'},
-  recDot: {color: colors.text.live},
-  nowLine: {
-    backgroundColor: colors.fill.live,
-    bottom: 0,
-    position: 'absolute',
-    top: RULER_HEIGHT - 2,
-    width: 1,
-  },
+  grid: {flex: 1},
 });
