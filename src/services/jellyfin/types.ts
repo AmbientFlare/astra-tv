@@ -231,7 +231,12 @@ export interface JellyfinStreamInfo {
   url: string;
 }
 
-export type JellyfinSortBy = 'name' | 'dateAdded' | 'releaseDate' | 'rating';
+export type JellyfinSortBy =
+  | 'name'
+  | 'dateAdded'
+  | 'releaseDate'
+  | 'rating'
+  | 'random';
 export type JellyfinImageType = 'Primary' | 'Thumb' | 'Banner';
 
 export interface GetItemsOptions {
@@ -252,6 +257,10 @@ export interface GetItemsOptions {
   /** Paging. Omitted means the whole collection in one response. */
   startIndex?: number;
   limit?: number;
+  /** Ask Jellyfin for 4K media. HDR itself is not exposed by this endpoint. */
+  is4K?: boolean;
+  /** Exclusive sort-name bound, used to count items before an A–Z bucket. */
+  nameLessThan?: string;
 }
 
 export interface JellyfinGenre {
