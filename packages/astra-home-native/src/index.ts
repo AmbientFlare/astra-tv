@@ -28,3 +28,9 @@ export type {
   GuideGridTimeLabel,
 } from './AstraGuideGrid';
 export {guideGridCommands} from './AstraGuideGridCommands';
+export {AstraPressTarget} from './AstraPressTarget';
+export type {
+  AstraPressTargetProps,
+  AstraPressTargetRef,
+  LongPressReason,
+} from './AstraPressTarget';

@@ -1,0 +1,65 @@
+import React, {forwardRef} from 'react';
+import type {StyleProp, ViewStyle} from 'react-native';
+import AstraPressTargetNative from './AstraPressTargetSpec';
+
+/** Why a long press fired: Select held, or the remote's menu key. */
+export type LongPressReason = 'hold' | 'menu';
+
+export interface AstraPressTargetProps {
+  /** Select released before the hold time. */
+  onPress(): void;
+  /** Select held for the hold time, or menu pressed; never with onPress. */
+  onLongPress?(reason: LongPressReason): void;
+  onFocus?(): void;
+  onBlur?(): void;
+  hasTVPreferredFocus?: boolean;
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+  children?: React.ReactNode;
+}
+
+export type AstraPressTargetRef = React.ElementRef<
+  typeof AstraPressTargetNative
+> & {
+  requestTVFocus?(): void;
+};
+
+/**
+ * A focusable box that tells a press from a long press. Native code watches
+ * Select: released within the hold time it is a press, held past it a long
+ * press, and a long press is never followed by a press. Other keys move
+ * focus as usual.
+ */
+export const AstraPressTarget = forwardRef<
+  AstraPressTargetRef,
+  AstraPressTargetProps
+>(function AstraPressTarget(
+  {
+    onPress,
+    onLongPress,
+    onFocus,
+    onBlur,
+    hasTVPreferredFocus,
+    style,
+    testID,
+    children,
+  },
+  ref,
+) {
+  return (
+    <AstraPressTargetNative
+      ref={ref}
+      focusable
+      hasTVPreferredFocus={hasTVPreferredFocus}
+      testID={testID}
+      style={style}
+      onPress={() => onPress()}
+      onLongPress={(e) =>
+        onLongPress?.(e.nativeEvent.reason === 'menu' ? 'menu' : 'hold')
+      }
+      onFocusChange={(e) => (e.nativeEvent.focused ? onFocus?.() : onBlur?.())}
+    >
+      {children}
+    </AstraPressTargetNative>
+  );
+});
