@@ -91,8 +91,12 @@ export function buildHomeRows(
       rows.push({...other, items});
     }
   }
-  return [
-    ...rows,
-    ...[...otherRows.values()].filter((row) => row.items.length),
-  ].map((row) => withSeeAll(row, ctx));
+  const unplaced = [...otherRows.values()].filter((row) => row.items.length);
+  // Music sits at the very bottom unless the user moved it up.
+  const musicLast = rows.at(-1)?.id === 'latestMusic';
+  return (
+    musicLast
+      ? [...rows.slice(0, -1), ...unplaced, ...rows.slice(-1)]
+      : [...rows, ...unplaced]
+  ).map((row) => withSeeAll(row, ctx));
 }

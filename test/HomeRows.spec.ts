@@ -1,7 +1,4 @@
-import {
-  buildHomeRows,
-  ROW_HEIGHT,
-} from '../src/screens/HomeScreen/rows';
+import {buildHomeRows, ROW_HEIGHT} from '../src/screens/HomeScreen/rows';
 import {CARD_SIZES} from '../src/screens/HomeScreen/HomeCard';
 import type {HomeRowModel} from '../src/screens/HomeScreen/rows';
 import type {JellyfinMediaItem} from '../src/services/jellyfin/types';
@@ -56,6 +53,26 @@ describe('buildHomeRows', () => {
         extra,
       ]).map((row) => row.id),
     ).toEqual(['latestMovies', 'favorites', 'lib:x']);
+  });
+
+  it('keeps Latest Music last, after library rows the settings do not place', () => {
+    const extra: HomeRowModel = {
+      id: 'lib:x',
+      title: 'Latest in Sample',
+      shape: 'poster',
+      items: [item('x')],
+    };
+    const settings = [setting('favorites'), setting('latestMusic')];
+    const withAlbums = {...data, latestMusic: [item('a')]};
+    expect(
+      buildHomeRows(settings, withAlbums, [extra]).map((row) => row.id),
+    ).toEqual(['favorites', 'lib:x', 'latestMusic']);
+    // Music moved up on purpose stays where it was put.
+    expect(
+      buildHomeRows([...settings].reverse(), withAlbums, [extra]).map(
+        (row) => row.id,
+      ),
+    ).toEqual(['latestMusic', 'favorites', 'lib:x']);
   });
 
   it('preserves configured extra row titles and suppresses hidden extra rows', () => {
