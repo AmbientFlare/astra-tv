@@ -173,8 +173,14 @@ export const getItemsPage = async (
       // leave 4K out, and a real server answered it with an empty library.
       Is4K: options.is4K ? true : undefined,
       NameLessThan: options.nameLessThan,
+      IsHD: options.isHD ? true : undefined,
+      HasSubtitles: options.hasSubtitles ? true : undefined,
+      Years: options.years?.length ? options.years.join(',') : undefined,
+      OfficialRatings: options.officialRatings?.length
+        ? options.officialRatings.join('|')
+        : undefined,
       GenreIds: options.genreIds?.length
-        ? options.genreIds.join(',')
+        ? options.genreIds.join('|')
         : undefined,
       SearchTerm: options.searchTerm || undefined,
       SortBy: sortByMap[options.sortBy ?? 'name'],
@@ -230,6 +236,37 @@ export const getLibraryGenres = async (
   return (response.Items ?? []).flatMap((genre) =>
     genre.Id && genre.Name ? [{id: genre.Id, name: genre.Name}] : [],
   );
+};
+
+/**
+ * The ratings and decades a library has items for, for the filter panel.
+ * Decades come newest first; ratings stay in the server's order.
+ */
+export const getLibraryFilterValues = async (
+  serverUrl: string,
+  accessToken: string,
+  userId: string,
+  parentId?: string,
+  includeItemTypes?: string | null,
+): Promise<{ratings: string[]; decades: number[]}> => {
+  const baseUrl = normalizeServerUrl(serverUrl);
+  const response = await getJson<{
+    Years?: number[];
+    OfficialRatings?: string[];
+  }>(
+    buildUrl(baseUrl, '/Items/Filters', {
+      ParentId: parentId,
+      UserId: userId,
+      IncludeItemTypes: includeItemTypes ?? undefined,
+      Recursive: true,
+    }),
+    {headers: getAuthHeaders(accessToken)},
+  );
+
+  const decades = Array.from(
+    new Set((response.Years ?? []).map((year) => Math.floor(year / 10) * 10)),
+  ).sort((a, b) => b - a);
+  return {ratings: response.OfficialRatings ?? [], decades};
 };
 
 /**

@@ -48,7 +48,12 @@ export {initiateQuickConnect} from './auth';
 export {pollQuickConnect} from './auth';
 export {authenticateWithQuickConnect} from './auth';
 export {getLibraries} from './items';
-export {getItems, getItemsPage, getLibraryGenres} from './items';
+export {
+  getItems,
+  getItemsPage,
+  getLibraryFilterValues,
+  getLibraryGenres,
+} from './items';
 export {getStreamUrl} from './playback';
 export {getResumeItems} from './itemCollections';
 export {getNextUp} from './itemCollections';

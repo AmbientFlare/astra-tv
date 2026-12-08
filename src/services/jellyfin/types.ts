@@ -251,7 +251,7 @@ export type JellyfinSortBy =
 export type JellyfinImageType = 'Primary' | 'Thumb' | 'Banner';
 
 export interface GetItemsOptions {
-  filters?: Array<'IsFavorite' | 'IsUnplayed'>;
+  filters?: Array<'IsFavorite' | 'IsUnplayed' | 'IsPlayed'>;
   /** Only items tagged with one of these genres (ids from getLibraryGenres). */
   genreIds?: string[];
   imageType?: JellyfinImageType;
@@ -270,6 +270,13 @@ export interface GetItemsOptions {
   limit?: number;
   /** Ask Jellyfin for 4K media. HDR itself is not exposed by this endpoint. */
   is4K?: boolean;
+  /** Ask Jellyfin for HD media that is not 4K. */
+  isHD?: boolean;
+  /** Only items released in one of these years. */
+  years?: number[];
+  /** Only items rated one of these (PG, TV-MA...). */
+  officialRatings?: string[];
+  hasSubtitles?: boolean;
   /** Exclusive sort-name bound, used to count items before an A–Z bucket. */
   nameLessThan?: string;
 }

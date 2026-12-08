@@ -55,6 +55,7 @@ import {
   pageAcrossLibraries,
   sameEntryState,
   sessionKey,
+  toItemsQuery,
   type LibraryFilters,
   type LibraryInitialSort,
   type LibraryScope,
@@ -212,9 +213,7 @@ interface LibrarySession {
   itemDetails: Record<string, JellyfinMediaItem>;
   sortBy: JellyfinSortBy;
   sortDescending: boolean;
-  filterUnwatched: boolean;
-  filterFavorites: boolean;
-  filterFourKHdr: boolean;
+  filters: LibraryFilters;
   view: LibraryView;
   itemsStartIndex: number;
   nextPageStartIndex: number;
@@ -395,15 +394,37 @@ export const LibraryScreen = ({
   const [sortDescending, setSortDescending] = useState(
     entry.state.sortDescending,
   );
-  const [filterUnwatched, setFilterUnwatched] = useState(
-    entry.state.filterUnwatched,
+  const [libraryFilters, setLibraryFilters] = useState<LibraryFilters>(
+    entry.state.filters,
   );
-  const [filterFavorites, setFilterFavorites] = useState(
-    entry.state.filterFavorites,
-  );
-  const [filterFourKHdr, setFilterFourKHdr] = useState(
-    entry.state.filterFourKHdr,
-  );
+  const filterUnwatched = libraryFilters.watched === 'unwatched';
+  const filterFavorites = libraryFilters.favorites;
+  const filterFourKHdr = libraryFilters.quality === '4k';
+  const setFilterUnwatched = (next: boolean | ((value: boolean) => boolean)) =>
+    setLibraryFilters((current) => ({
+      ...current,
+      watched: (
+        typeof next === 'function'
+          ? next(current.watched === 'unwatched')
+          : next
+      )
+        ? 'unwatched'
+        : 'all',
+    }));
+  const setFilterFavorites = (next: boolean | ((value: boolean) => boolean)) =>
+    setLibraryFilters((current) => ({
+      ...current,
+      favorites: typeof next === 'function' ? next(current.favorites) : next,
+    }));
+  const setFilterFourKHdr = (next: boolean | ((value: boolean) => boolean)) =>
+    setLibraryFilters((current) => ({
+      ...current,
+      quality: (
+        typeof next === 'function' ? next(current.quality === '4k') : next
+      )
+        ? '4k'
+        : 'any',
+    }));
   const [view, setView] = useState<LibraryView>(restored?.view ?? 'posters');
   const [gridWidth, setGridWidth] = useState(480);
   const [itemsStartIndex, setItemsStartIndex] = useState(
@@ -716,9 +737,7 @@ export const LibraryScreen = ({
 
     librarySessions.set(sessionId, {
       cursors: cursorsRef.current,
-      filterFavorites,
-      filterFourKHdr,
-      filterUnwatched,
+      filters: libraryFilters,
       itemsStartIndex,
       nextPageStartIndex: nextPageStartRef.current,
       view,
@@ -739,9 +758,7 @@ export const LibraryScreen = ({
       }
     }
   }, [
-    filterFavorites,
-    filterFourKHdr,
-    filterUnwatched,
+    libraryFilters,
     focusedIndex,
     genre,
     itemDetails,
@@ -829,16 +846,13 @@ export const LibraryScreen = ({
     return () => clearTimeout(timer);
   }, [menuVisible, toolbarFocus]);
 
-  const filters = useMemo(
-    () =>
-      [
-        filterUnwatched ? 'IsUnplayed' : null,
-        filterFavorites ? 'IsFavorite' : null,
-      ].filter(Boolean) as Array<'IsFavorite' | 'IsUnplayed'>,
-    [filterFavorites, filterFourKHdr, filterUnwatched],
-  );
-
-  const genreIds = useMemo(() => (genre ? [genre.id] : undefined), [genre]);
+  // What the grid asks the server for; the sort is passed alongside.
+  const filterQuery = useMemo(() => {
+    const query = toItemsQuery('name', true, libraryFilters);
+    delete query.sortBy;
+    delete query.sortDescending;
+    return query;
+  }, [libraryFilters]);
 
   const loadItems = useCallback(
     async (mounted = true) => {
@@ -883,9 +897,7 @@ export const LibraryScreen = ({
         const startIndex = refreshingRestored ? initialStartIndex : 0;
         const {page, cursors} = await fetchPage(
           {
-            filters,
-            is4K: filterFourKHdr,
-            genreIds,
+            ...filterQuery,
             limit,
             imageType: displayPreferences.imageType,
             searchTerm,
@@ -949,9 +961,7 @@ export const LibraryScreen = ({
       displayPreferences.imageType,
       ensureDetails,
       fetchPage,
-      filterFourKHdr,
-      filters,
-      genreIds,
+      filterQuery,
       initialFocusIndex,
       initialStartIndex,
       restoredCursors,
@@ -981,9 +991,7 @@ export const LibraryScreen = ({
     try {
       const {page, cursors} = await fetchPage(
         {
-          filters,
-          is4K: filterFourKHdr,
-          genreIds,
+          ...filterQuery,
           imageType: displayPreferences.imageType,
           limit: LIBRARY_PAGE_SIZE,
           searchTerm,
@@ -1024,9 +1032,7 @@ export const LibraryScreen = ({
   }, [
     displayPreferences.imageType,
     fetchPage,
-    filterFourKHdr,
-    filters,
-    genreIds,
+    filterQuery,
     isLoading,
     itemsStartIndex,
     searchTerm,
@@ -1065,9 +1071,7 @@ export const LibraryScreen = ({
           libraryId ?? '',
           serverProfile.userId,
           {
-            filters,
-            is4K: filterFourKHdr,
-            genreIds,
+            ...filterQuery,
             imageType: displayPreferences.imageType,
             ...libraryBrowseScope(libraryType),
             searchTerm,
@@ -1106,9 +1110,7 @@ export const LibraryScreen = ({
     [
       displayPreferences.imageType,
       ensureDetails,
-      filterFourKHdr,
-      filters,
-      genreIds,
+      filterQuery,
       libraryId,
       libraryType,
       searchTerm,
@@ -1138,9 +1140,7 @@ export const LibraryScreen = ({
             libraryId ?? '',
             serverProfile.userId,
             {
-              filters,
-              is4K: filterFourKHdr,
-              genreIds,
+              ...filterQuery,
               imageType: displayPreferences.imageType,
               ...libraryBrowseScope(libraryType),
               sortBy: 'name',
@@ -1192,9 +1192,7 @@ export const LibraryScreen = ({
     alphaOffsets,
     scope,
     displayPreferences.imageType,
-    filterFourKHdr,
-    filters,
-    genreIds,
+    filterQuery,
     libraryId,
     libraryType,
     serverProfile,
@@ -1744,6 +1742,10 @@ export const LibraryScreen = ({
                     hasTVPreferredFocus={selected}
                     onPress={() => {
                       setGenre(item);
+                      setLibraryFilters((current) => ({
+                        ...current,
+                        genreIds: item ? [item.id] : [],
+                      }));
                       onMenuVisibleChange(false);
                     }}
                     style={[

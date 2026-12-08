@@ -8,6 +8,7 @@ import {render, waitFor} from '@testing-library/react-native';
 import React from 'react';
 
 import {
+  EMPTY_FILTERS,
   initialLibraryState,
   pageAcrossLibraries,
   sessionKey,
@@ -81,9 +82,7 @@ const libraries: JellyfinLibrary[] = [
 const restored = {
   sortBy: 'name' as const,
   sortDescending: false,
-  filterUnwatched: true,
-  filterFavorites: false,
-  filterFourKHdr: false,
+  filters: {...EMPTY_FILTERS, watched: 'unwatched' as const},
 };
 
 describe('initialLibraryState', () => {
@@ -101,16 +100,16 @@ describe('initialLibraryState', () => {
     expect(initialLibraryState(undefined)).toEqual({
       sortBy: 'name',
       sortDescending: false,
-      filterUnwatched: false,
-      filterFavorites: false,
-      filterFourKHdr: false,
+      filters: EMPTY_FILTERS,
     });
   });
 
   it('turns favorites on and keeps the remembered unwatched filter', () => {
     expect(
       initialLibraryState(restored, undefined, {favorites: true}),
-    ).toMatchObject({filterFavorites: true, filterUnwatched: true});
+    ).toMatchObject({
+      filters: {favorites: true, watched: 'unwatched'},
+    });
   });
 });
 
