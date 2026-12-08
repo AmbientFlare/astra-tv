@@ -524,6 +524,7 @@ export const de: Messages = {
   'search.category.episodes': 'Folgen',
   'search.category.people': 'Personen',
   'search.category.channels': 'Kanäle',
+  'search.category.other': 'Weitere Videos',
   'person.born': 'Geboren am {date} ({age})',
   'person.loadFailed': 'Personendetails konnten nicht geladen werden.',
   'person.person': 'Person',

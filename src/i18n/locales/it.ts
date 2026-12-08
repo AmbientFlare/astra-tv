@@ -520,6 +520,7 @@ export const it: Messages = {
   'search.category.episodes': 'Episodi',
   'search.category.people': 'Persone',
   'search.category.channels': 'Canali',
+  'search.category.other': 'Altri video',
   'person.born': 'Nato/a il {date} ({age})',
   'person.loadFailed': 'Impossibile caricare i dettagli della persona.',
   'person.person': 'Persona',

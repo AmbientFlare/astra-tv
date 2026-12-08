@@ -27,6 +27,22 @@ describe('searchModel', () => {
     ).toEqual(['movies']);
   });
 
+  it('a Video item lands in other', () => {
+    const rows = groupResults('x', [media('v', 'Video')], [], []).rows;
+    expect(rows.map((row) => row.category)).toEqual(['other']);
+  });
+
+  it('other comes after channels', () => {
+    expect(
+      groupResults(
+        'x',
+        [media('v', 'MusicVideo'), media('m', 'Movie')],
+        [person],
+        [channel],
+      ).rows.map((row) => row.category),
+    ).toEqual(['movies', 'people', 'channels', 'other']);
+  });
+
   it('drops an older response once a newer query starts', async () => {
     let resolveOld!: (value: ReturnType<typeof groupResults>) => void;
     const runner = createSearchRunner((term) =>

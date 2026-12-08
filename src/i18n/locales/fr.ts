@@ -527,6 +527,7 @@ export const fr: Messages = {
   'search.category.episodes': 'Épisodes',
   'search.category.people': 'Personnes',
   'search.category.channels': 'Chaînes',
+  'search.category.other': 'Autres vidéos',
   'person.born': 'Né(e) le {date} ({age})',
   'person.loadFailed': 'Impossible de charger les détails de la personne.',
   'person.person': 'Personne',

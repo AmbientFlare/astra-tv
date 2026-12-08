@@ -379,7 +379,7 @@ export const searchItems = (
     ParentId: parentId,
     SearchTerm: searchTerm,
     Recursive: true,
-    IncludeItemTypes: 'Movie,Series,Episode',
+    IncludeItemTypes: 'Movie,Series,Episode,Video,MusicVideo,Trailer',
     Fields: itemFields,
     ImageTypeLimit: 1,
     EnableImageTypes: 'Primary,Backdrop',

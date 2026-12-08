@@ -519,6 +519,7 @@ export const es: Messages = {
   'search.category.episodes': 'Episodios',
   'search.category.people': 'Personas',
   'search.category.channels': 'Canales',
+  'search.category.other': 'Otros vídeos',
   'person.born': 'Nacimiento: {date} ({age})',
   'person.loadFailed': 'No se pudieron cargar los datos de la persona.',
   'person.person': 'Persona',

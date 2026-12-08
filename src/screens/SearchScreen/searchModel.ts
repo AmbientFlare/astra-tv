@@ -7,7 +7,8 @@ export type SearchCategory =
   | 'shows'
   | 'episodes'
   | 'people'
-  | 'channels';
+  | 'channels'
+  | 'other';
 export interface SearchResults {
   term: string;
   rows: Array<{category: SearchCategory; items: unknown[]}>;
@@ -25,6 +26,13 @@ export const groupResults = (
     ['episodes', items.filter((item) => item.type.toLowerCase() === 'episode')],
     ['people', people],
     ['channels', channels],
+    [
+      'other',
+      items.filter(
+        (item) =>
+          !['movie', 'series', 'episode'].includes(item.type.toLowerCase()),
+      ),
+    ],
   ];
   return {
     term,

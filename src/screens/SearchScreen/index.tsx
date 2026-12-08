@@ -31,6 +31,7 @@ const categoryLabels = {
   episodes: 'search.category.episodes',
   people: 'search.category.people',
   channels: 'search.category.channels',
+  other: 'search.category.other',
 } as const;
 
 interface SearchScreenProps {

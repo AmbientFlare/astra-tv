@@ -511,6 +511,7 @@ export const en = {
   'search.category.episodes': 'Episodes',
   'search.category.people': 'People',
   'search.category.channels': 'Channels',
+  'search.category.other': 'Other videos',
   'person.born': 'Born {date} ({age})',
   'person.loadFailed': 'Unable to load person details.',
   'person.person': 'Person',

@@ -129,6 +129,8 @@ const APP_STATE_KEY = 'astra.appState.v1';
 const DISPLAY_PREFERENCES_KEY = 'astra.displayPreferences.v1';
 const USER_PREFERENCES_KEY = 'astra.userPreferences.v1';
 const PLAYBACK_PREFS_KEY = 'astra.playbackPrefs.v1';
+const RECENT_SEARCHES_KEY = 'astra.recentSearches.v1';
+const RECENT_SEARCHES_LIMIT = 10;
 const SERIES_TRACK_PICKS_KEY = 'astra.seriesTrackPicks.v1';
 const SERIES_TRACK_PICKS_LIMIT = 200;
 const VERSION_PICKS_KEY = 'astra.versionPicks.v1';
@@ -755,6 +757,56 @@ export const rememberSeriesTrackPick = async (
     SERIES_TRACK_PICKS_KEY,
     JSON.stringify(Object.fromEntries(kept)),
   );
+};
+
+/** Key recent searches per server profile and account. */
+export const recentSearchKey = (profile: ServerProfile): string =>
+  `${profile.id ?? profile.serverUrl}:${profile.userId}`;
+
+type StoredRecentSearches = Record<string, string[]>;
+
+const readAllRecentSearches = async (): Promise<StoredRecentSearches> => {
+  try {
+    const parsed = JSON.parse(
+      (await AsyncStorage.getItem(RECENT_SEARCHES_KEY)) ?? '{}',
+    );
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+export const readRecentSearches = async (
+  profileKey: string,
+): Promise<string[]> => {
+  const list = (await readAllRecentSearches())[profileKey];
+  return Array.isArray(list) ? list : [];
+};
+
+/** Newest first, case-insensitive de-dupe, terms under 2 characters ignored. */
+export const addRecentSearch = async (
+  profileKey: string,
+  term: string,
+): Promise<string[]> => {
+  const trimmed = term.trim();
+  const all = await readAllRecentSearches();
+  const current = Array.isArray(all[profileKey]) ? all[profileKey] : [];
+  if (trimmed.length < 2) return current;
+  const next = [
+    trimmed,
+    ...current.filter((entry) => entry.toLowerCase() !== trimmed.toLowerCase()),
+  ].slice(0, RECENT_SEARCHES_LIMIT);
+  all[profileKey] = next;
+  await AsyncStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(all));
+  return next;
+};
+
+export const clearRecentSearches = async (
+  profileKey: string,
+): Promise<void> => {
+  const all = await readAllRecentSearches();
+  delete all[profileKey];
+  await AsyncStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(all));
 };
 
 type StoredVersionPicks = Record<
