@@ -1,4 +1,5 @@
 import {
+  formatRuntimeShort,
   formatSeconds,
   formatTotalRuntime,
   formatTrackDuration,
@@ -54,6 +55,19 @@ describe('formatTotalRuntime', () => {
   });
 });
 
+describe('formatRuntimeShort', () => {
+  it('writes hours and minutes', () => {
+    expect(formatRuntimeShort(ticks(2 * 3600 + 59 * 60))).toBe('2h 59m');
+    expect(formatRuntimeShort(ticks(47 * 60))).toBe('47m');
+  });
+
+  it('hides a length longer than a day, which only bad server data produces', () => {
+    expect(formatRuntimeShort(ticks(2985 * 3600))).toBe('');
+    expect(formatRuntimeShort(ticks(25 * 3600))).toBe('');
+    expect(formatRuntimeShort(ticks(24 * 3600))).toBe('24h');
+  });
+});
+
 describe('formatSeconds', () => {
   it('formats live playback position', () => {
     expect(formatSeconds(0)).toBe('0:00');
@@ -83,5 +97,24 @@ describe('metaLine', () => {
     );
     expect(metaLine('21 tracks', '', undefined, null)).toBe('21 tracks');
     expect(metaLine()).toBe('');
+  });
+});
+
+describe('runtime readouts', () => {
+  it('all go through formatRuntimeShort, so every screen hides bad lengths', () => {
+    const fs = jest.requireActual('fs');
+    const path = jest.requireActual('path');
+    for (const file of [
+      'src/screens/ItemDetailScreen/index.tsx',
+      'src/screens/EpisodeDetailScreen/index.tsx',
+      'src/components/LibraryInfoPanel/index.tsx',
+    ]) {
+      const source: string = fs.readFileSync(
+        path.join(__dirname, '..', file),
+        'utf8',
+      );
+      expect(source).not.toMatch(/const formatRuntime = /);
+      expect(source).toMatch(/formatRuntimeShort/);
+    }
   });
 });

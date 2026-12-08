@@ -59,10 +59,16 @@ export const formatTotalRuntime = (ticks?: number): string => {
     : t('duration.hours', {count: hours});
 };
 
-/** Runtime for a stage or info strip: `2h 14m`, `47m`. Empty when unknown. */
+/** No film or episode runs longer than a day; past this the server's length is bad data. */
+const MAX_RUNTIME_MINUTES = 24 * 60;
+
+/**
+ * Runtime for a stage or info strip: `2h 14m`, `47m`. Empty when unknown or
+ * implausibly long (a badly probed file can report thousands of hours).
+ */
 export const formatRuntimeShort = (ticks?: number): string => {
   const minutes = Math.round(ticksToSeconds(ticks) / 60);
-  if (!minutes) {
+  if (!minutes || minutes > MAX_RUNTIME_MINUTES) {
     return '';
   }
   const hours = Math.floor(minutes / 60);
