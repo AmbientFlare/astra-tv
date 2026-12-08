@@ -78,6 +78,27 @@ describe('AstraRail', () => {
     expect(source).toMatch(/wraps \? kTallRow : kMinRow/);
   });
 
+  it('draws the clock large, bold and in full white so it reads from the couch', () => {
+    const fs = jest.requireActual('fs');
+    const path = jest.requireActual('path');
+    const source: string = fs.readFileSync(
+      path.join(
+        __dirname,
+        '../packages/astra-home-native/kepler/rail/AstraRailViewManager.cpp',
+      ),
+      'utf8',
+    );
+    const constant = (name: string) =>
+      Number(source.match(new RegExp(`${name} = ([0-9.]+)f?;`))?.[1]);
+    expect(constant('kClockFont')).toBeGreaterThanOrEqual(26);
+    expect(constant('kClockRow')).toBeGreaterThanOrEqual(
+      constant('kClockFont') * 1.3 + 10,
+    );
+    expect(source).toMatch(
+      /text\(s\.clockText, kClockFont \* k, kWhite,\s*width, 1, FontWeight::BOLD\)/,
+    );
+  });
+
   it('serialises the items to the native prop in order', () => {
     const props = renderRail().getByTestId('native-host').props;
     expect(props.items.split('\n')).toEqual([

@@ -91,8 +91,8 @@ constexpr int kChildLines = 2;
 constexpr float kTallRow = 40.0f;
 constexpr float kChildFont = 15.0f;
 constexpr float kChevron = 18.0f;  // drawn at the right of a parent's row
-constexpr float kClockRow = 34.0f;
-constexpr float kClockFont = 15.0f;
+constexpr float kClockRow = 48.0f;
+constexpr float kClockFont = 28.0f;  // bold, full white: read from across the room
 constexpr int kOpenMs = 180;
 // Rails detached from the window wait here in case they come back; past
 // this many, the oldest are freed.
@@ -670,14 +670,14 @@ void AstraRailViewManager::layoutClock(RailState& s, RailGeometry const& g,
   float const width = (s.expandedWidth - kMargin - 2 * kEdge) * k;
   if (!s.clock) {
     s.clock = viewModule_->makeTextView(
-        text(" ", kClockFont * k, kIconIdle, width));
+        text(" ", kClockFont * k, kWhite, width, 1, FontWeight::BOLD));
     focusManager_->getFocusState()->setFocusable(s.clock, false);
     s.root->addChild(s.clock);
     s.shownClock.clear();
   }
   if (s.shownClock != s.clockText) {
-    s.clock->updateTextLayout(text(s.clockText, kClockFont * k, kIconIdle,
-                                   width));
+    s.clock->updateTextLayout(text(s.clockText, kClockFont * k, kWhite,
+                                   width, 1, FontWeight::BOLD));
     s.shownClock = s.clockText;
   }
   float const band = g.top + g.height - g.clock - kEdge / 2;
@@ -690,7 +690,8 @@ void AstraRailViewManager::layoutClock(RailState& s, RailGeometry const& g,
 
 Ptr<ITextLayout> AstraRailViewManager::text(std::string const& label,
                                             float fontPx, Color color,
-                                            float width, int maxLines) const {
+                                            float width, int maxLines,
+                                            FontWeight weight) const {
   auto paragraph = graphicsModule_->makeParagraphStyleBuilder();
   paragraph->maxLines(maxLines);
   paragraph->ellipsis("…");
@@ -698,7 +699,7 @@ Ptr<ITextLayout> AstraRailViewManager::text(std::string const& label,
   auto style = graphicsModule_->makeTextStyleBuilder();
   style->color(color);
   style->fontStyle(graphicsModule_->makeFontStyle(
-      FontWeight::NORMAL, FontWidth::NORMAL, FontSlant::UPRIGHT));
+      weight, FontWidth::NORMAL, FontSlant::UPRIGHT));
   style->fontSize(fontPx);
   apmf::Array<Ptr<ISpan>> spans;
   auto const attributed = graphicsModule_->makeAttributedText(label, spans);

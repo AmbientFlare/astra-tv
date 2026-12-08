@@ -45,6 +45,8 @@
 #include <apmf/string.h>
 #include <apmf/string_view.h>
 
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/FontWeight.h>
+
 namespace astrahome {
 
 using apmf::Ptr;
@@ -190,7 +192,8 @@ struct AstraRailViewManager
                                   float size);
   Ptr<ITextLayout> text(std::string const& label, float fontPx,
                                     Color color, float width,
-                                    int maxLines = 1) const;
+                                    int maxLines = 1,
+                                    FontWeight weight = FontWeight::NORMAL) const;
   bool childWraps(RailEntry const& item, RailState const& s, float k) const;
   void park(IView* key);
   void sweepParked();
