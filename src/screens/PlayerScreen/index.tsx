@@ -214,6 +214,8 @@ interface PlayerScreenProps {
    * its media resources. Absent means the player never advances.
    */
   onPlayNext?: (item: JellyfinMediaItem, options: {automatic: boolean}) => void;
+  /** A shuffled play order; the next episode is the id after this one. */
+  shuffleIds?: string[];
   serverUrl: string;
   userId?: string;
 }
@@ -227,6 +229,7 @@ export const PlayerScreen = ({
   onBack,
   onChangeChannel,
   onPlayNext,
+  shuffleIds,
   serverUrl,
   userId,
 }: PlayerScreenProps) => {
@@ -522,6 +525,7 @@ export const PlayerScreen = ({
     item,
     serverUrl,
     userId,
+    shuffleIds,
     onPreferences: (preferences) => {
       episodePreferences.current = preferences;
       setSubtitleAppearance(preferences.subtitleAppearance);

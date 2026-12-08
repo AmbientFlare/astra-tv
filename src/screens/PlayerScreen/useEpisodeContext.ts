@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react';
 import {
   getAdjacentEpisodes,
   getEpisodes,
+  getItemDetails,
   getMediaSegments,
   JellyfinMediaItem,
   JellyfinMediaSegment,
@@ -15,6 +16,11 @@ interface EpisodeContextDeps {
   item: JellyfinMediaItem;
   serverUrl: string;
   userId?: string;
+  /**
+   * A shuffled play order. The next episode is the id after this one in it,
+   * and the end of the list has none.
+   */
+  shuffleIds?: string[];
   /** Called with the saved preferences once they are read. */
   onPreferences: (preferences: UserPreferences) => void;
 }
@@ -29,6 +35,7 @@ export const useEpisodeContext = ({
   item,
   serverUrl,
   userId,
+  shuffleIds,
   onPreferences,
 }: EpisodeContextDeps) => {
   const [mediaSegments, setMediaSegments] = useState<JellyfinMediaSegment[]>(
@@ -76,7 +83,30 @@ export const useEpisodeContext = ({
         console.warn('[Astra] Unable to load media segments:', error);
       });
 
-    if (itemType === 'Episode' && seriesId && userId) {
+    if (shuffleIds && userId) {
+      const nextId = shuffleIds[shuffleIds.indexOf(itemId) + 1];
+      if (shuffleIds.includes(itemId) && nextId) {
+        getItemDetails(serverUrl, accessToken, userId, nextId)
+          .then((next) => {
+            trace('nextEpisode.shuffle', `next=${next.id}`);
+            if (mounted) {
+              setNextEpisode(next);
+            }
+          })
+          .catch((error) => {
+            trace(
+              'nextEpisode',
+              `error ${error instanceof Error ? error.message : String(error)}`,
+            );
+            console.warn(
+              '[Astra] Unable to load the next shuffled item:',
+              error,
+            );
+          });
+      } else {
+        trace('nextEpisode.shuffle', 'none');
+      }
+    } else if (itemType === 'Episode' && seriesId && userId) {
       const current = {
         id: itemId,
         indexNumber: item.indexNumber,

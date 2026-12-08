@@ -126,6 +126,8 @@ type RouteEntry =
       liveChannels?: LiveTvChannel[];
       /** The version (media source) to open; absent plays the remembered one. */
       mediaSourceId?: string;
+      /** A shuffled play order; advancing follows it and passes it on. */
+      shuffleIds?: string[];
     }
   | {route: 'liveTv'}
   | {route: 'music'; tab?: MusicTab}
@@ -335,7 +337,11 @@ export const RootNavigator = () => {
   const playItem = useCallback(
     (
       item: JellyfinMediaItem,
-      options?: {mediaSourceId?: string; fromStart?: boolean},
+      options?: {
+        mediaSourceId?: string;
+        fromStart?: boolean;
+        shuffleIds?: string[];
+      },
     ) => {
       const ticks = options?.fromStart ? 0 : item.resumePositionTicks ?? 0;
       if (!syncPlay.isInGroup()) {
@@ -343,10 +349,12 @@ export const RootNavigator = () => {
           route: 'player',
           item: options?.fromStart ? {...item, resumePositionTicks: 0} : item,
           mediaSourceId: options?.mediaSourceId,
+          shuffleIds: options?.shuffleIds,
         });
         return;
       }
       // The version applies on this TV only, through the remembered pick.
+      // A shuffle order is not shared: the group plays the first pick only.
       syncPlay
         .requestPlay(item.id, ticks)
         .catch((error) =>
@@ -1259,6 +1267,7 @@ export const RootNavigator = () => {
             liveChannels: current.liveChannels,
           })
         }
+        shuffleIds={current.shuffleIds}
         onPlayNext={(next, {automatic}) => {
           if (syncPlay.isInGroup()) {
             // Every member reaches the end at once; letting each one start
@@ -1271,6 +1280,7 @@ export const RootNavigator = () => {
           replace({
             route: 'player',
             item: next,
+            shuffleIds: current.shuffleIds,
             consecutiveAutoAdvances: nextAutoAdvanceCount(
               autoAdvances,
               automatic,
