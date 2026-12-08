@@ -35,7 +35,7 @@ import type {CardFocusTarget} from './HomeCard';
 import {HomeHero} from './HomeHero';
 import {homeBack, HomeState} from './homeFocus';
 import {HomeRow, ROW_PAD_BOTTOM, usesStrip} from './HomeRow';
-import {PosterMenuLayer} from './PosterMenuLayer';
+import {PosterMenuLayer} from '../../components/posterActions/PosterMenuLayer';
 import type {HomeRowModel} from './rows';
 import type {SeeAllTarget} from './rowStrip';
 import {useHomeContent} from './useHomeContent';

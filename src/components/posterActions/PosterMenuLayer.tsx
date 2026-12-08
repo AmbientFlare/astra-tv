@@ -1,20 +1,26 @@
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {AstraCardArt, cardImageUrl} from '@astra/home-native';
-import {PosterActionMenu} from '../../components/posterActions/PosterActionMenu';
-import {VersionPicker} from '../../components/versionPicker/VersionPicker';
 import {t} from '../../i18n';
+import {CARD_SIZES} from '../../screens/HomeScreen/HomeCard';
 import {colors} from '../../theme';
-import {CARD_SIZES} from './HomeCard';
+import {VersionPicker} from '../versionPicker/VersionPicker';
+import {PosterActionMenu} from './PosterActionMenu';
 import type {PosterMenuLayerProps} from './usePosterMenu';
 
 interface Props extends PosterMenuLayerProps {
   accent: string;
+  /** The card's shape, which picks its art and, unless `size` is given, its size. */
+  shape?: keyof typeof CARD_SIZES;
+  /** The card's size on screen, when the screen scales its cards. */
+  size?: {width: number; height: number};
 }
 
-/** The pop-up over Home: the actions beside the card, or the version picker. */
+/** The pop-up over a screen: the actions beside the card, or the version picker. */
 export const PosterMenuLayer = ({
   accent,
+  shape = 'poster',
+  size,
   actions,
   failed,
   menu,
@@ -38,8 +44,8 @@ export const PosterMenuLayer = ({
   if (!menu) {
     return null;
   }
-  const {anchor, item, shape} = menu;
-  const {width, height} = CARD_SIZES[shape];
+  const {anchor, item} = menu;
+  const {width, height} = size ?? CARD_SIZES[shape];
   const art =
     shape === 'landscape' ? item.backdropUrl ?? item.imageUrl : item.imageUrl;
   return (
