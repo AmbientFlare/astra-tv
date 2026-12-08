@@ -172,6 +172,7 @@ import type {PlayerRefs} from './playerRefs';
 import {releaseNativePlayer} from './releaseNativePlayer';
 import {closeOutSessionTelemetry, emitStreamDecision} from './sessionTelemetry';
 import {usePlaybackWatchdog} from './usePlaybackWatchdog';
+import {rememberedSourceFor} from './versionPick';
 
 /** Pause before restarting after a restart that failed to start. */
 const RECOVERY_RETRY_DELAY_MS = 2000;
@@ -1850,7 +1851,10 @@ export const PlayerScreen = ({
             mediaSourceId ??
             (isLive
               ? undefined
-              : await readVersionPick(item.id).catch(() => undefined));
+              : rememberedSourceFor(
+                  item,
+                  await readVersionPick(item.id).catch(() => undefined),
+                ));
           context.assertCurrent();
           const stream = await loadStream(targetTicks, context, sourceId);
           context.assertCurrent();
@@ -2006,8 +2010,7 @@ export const PlayerScreen = ({
       currentPositionTicks,
       heartbeatRef,
       isLive,
-      item.id,
-      item.runTimeTicks,
+      item,
       loadStream,
       loadVideoSource,
       mediaSourceId,

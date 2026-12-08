@@ -122,11 +122,11 @@ const stream: any = {
   qualityOptions: [],
 };
 
-const openPlayer = async (mediaSourceId?: string) => {
+const openPlayer = async (mediaSourceId?: string, shown: any = item) => {
   const view = render(
     <PlayerScreen
       accessToken="token"
-      item={item}
+      item={shown}
       mediaSourceId={mediaSourceId}
       serverUrl="https://server"
     />,
@@ -166,6 +166,26 @@ describe('PlayerScreen version choice', () => {
   it('with neither, no MediaSourceId is sent', async () => {
     const view = await openPlayer();
     expect(requestedSource()).toBeUndefined();
+    view.unmount();
+  });
+
+  it('a remembered pick the title no longer has is ignored', async () => {
+    (readVersionPick as jest.Mock).mockResolvedValue('gone');
+    const view = await openPlayer(undefined, {
+      ...item,
+      mediaSources: [{Id: 'a'}],
+    });
+    expect(requestedSource()).toBeUndefined();
+    view.unmount();
+  });
+
+  it('a remembered pick the title still has is used', async () => {
+    (readVersionPick as jest.Mock).mockResolvedValue('a');
+    const view = await openPlayer(undefined, {
+      ...item,
+      mediaSources: [{Id: 'a'}, {Id: 'b'}],
+    });
+    expect(requestedSource()).toBe('a');
     view.unmount();
   });
 });
