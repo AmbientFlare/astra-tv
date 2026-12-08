@@ -123,6 +123,8 @@ type RouteEntry =
       syncPlayNonce?: number;
       /** The list a live channel was picked from, for channel up/down. */
       liveChannels?: LiveTvChannel[];
+      /** The version (media source) to open; absent plays the remembered one. */
+      mediaSourceId?: string;
     }
   | {route: 'liveTv'}
   | {route: 'music'; tab?: MusicTab}
@@ -330,13 +332,22 @@ export const RootNavigator = () => {
   // In a SyncPlay group, Play plays for the whole group: the server sends
   // the new item to every member, and this device opens it from there.
   const playItem = useCallback(
-    (item: JellyfinMediaItem) => {
+    (
+      item: JellyfinMediaItem,
+      options?: {mediaSourceId?: string; fromStart?: boolean},
+    ) => {
+      const ticks = options?.fromStart ? 0 : item.resumePositionTicks ?? 0;
       if (!syncPlay.isInGroup()) {
-        push({route: 'player', item});
+        push({
+          route: 'player',
+          item: options?.fromStart ? {...item, resumePositionTicks: 0} : item,
+          mediaSourceId: options?.mediaSourceId,
+        });
         return;
       }
+      // The version applies on this TV only, through the remembered pick.
       syncPlay
-        .requestPlay(item.id, item.resumePositionTicks ?? 0)
+        .requestPlay(item.id, ticks)
         .catch((error) =>
           console.warn('[Astra] SyncPlay could not start the item:', error),
         );
@@ -1213,6 +1224,7 @@ export const RootNavigator = () => {
         consecutiveAutoAdvances={autoAdvances}
         item={current.item}
         liveChannels={current.liveChannels}
+        mediaSourceId={current.mediaSourceId}
         // A new item is a new player: remounting releases the old media
         // element and starts the next one from a clean surface.
         key={`${current.item.id}:${current.syncPlayNonce ?? ''}`}

@@ -87,6 +87,7 @@ import {
 import {
   defaultUserPreferences,
   readSeriesTrackPick,
+  readVersionPick,
   recordPlayback,
   rememberSeriesTrackPick,
   seriesTrackPickKey,
@@ -199,6 +200,11 @@ interface PlayerScreenProps {
    * through it; without it a channel just plays.
    */
   liveChannels?: LiveTvChannel[];
+  /**
+   * The version (media source) of the item to open. Absent means the
+   * remembered pick for the title, and without one the server's default.
+   */
+  mediaSourceId?: string;
   onBack?: () => void;
   /** Replaces this player with another channel once the stream is closed. */
   onChangeChannel?: (channel: LiveTvChannel) => void;
@@ -216,6 +222,7 @@ export const PlayerScreen = ({
   consecutiveAutoAdvances = 0,
   item,
   liveChannels,
+  mediaSourceId,
   onBack,
   onChangeChannel,
   onPlayNext,
@@ -1746,7 +1753,7 @@ export const PlayerScreen = ({
       if (reason !== 'seek') {
         seekController.current?.cancel();
       }
-      const sourceId = streamInfo.current?.mediaSourceId;
+      const priorSourceId = streamInfo.current?.mediaSourceId;
       const priorAudioDelivery = streamInfo.current?.audioDeliveryMethod;
       reportStopped();
       const duration = logicalDurationSeconds(
@@ -1836,6 +1843,15 @@ export const PlayerScreen = ({
               target.toFixed(1),
           );
           startStage = 'stream';
+          // A reload keeps the source the server named; the first load opens
+          // the chosen version, else the one remembered for this title.
+          const sourceId =
+            priorSourceId ??
+            mediaSourceId ??
+            (isLive
+              ? undefined
+              : await readVersionPick(item.id).catch(() => undefined));
+          context.assertCurrent();
           const stream = await loadStream(targetTicks, context, sourceId);
           context.assertCurrent();
 
@@ -1990,9 +2006,11 @@ export const PlayerScreen = ({
       currentPositionTicks,
       heartbeatRef,
       isLive,
+      item.id,
       item.runTimeTicks,
       loadStream,
       loadVideoSource,
+      mediaSourceId,
       releaseMedia,
       reportStopped,
       scheduleControlsHide,

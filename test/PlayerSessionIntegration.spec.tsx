@@ -123,6 +123,7 @@ jest.mock('../src/services/storage', () => ({
   // An episode in a series reads and writes the per-series track pick.
   readSeriesTrackPick: jest.fn(async () => undefined),
   rememberSeriesTrackPick: jest.fn(async () => undefined),
+  readVersionPick: jest.fn(async () => undefined),
   seriesTrackPickKey: (userId: string, seriesId: string) =>
     `${userId}:${seriesId}`,
 }));
