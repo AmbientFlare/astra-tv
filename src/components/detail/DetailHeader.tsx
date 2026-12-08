@@ -20,6 +20,8 @@ interface DetailHeaderProps {
   /** How many lines of the overview to show. */
   overviewLines: number;
   tagline?: string;
+  /** Drawn between the logo and the info line, e.g. an episode's name. */
+  heading?: React.ReactNode;
 }
 
 /** The title or logo, the facts about it and its overview. */
@@ -30,6 +32,7 @@ export const DetailHeader = ({
   badges,
   overviewLines,
   tagline,
+  heading,
 }: DetailHeaderProps) => {
   const rating =
     typeof item.communityRating === 'number' && item.communityRating > 0
@@ -51,6 +54,7 @@ export const DetailHeader = ({
           {item.name}
         </Text>
       )}
+      {heading}
       <View style={styles.info}>
         {rating ? (
           <Text style={styles.rating} testID="detail-rating">

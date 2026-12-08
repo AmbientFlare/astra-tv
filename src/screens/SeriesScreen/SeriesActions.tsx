@@ -1,0 +1,142 @@
+import React, {useRef, useState} from 'react';
+import {StyleSheet, View} from 'react-native';
+import {ConfirmDialog} from '../../components/ConfirmDialog';
+import {ResumePill} from '../../components/detail/ResumePill';
+import {RoundButton} from '../../components/RoundButton';
+import {t} from '../../i18n';
+import type {JellyfinMediaItem} from '../../services/jellyfin/types';
+
+interface SeriesActionsProps {
+  /** What the pill plays: the episode to resume or start. */
+  nextUp: JellyfinMediaItem | null;
+  /** The open season's number, for the confirm question. */
+  seasonNumber: number;
+  seasonPlayed: boolean;
+  isFavorite: boolean;
+  trailerUrl?: string;
+  pillRef?: React.Ref<View>;
+  onResume(): void;
+  onRandom(): void;
+  onShuffle(): void;
+  /** Called once the viewer has confirmed; the page flips the season. */
+  onMarkSeason(): void;
+  onFavorite(): void;
+  onTrailer(url: string): void;
+}
+
+type ButtonId = 'random' | 'shuffle' | 'season' | 'favorite' | 'trailer';
+
+/** The Resume pill, then dice, shuffle, mark season, heart and trailer. */
+export const SeriesActions = ({
+  nextUp,
+  seasonNumber,
+  seasonPlayed,
+  isFavorite,
+  trailerUrl,
+  pillRef,
+  onResume,
+  onRandom,
+  onShuffle,
+  onMarkSeason,
+  onFavorite,
+  onTrailer,
+}: SeriesActionsProps) => {
+  const [focused, setFocused] = useState<ButtonId | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const seasonButton = useRef<any>(null);
+  const track = (id: ButtonId) => ({
+    focused: focused === id,
+    onFocus: () => setFocused(id),
+    onBlur: () => setFocused((now) => (now === id ? null : now)),
+  });
+  const labelArgs = {
+    season: nextUp?.parentIndexNumber ?? '',
+    episode: nextUp?.indexNumber ?? '',
+  };
+  const resuming = (nextUp?.resumePositionTicks ?? 0) > 0;
+
+  const cancel = () => {
+    setConfirming(false);
+    // The dialog held focus; give it back to the button that opened it.
+    requestAnimationFrame(() => seasonButton.current?.requestTVFocus?.());
+  };
+
+  return (
+    <View style={styles.block}>
+      {nextUp ? (
+        <ResumePill
+          item={nextUp}
+          focusRef={pillRef}
+          label={t(
+            resuming ? 'series.resumeLabel' : 'series.playLabel',
+            labelArgs,
+          )}
+          onPress={onResume}
+        />
+      ) : null}
+      <View style={styles.buttons}>
+        <RoundButton
+          icon="⚄"
+          label={t('series.random')}
+          onPress={onRandom}
+          testID="series-random-button"
+          {...track('random')}
+        />
+        <RoundButton
+          icon="⇄"
+          label={t('series.shuffle')}
+          onPress={onShuffle}
+          testID="series-shuffle-button"
+          {...track('shuffle')}
+        />
+        <RoundButton
+          ref={seasonButton}
+          icon="✓"
+          label={
+            seasonPlayed
+              ? t('series.markSeasonUnwatched')
+              : t('series.markSeasonWatched')
+          }
+          onPress={() => setConfirming(true)}
+          testID="series-season-button"
+          {...track('season')}
+        />
+        <RoundButton
+          icon={isFavorite ? '♥' : '♡'}
+          label={isFavorite ? t('poster.unfavorite') : t('poster.favorite')}
+          onPress={onFavorite}
+          testID="series-favorite-button"
+          {...track('favorite')}
+        />
+        {trailerUrl ? (
+          <RoundButton
+            icon="▶"
+            label={t('detail.trailer')}
+            onPress={() => onTrailer(trailerUrl)}
+            testID="series-trailer-button"
+            {...track('trailer')}
+          />
+        ) : null}
+      </View>
+      {confirming ? (
+        <ConfirmDialog
+          title={t(
+            seasonPlayed ? 'series.confirmUnwatched' : 'series.confirmWatched',
+            {n: seasonNumber},
+          )}
+          onCancel={cancel}
+          onConfirm={() => {
+            setConfirming(false);
+            onMarkSeason();
+          }}
+        />
+      ) : null}
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  // Room under the buttons for the focused one's label.
+  block: {gap: 20, paddingBottom: 40},
+  buttons: {flexDirection: 'row', gap: 24},
+});

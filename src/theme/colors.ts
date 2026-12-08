@@ -50,6 +50,8 @@ const midnight = {
     accent: '#4cc9f0',
     live: '#ff5a5f',
     badge: '#d6232f',
+    /** The count circle on a season pill. */
+    seasonCount: '#7B61FF',
     track: 'rgba(255,255,255,0.24)',
     trackSolid: '#2a313b',
     trackOnArt: 'rgba(0,0,0,0.56)',

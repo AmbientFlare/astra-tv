@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {forwardRef} from 'react';
 import {StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {colors} from '../theme';
 
@@ -16,33 +16,28 @@ interface RoundButtonProps {
 
 const SIZE = 56;
 
-export const RoundButton = ({
-  focused = false,
-  icon,
-  label,
-  onBlur,
-  onFocus,
-  onPress,
-  testID,
-}: RoundButtonProps) => (
-  <View style={styles.wrap}>
-    <TouchableOpacity
-      accessibilityLabel={label}
-      accessibilityRole="button"
-      activeOpacity={1}
-      onBlur={onBlur}
-      onFocus={onFocus}
-      onPress={onPress}
-      style={[styles.circle, focused && styles.circleFocused]}
-      testID={testID}>
-      <Text style={[styles.icon, focused && styles.iconFocused]}>{icon}</Text>
-    </TouchableOpacity>
-    {focused ? (
-      <Text numberOfLines={1} style={styles.label}>
-        {label}
-      </Text>
-    ) : null}
-  </View>
+export const RoundButton = forwardRef<any, RoundButtonProps>(
+  ({focused = false, icon, label, onBlur, onFocus, onPress, testID}, ref) => (
+    <View style={styles.wrap}>
+      <TouchableOpacity
+        ref={ref}
+        accessibilityLabel={label}
+        accessibilityRole="button"
+        activeOpacity={1}
+        onBlur={onBlur}
+        onFocus={onFocus}
+        onPress={onPress}
+        style={[styles.circle, focused && styles.circleFocused]}
+        testID={testID}>
+        <Text style={[styles.icon, focused && styles.iconFocused]}>{icon}</Text>
+      </TouchableOpacity>
+      {focused ? (
+        <Text numberOfLines={1} style={styles.label}>
+          {label}
+        </Text>
+      ) : null}
+    </View>
+  ),
 );
 
 const styles = StyleSheet.create({
