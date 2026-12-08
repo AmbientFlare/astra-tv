@@ -4,9 +4,16 @@ import {colors} from '../../theme';
 
 interface FocusedBackdropProps {
   imageUrl?: string | null;
+  blurRadius?: number;
+  /** A heavier dark layer, for text and cards that sit over the picture. */
+  darken?: boolean;
 }
 
-export const FocusedBackdrop = ({imageUrl}: FocusedBackdropProps) => {
+export const FocusedBackdrop = ({
+  imageUrl,
+  blurRadius = 6,
+  darken = false,
+}: FocusedBackdropProps) => {
   const [currentUrl, setCurrentUrl] = useState<string | null>(imageUrl ?? null);
   const [nextUrl, setNextUrl] = useState<string | null>(null);
   const currentOpacity = useRef(new Animated.Value(imageUrl ? 1 : 0)).current;
@@ -59,7 +66,7 @@ export const FocusedBackdrop = ({imageUrl}: FocusedBackdropProps) => {
     <View pointerEvents="none" style={styles.container}>
       {currentUrl ? (
         <Animated.Image
-          blurRadius={6}
+          blurRadius={blurRadius}
           resizeMode="cover"
           source={{uri: currentUrl}}
           style={[styles.image, {opacity: currentOpacity}] as ImageStyle[]}
@@ -67,13 +74,16 @@ export const FocusedBackdrop = ({imageUrl}: FocusedBackdropProps) => {
       ) : null}
       {nextUrl ? (
         <Animated.Image
-          blurRadius={6}
+          blurRadius={blurRadius}
           resizeMode="cover"
           source={{uri: nextUrl}}
           style={[styles.image, {opacity: nextOpacity}] as ImageStyle[]}
         />
       ) : null}
-      <View style={styles.overlay} />
+      <View
+        style={[styles.overlay, darken && styles.dark]}
+        testID="backdrop-overlay"
+      />
     </View>
   );
 };
@@ -89,4 +99,5 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     backgroundColor: colors.scrim.backdrop,
   },
+  dark: {backgroundColor: colors.scrim.strong},
 });

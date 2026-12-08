@@ -588,6 +588,8 @@ export const de: Messages = {
   'library.clearAll': 'Clear all',
   'library.displayPosters': 'Display: Posters',
   'library.displayBackdrops': 'Display: Backdrops',
+  'library.filterCount': 'Filter {count}',
+  'library.sortPill': 'Sort · {name} {arrow}',
   'common.close': 'Schließen',
   'liveTv.filter.all': 'Alle',
   'liveTv.filter.favorites': 'Favoriten',

@@ -1,0 +1,275 @@
+/**
+ * The library's layout: a poster grid with Search, Filter and Sort pills at
+ * the top right and nothing else in the way. These tests drive it the way the
+ * remote does and check what is on screen.
+ */
+import 'react-native';
+import {FlatList, View} from 'react-native';
+import {act, fireEvent, render} from '@testing-library/react-native';
+import React from 'react';
+
+import {
+  LibraryScreen,
+  resetLibrarySessions,
+} from '../src/screens/LibraryScreen';
+import {getItemsPage, JellyfinMediaItem} from '../src/services/jellyfin';
+import {ServerProfile} from '../src/services/storage';
+
+jest.mock('@amazon-devices/react-native-kepler', () => {
+  const MockReact = require('react');
+  const {TextInput, View: MockView} = require('react-native');
+
+  return {
+    TextInput: MockReact.forwardRef(
+      (props: Record<string, unknown>, ref: unknown) =>
+        MockReact.createElement(TextInput, {...props, ref}),
+    ),
+    TVFocusGuideView: (props: Record<string, unknown>) =>
+      MockReact.createElement(MockView, props),
+    useTVEventHandler: () => undefined,
+    useKeplerBackHandler: () => ({
+      addEventListener: () => ({remove: jest.fn()}),
+    }),
+  };
+});
+
+jest.mock('../src/components/FocusableItem', () => {
+  const MockReact = require('react');
+  const {View: MockView} = require('react-native');
+
+  return {
+    FocusableItem: ({
+      children,
+      focusedStyle: _focusedStyle,
+      ...props
+    }: Record<string, unknown>) =>
+      MockReact.createElement(MockView, props, children),
+  };
+});
+
+jest.mock('../src/services/storage', () => ({
+  ...jest.requireActual('../src/services/storage'),
+  getDisplayPreferences: jest.fn(async () => ({
+    imageSize: 'medium',
+    imageType: 'Primary',
+  })),
+  setDisplayPreferences: jest.fn(async () => undefined),
+}));
+
+jest.mock('../src/services/jellyfin', () => ({
+  ...jest.requireActual('../src/services/jellyfin'),
+  getItemsPage: jest.fn(),
+  getItemDetails: jest.fn(async () => ({})),
+  getLibraryGenres: jest.fn(async () => []),
+  getLibraryFilterValues: jest.fn(async () => ({ratings: [], decades: []})),
+}));
+
+const profile: ServerProfile = {
+  accessToken: 'token-123',
+  id: 'server:user',
+  lastUsed: 1,
+  name: 'Test Server',
+  serverType: 'jellyfin',
+  serverUrl: 'https://media.example.com',
+  userId: 'user-1',
+};
+
+const TOTAL = 80;
+const titles = Array.from(
+  {length: TOTAL},
+  (_, index) =>
+    ({
+      id: `movie-${index}`,
+      name: `Movie ${index}`,
+      type: 'Movie',
+    } as JellyfinMediaItem),
+);
+
+const mockedPage = getItemsPage as jest.MockedFunction<typeof getItemsPage>;
+
+type FocusHolder = {prototype: {requestTVFocus?: () => void}};
+const focusRequests: string[] = [];
+
+beforeAll(() => {
+  // The test renderer has no focus engine: record what the screen asks for.
+  (View as unknown as FocusHolder).prototype.requestTVFocus = function (this: {
+    props: {testID?: string};
+  }) {
+    focusRequests.push(this.props.testID ?? '');
+  };
+});
+afterAll(() => {
+  delete (View as unknown as FocusHolder).prototype.requestTVFocus;
+});
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  resetLibrarySessions();
+  focusRequests.length = 0;
+  mockedPage.mockImplementation(async (_url, _token, _library, _user, opts) =>
+    opts?.searchTerm === 'zzz'
+      ? {items: [], totalRecordCount: 0}
+      : {items: titles, totalRecordCount: TOTAL},
+  );
+});
+
+const settle = async () => {
+  await act(async () => {
+    for (let turn = 0; turn < 8; turn += 1) {
+      await Promise.resolve();
+    }
+  });
+};
+
+const wait = async (ms: number) => {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  });
+  await settle();
+};
+
+/** The navigator owns menuVisible; this stands in for it. */
+const Harness = ({onPlayItem}: {onPlayItem?: () => void}) => {
+  const [menuVisible, setMenuVisible] = React.useState(false);
+  return (
+    <LibraryScreen
+      libraryId="library-1"
+      libraryName="Movies"
+      libraryType="movies"
+      menuVisible={menuVisible}
+      onMenuVisibleChange={setMenuVisible}
+      onPlayItem={onPlayItem}
+      onSelectItem={onSelect}
+      serverProfile={profile}
+    />
+  );
+};
+const onSelect = jest.fn();
+
+/** Moves focus onto a poster, as the focus engine would. */
+const focusPoster = async (
+  screen: ReturnType<typeof render>,
+  index: number,
+) => {
+  const grid = screen.UNSAFE_getByType(FlatList);
+  const cell = grid.props.renderItem({item: grid.props.data[index], index});
+  await act(async () => {
+    cell.props.children.props.onFocus();
+  });
+  await settle();
+};
+
+const renderLibrary = async (props: {onPlayItem?: () => void} = {}) => {
+  const screen = render(<Harness {...props} />);
+  await settle();
+  return screen;
+};
+
+describe('LibraryScreen layout', () => {
+  it('no toolbar text is on screen until a pill is pressed', async () => {
+    const screen = await renderLibrary();
+
+    // No title, and none of the old toolbar's labels.
+    expect(screen.queryByText('Movies')).toBeNull();
+    expect(screen.queryByText('Sort by')).toBeNull();
+    expect(screen.queryByText('Search')).toBeNull();
+    expect(screen.queryByTestId('filter-row-watched')).toBeNull();
+    expect(screen.getByText('Sort · Name ↑')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('library-sort-button'));
+    expect(screen.getByText('Sort by')).toBeTruthy();
+  });
+
+  it('Filter pill shows the active count', async () => {
+    const screen = await renderLibrary();
+    expect(screen.getByText('Filter')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('library-filter-button'));
+    fireEvent.press(screen.getByTestId('filter-favorites'));
+    fireEvent.press(screen.getByTestId('filter-subtitles'));
+    fireEvent.press(screen.getByTestId('filter-row-watched'));
+    fireEvent.press(screen.getByTestId('filter-option-unwatched'));
+
+    expect(screen.getByText('Filter 3')).toBeTruthy();
+  });
+
+  it('A–Z bar only with Name sort', async () => {
+    const screen = await renderLibrary();
+    expect(screen.getByTestId('library-alpha-bar')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('library-sort-button'));
+    fireEvent.press(screen.getByTestId('sort-descending'));
+    await wait(400);
+    // Name either way round.
+    expect(screen.getByTestId('library-alpha-bar')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('sort-dateAdded'));
+    await wait(400);
+    expect(screen.queryByTestId('library-alpha-bar')).toBeNull();
+
+    fireEvent.press(screen.getByTestId('sort-name'));
+    await wait(400);
+    expect(screen.getByTestId('library-alpha-bar')).toBeTruthy();
+
+    // A search lists matches, not the library in order.
+    fireEvent.press(screen.getByTestId('library-search-button'));
+    fireEvent.changeText(screen.getByTestId('library-search-input'), 'mov');
+    await wait(500);
+    expect(screen.queryByTestId('library-alpha-bar')).toBeNull();
+  });
+
+  it('count shows position of the focused poster', async () => {
+    const screen = await renderLibrary();
+    expect(screen.getByTestId('library-count').props.children).toBe(
+      `1 / ${TOTAL}`,
+    );
+
+    await focusPoster(screen, 2);
+
+    expect(screen.getByText(`3 / ${TOTAL}`)).toBeTruthy();
+  });
+
+  it('empty result shows the message and Clear all', async () => {
+    const screen = await renderLibrary();
+
+    fireEvent.press(screen.getByTestId('library-search-button'));
+    fireEvent.changeText(screen.getByTestId('library-search-input'), 'zzz');
+    await wait(500);
+
+    expect(screen.getByText('Nothing in this library matches.')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('library-clear-all'));
+    await wait(400);
+
+    const last = mockedPage.mock.calls[mockedPage.mock.calls.length - 1][4];
+    expect(last?.searchTerm).toBe('');
+    expect(screen.getByTestId('media-card-Movie 0')).toBeTruthy();
+  });
+
+  it('switching sort away from Name while on the A–Z bar moves focus to the first poster', async () => {
+    const screen = await renderLibrary();
+    fireEvent.press(screen.getByTestId('library-sort-button'));
+    // Focus is on the bar when the sort changes under it.
+    fireEvent(screen.getByTestId('library-alpha-C'), 'focus');
+    focusRequests.length = 0;
+    fireEvent.press(screen.getByTestId('sort-dateAdded'));
+    // The reload follows the pause; the focus move follows the reload.
+    await wait(400);
+    await wait(300);
+
+    expect(screen.queryByTestId('library-alpha-bar')).toBeNull();
+    expect(focusRequests).toContain('media-card-Movie 0');
+  });
+
+  it('hold on a poster opens the pop-up and does not open the item', async () => {
+    const onPlayItem = jest.fn();
+    const screen = await renderLibrary({onPlayItem});
+
+    fireEvent(screen.getByTestId('media-card-Movie 0'), 'longPress', {
+      nativeEvent: {reason: 'hold'},
+    });
+
+    expect(await screen.findByTestId('poster-action-menu')).toBeTruthy();
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onPlayItem).not.toHaveBeenCalled();
+  });
+});

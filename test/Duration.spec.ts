@@ -142,7 +142,6 @@ describe('runtime readouts', () => {
     for (const file of [
       'src/screens/ItemDetailScreen/index.tsx',
       'src/screens/EpisodeDetailScreen/index.tsx',
-      'src/components/LibraryInfoPanel/index.tsx',
     ]) {
       const source: string = fs.readFileSync(
         path.join(__dirname, '..', file),

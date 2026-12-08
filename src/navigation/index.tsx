@@ -1109,9 +1109,9 @@ export const RootNavigator = () => {
           audioPlayback.togglePlayPause();
           return true;
         }}
-        onPlayItem={(item) => {
+        onPlayItem={(item, options) => {
           setLibraryMenuVisible(false);
-          playItem(item);
+          playItem(item, options);
         }}
         onSelectItem={(item) => {
           setLibraryMenuVisible(false);

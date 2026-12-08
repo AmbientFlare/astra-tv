@@ -575,6 +575,8 @@ export const en = {
   'library.clearAll': 'Clear all',
   'library.displayPosters': 'Display: Posters',
   'library.displayBackdrops': 'Display: Backdrops',
+  'library.filterCount': 'Filter {count}',
+  'library.sortPill': 'Sort · {name} {arrow}',
   'common.close': 'Close',
   'liveTv.filter.all': 'All',
   'liveTv.filter.favorites': 'Favorites',

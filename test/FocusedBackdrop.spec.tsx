@@ -6,8 +6,9 @@
 import 'react-native';
 import {act, render} from '@testing-library/react-native';
 import React from 'react';
-import {Animated, Image} from 'react-native';
+import {Animated, Image, StyleSheet} from 'react-native';
 import {FocusedBackdrop} from '../src/components/FocusedBackdrop';
+import {colors} from '../src/theme';
 
 /**
  * Fades the test finishes by hand. Like React Native's own, a stopped fade
@@ -86,4 +87,18 @@ it('stops the fade when unmounted part way', () => {
   expect(fades[0].stopped).toBe(true);
   expect(errors).not.toHaveBeenCalled();
   errors.mockRestore();
+});
+
+it('blurs more and darkens when asked, and keeps its default look otherwise', () => {
+  const plain = render(<FocusedBackdrop imageUrl="a.jpg" />);
+  expect(plain.UNSAFE_getAllByType(Image)[0].props.blurRadius).toBe(6);
+  const dark = render(
+    <FocusedBackdrop imageUrl="a.jpg" blurRadius={12} darken />,
+  );
+  expect(dark.UNSAFE_getAllByType(Image)[0].props.blurRadius).toBe(12);
+  const fill = (view: ReturnType<typeof render>) =>
+    StyleSheet.flatten(view.getByTestId('backdrop-overlay').props.style)
+      .backgroundColor;
+  expect(fill(plain)).toBe(colors.scrim.backdrop);
+  expect(fill(dark)).toBe(colors.scrim.strong);
 });

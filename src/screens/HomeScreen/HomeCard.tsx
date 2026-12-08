@@ -33,6 +33,8 @@ interface HomeCardProps {
   imageUrl?: string;
   /** Scales the native artwork and focus target for dense library grids. */
   imageScale?: number;
+  /** Text size of the title and subtitle, where a screen needs them larger. */
+  captionSize?: number;
   shape: CardShape;
   accent: string;
   progress?: number;
@@ -55,6 +57,7 @@ export const HomeCard = React.memo(function HomeCard({
   subtitle,
   imageUrl,
   imageScale = 1,
+  captionSize,
   shape,
   accent,
   progress,
@@ -114,11 +117,18 @@ export const HomeCard = React.memo(function HomeCard({
         progress={progress}
         blurred={blurred}
       />
-      <Text numberOfLines={1} style={styles.title}>
+      <Text
+        numberOfLines={1}
+        style={[styles.title, captionSize ? {fontSize: captionSize} : null]}>
         {title}
       </Text>
       {subtitle ? (
-        <Text numberOfLines={1} style={styles.subtitle}>
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.subtitle,
+            captionSize ? {fontSize: captionSize} : null,
+          ]}>
           {subtitle}
         </Text>
       ) : null}

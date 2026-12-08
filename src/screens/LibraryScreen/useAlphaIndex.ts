@@ -4,11 +4,13 @@ import type {ServerProfile} from '../../services/storage';
 import {
   fetchAlphaOffsets,
   letterForIndex,
+  letterOffset,
   type AlphaKey,
   type AlphaOffsets,
 } from './alphaIndex';
 import type {LibraryScope} from './libraryQuery';
-import {libraryBrowseScope, type LibraryItems} from './useLibraryItems';
+import {libraryBrowseScope} from './libraryScope';
+import type {LibraryItems} from './useLibraryItems';
 
 interface Options {
   serverProfile: ServerProfile;
@@ -16,6 +18,8 @@ interface Options {
   libraryType?: string;
   scope?: LibraryScope;
   imageType: 'Primary' | 'Thumb' | 'Banner';
+  /** The list runs Z to A. */
+  sortDescending: boolean;
   filterQuery: LibraryItems['filterQuery'];
   totalCount: number;
   itemsStartIndex: number;
@@ -43,6 +47,7 @@ export const useAlphaIndex = ({
   libraryType,
   scope,
   imageType,
+  sortDescending,
   filterQuery,
   totalCount,
   itemsStartIndex,
@@ -95,7 +100,11 @@ export const useAlphaIndex = ({
         ) {
           setAlphaOffsets(offsets);
           setActiveLetter(
-            letterForIndex(offsets, itemsStartIndex + focusedIndex),
+            letterForIndex(
+              offsets,
+              itemsStartIndex + focusedIndex,
+              sortDescending,
+            ),
           );
           return offsets;
         }
@@ -132,6 +141,7 @@ export const useAlphaIndex = ({
     setAlphaOffsets,
     scope,
     imageType,
+    sortDescending,
     filterQuery,
     libraryId,
     libraryType,
@@ -144,10 +154,15 @@ export const useAlphaIndex = ({
   const jumpToLetter = useCallback(
     (letter: AlphaKey, focusCard = true) => {
       loadAlphaIndex().then((offsets) => {
-        if (offsets) jumpToOffset(offsets[letter], letter, focusCard);
+        if (offsets)
+          jumpToOffset(
+            letterOffset(offsets, letter, sortDescending),
+            letter,
+            focusCard,
+          );
       });
     },
-    [jumpToOffset, loadAlphaIndex],
+    [jumpToOffset, loadAlphaIndex, sortDescending],
   );
 
   return {alphaLoading, loadAlphaIndex, jumpToLetter};

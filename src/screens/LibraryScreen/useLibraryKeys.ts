@@ -1,6 +1,6 @@
 import React, {useRef} from 'react';
 import {useTVEventHandler} from '@amazon-devices/react-native-kepler';
-import type {JellyfinMediaItem, JellyfinSortBy} from '../../services/jellyfin';
+import type {JellyfinMediaItem} from '../../services/jellyfin';
 import {normalizeKeyEvent} from '../../hooks/useRemoteInput';
 import {resolveQuickPlay} from '../../services/quickPlay';
 import type {ServerProfile} from '../../services/storage';
@@ -11,9 +11,6 @@ import {
   type AlphaOffsets,
 } from './alphaIndex';
 
-/** Which overlay the Menu panel slot is showing. */
-export type LibraryPanel = 'options' | 'search' | 'genre';
-
 interface Options {
   serverProfile: ServerProfile;
   menuVisible: boolean;
@@ -22,10 +19,9 @@ interface Options {
   onPlayItem?: (item: JellyfinMediaItem) => void;
   onTransportKey?: () => boolean;
   items: JellyfinMediaItem[];
-  sortBy: JellyfinSortBy;
   sortDescending: boolean;
-  searchTerm: string;
-  totalCount: number;
+  /** The A-Z bar is on screen: sorted by name, no search, not a merged view. */
+  alphaVisible: boolean;
   itemsStartIndex: number;
   focusedIndex: number;
   gridColumns: number;
@@ -36,13 +32,14 @@ interface Options {
   alphaFocusedRef: React.MutableRefObject<boolean>;
   loadAlphaIndex: () => Promise<AlphaOffsets | null>;
   jumpToLetter: (letter: AlphaKey, focusCard?: boolean) => void;
-  setPanel: (panel: LibraryPanel) => void;
-  setToolbarFocus: (focus: 'search' | 'genre' | null) => void;
   /** Shared with the screen, which owns the mount. */
   mountedRef: React.MutableRefObject<boolean>;
 }
 
-/** The remote's keys on the grid: the A-Z rail, quick play and the Menu key. */
+/**
+ * The remote's keys on the grid: the A-Z bar and quick play. The Menu key
+ * belongs to the poster it is pressed on.
+ */
 export const useLibraryKeys = ({
   serverProfile,
   menuVisible,
@@ -51,10 +48,8 @@ export const useLibraryKeys = ({
   onPlayItem,
   onTransportKey,
   items,
-  sortBy,
   sortDescending,
-  searchTerm,
-  totalCount,
+  alphaVisible,
   itemsStartIndex,
   focusedIndex,
   gridColumns,
@@ -65,8 +60,6 @@ export const useLibraryKeys = ({
   alphaFocusedRef,
   loadAlphaIndex,
   jumpToLetter,
-  setPanel,
-  setToolbarFocus,
   mountedRef,
 }: Options) => {
   // A series has to ask the server for its episode first; a second press
@@ -106,19 +99,20 @@ export const useLibraryKeys = ({
     }
 
     const action = normalizeKeyEvent(event.eventType);
-    const alphaEligible = Boolean(
-      sortBy === 'name' && !sortDescending && !searchTerm && totalCount > 0,
-    );
-    const hasAlphaRail = Boolean(alphaEligible && alphaOffsets);
+    const hasAlphaRail = Boolean(alphaVisible && alphaOffsets);
     if (
       !menuVisible &&
-      alphaEligible &&
+      alphaVisible &&
       action === 'right' &&
       focusedIndex % gridColumns === gridColumns - 1
     ) {
       const focusLetter = (offsets: AlphaOffsets | null) => {
         const letter = offsets
-          ? letterForIndex(offsets, itemsStartIndex + focusedIndex)
+          ? letterForIndex(
+              offsets,
+              itemsStartIndex + focusedIndex,
+              sortDescending,
+            )
           : '#';
         setActiveLetter(letter);
         setTimeout(() => alphaRefs.current[letter]?.requestTVFocus?.(), 80);
@@ -161,21 +155,8 @@ export const useLibraryKeys = ({
       return;
     }
 
-    switch (event.eventType) {
-      case 'menu':
-      case 'context_menu':
-        if (!menuVisible) {
-          setPanel('options');
-          // Options closes back onto the grid, not onto a toolbar button.
-          setToolbarFocus(null);
-        }
-        onMenuVisibleChange(!menuVisible);
-        break;
-      case 'back':
-        if (menuVisible) {
-          onMenuVisibleChange(false);
-        }
-        break;
+    if (event.eventType === 'back' && menuVisible) {
+      onMenuVisibleChange(false);
     }
   });
 };

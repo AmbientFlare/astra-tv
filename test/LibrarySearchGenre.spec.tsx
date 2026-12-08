@@ -3,7 +3,7 @@
  *
  * Both are server-side: the grid pages through a library too big to hold, so
  * a filter has to go into the request, not run over the items on screen.
- * These tests drive the toolbar and panels the way the remote does and check
+ * These tests drive the pills and panels the way the remote does and check
  * what the grid then asks the server for.
  */
 import 'react-native';
@@ -17,6 +17,7 @@ import {
 } from '../src/screens/LibraryScreen';
 import {
   getItemsPage,
+  getLibraryFilterValues,
   getLibraryGenres,
   JellyfinMediaItem,
 } from '../src/services/jellyfin';
@@ -34,6 +35,9 @@ jest.mock('@amazon-devices/react-native-kepler', () => {
     TVFocusGuideView: (props: Record<string, unknown>) =>
       MockReact.createElement(View, props),
     useTVEventHandler: () => undefined,
+    useKeplerBackHandler: () => ({
+      addEventListener: () => ({remove: jest.fn()}),
+    }),
   };
 });
 
@@ -65,6 +69,7 @@ jest.mock('../src/services/jellyfin', () => ({
   getItemsPage: jest.fn(),
   getItemDetails: jest.fn(async () => ({})),
   getLibraryGenres: jest.fn(),
+  getLibraryFilterValues: jest.fn(),
 }));
 
 const profile: ServerProfile = {
@@ -85,6 +90,10 @@ const mockedGenres = getLibraryGenres as jest.MockedFunction<
   typeof getLibraryGenres
 >;
 
+const mockedValues = getLibraryFilterValues as jest.MockedFunction<
+  typeof getLibraryFilterValues
+>;
+
 const settle = async () => {
   await act(async () => {
     for (let turn = 0; turn < 8; turn += 1) {
@@ -102,7 +111,7 @@ const wait = async (ms: number) => {
 
 /**
  * The navigator owns menuVisible; this stands in for it so opening a panel
- * from the toolbar and closing it with a pick behave as they do in the app.
+ * from a pill and closing it with a pick behave as they do in the app.
  */
 const Harness = () => {
   const [menuVisible, setMenuVisible] = React.useState(false);
@@ -138,6 +147,7 @@ beforeEach(() => {
     {id: 'g-horror', name: 'Horror'},
     {id: 'g-western', name: 'Western'},
   ]);
+  mockedValues.mockResolvedValue({ratings: ['PG'], decades: [1990]});
 });
 
 describe('librarySearchTerm', () => {
@@ -148,23 +158,34 @@ describe('librarySearchTerm', () => {
   });
 });
 
-describe('LibraryScreen search and genre filter', () => {
+/** Opens a pill's panel, and waits out the pause before the grid reloads. */
+const openFilter = async (screen: ReturnType<typeof render>) => {
+  fireEvent.press(screen.getByTestId('library-filter-button'));
+  await settle();
+};
+
+describe('LibraryScreen search and filters', () => {
   it('applies 4K/HDR on the server and remembers the poster/backdrop view per library', async () => {
     const first = render(<Harness />);
     await settle();
-    fireEvent.press(first.getByTestId('library-filter-4k-hdr'));
-    await settle();
+    await openFilter(first);
+    fireEvent.press(first.getByTestId('filter-row-quality'));
+    fireEvent.press(first.getByTestId('filter-option-4k'));
+    await wait(400);
     expect(lastRequest().is4K).toBe(true);
 
-    fireEvent.press(first.getByTestId('library-view-toggle'));
-    expect(first.getByText('View: Backdrops')).toBeTruthy();
+    fireEvent.press(first.getByTestId('library-sort-button'));
+    fireEvent.press(first.getByTestId('view-backdrops'));
     first.unmount();
     const restored = render(<Harness />);
     await settle();
-    expect(restored.getByText('View: Backdrops')).toBeTruthy();
+    fireEvent.press(restored.getByTestId('library-sort-button'));
+    expect(
+      restored.getByTestId('view-backdrops').props.accessibilityState,
+    ).toMatchObject({checked: true});
   });
 
-  it('loads count boundaries on demand and jumps the A–Z rail to that offset', async () => {
+  it('loads count boundaries on demand and jumps the A–Z bar to that offset', async () => {
     const titles = Array.from({length: 50}, (_, index) =>
       movie(`Title ${index}`),
     );
@@ -188,8 +209,6 @@ describe('LibraryScreen search and genre filter', () => {
     await settle();
 
     expect(mockedPage).toHaveBeenCalledTimes(1);
-    fireEvent.press(screen.getByTestId('library-alpha-button'));
-    await settle();
     fireEvent.press(screen.getByTestId('library-alpha-Z'));
     await settle();
 
@@ -198,7 +217,7 @@ describe('LibraryScreen search and genre filter', () => {
       limit: 100,
       sortBy: 'name',
     });
-    expect(screen.getByText('50 | 50')).toBeTruthy();
+    expect(screen.getByText('50 / 50')).toBeTruthy();
     expect(screen.getByTestId('media-card-Z Sample')).toBeTruthy();
   });
 
@@ -208,8 +227,8 @@ describe('LibraryScreen search and genre filter', () => {
 
     expect(lastRequest().searchTerm).toBe('');
     expect(lastRequest().genreIds).toBeUndefined();
-    expect(screen.getByText('Search')).toBeTruthy();
-    expect(screen.getByText('All genres')).toBeTruthy();
+    expect(screen.getByText('Filter')).toBeTruthy();
+    expect(screen.getByText('Sort · Name ↑')).toBeTruthy();
   });
 
   it('searches the library after a typing pause', async () => {
@@ -223,7 +242,6 @@ describe('LibraryScreen search and genre filter', () => {
     expect(lastRequest()).toMatchObject({searchTerm: 'dun', startIndex: 0});
     expect(screen.getByTestId('media-card-Dune')).toBeTruthy();
     expect(screen.queryByTestId('media-card-Heat')).toBeNull();
-    expect(screen.getByText('Search: dun')).toBeTruthy();
   });
 
   it('clearing the search shows the whole library again', async () => {
@@ -244,8 +262,7 @@ describe('LibraryScreen search and genre filter', () => {
     const screen = render(<Harness />);
     await settle();
 
-    fireEvent.press(screen.getByTestId('library-genre-button'));
-    await settle();
+    await openFilter(screen);
 
     expect(mockedGenres).toHaveBeenCalledWith(
       profile.serverUrl,
@@ -255,16 +272,15 @@ describe('LibraryScreen search and genre filter', () => {
       'Movie',
     );
 
-    fireEvent.press(screen.getByTestId('library-genre-g-western'));
-    await settle();
+    fireEvent.press(screen.getByTestId('filter-row-genres'));
+    fireEvent.press(screen.getByTestId('filter-option-g-western'));
+    await wait(400);
 
     expect(lastRequest().genreIds).toEqual(['g-western']);
-    expect(screen.getByText('Genre: Western')).toBeTruthy();
-    expect(screen.queryByTestId('library-genre-g-western')).toBeNull();
+    expect(screen.getByText('Filter 1')).toBeTruthy();
 
-    fireEvent.press(screen.getByTestId('library-genre-button'));
-    fireEvent.press(screen.getByTestId('library-genre-all'));
-    await settle();
+    fireEvent.press(screen.getByTestId('filter-option-g-western'));
+    await wait(400);
 
     expect(lastRequest().genreIds).toBeUndefined();
     // Asked for once and kept for the life of the screen.
@@ -282,33 +298,33 @@ describe('LibraryScreen search and genre filter', () => {
     expect(screen.getByText('Nothing in this library matches.')).toBeTruthy();
   });
 
-  it('offers Retry when the genres cannot be loaded', async () => {
+  it('asks for the genres again at the next open when they could not be loaded', async () => {
     mockedGenres.mockRejectedValueOnce(new Error('offline'));
     const screen = render(<Harness />);
     await settle();
 
-    fireEvent.press(screen.getByTestId('library-genre-button'));
-    await settle();
-    expect(screen.getByText('Unable to load genres.')).toBeTruthy();
+    await openFilter(screen);
+    expect(screen.queryByTestId('filter-row-genres')).toBeNull();
 
-    fireEvent.press(screen.getByTestId('library-genres-retry'));
+    fireEvent.press(screen.getByTestId('library-sort-button'));
+    fireEvent.press(screen.getByTestId('library-filter-button'));
     await settle();
-    expect(screen.getByTestId('library-genre-g-horror')).toBeTruthy();
+    expect(screen.getByTestId('filter-row-genres')).toBeTruthy();
   });
 
   it('keeps the search and genre when the library is reopened', async () => {
     const first = render(<Harness />);
     await settle();
-    fireEvent.press(first.getByTestId('library-genre-button'));
-    await settle();
-    fireEvent.press(first.getByTestId('library-genre-g-western'));
-    await settle();
+    await openFilter(first);
+    fireEvent.press(first.getByTestId('filter-row-genres'));
+    fireEvent.press(first.getByTestId('filter-option-g-western'));
+    await wait(400);
     first.unmount();
 
     const second = render(<Harness />);
     await settle();
 
-    expect(second.getByText('Genre: Western')).toBeTruthy();
+    expect(second.getByText('Filter 1')).toBeTruthy();
     expect(lastRequest().genreIds).toEqual(['g-western']);
   });
 });

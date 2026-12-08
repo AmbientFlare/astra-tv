@@ -222,6 +222,7 @@ describe('a cross-library view', () => {
       includeItemTypes: 'Movie,Series',
       filters: ['IsFavorite'],
     });
-    expect(screen.getByText('Favorites')).toBeTruthy();
+    // The favorites filter is already on when the view opens.
+    expect(screen.getByText('Filter 1')).toBeTruthy();
   });
 });

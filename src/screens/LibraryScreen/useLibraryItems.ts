@@ -1,91 +1,26 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
-  getItemsPage,
-  JellyfinGenre,
   JellyfinLibrary,
   JellyfinMediaItem,
   JellyfinSortBy,
 } from '../../services/jellyfin';
-import {
-  newestFirst,
-  scopeParentIds,
-} from '../../services/jellyfin/libraryScope';
-import type {GetItemsOptions} from '../../services/jellyfin/types';
 import type {ServerProfile} from '../../services/storage';
 import {t} from '../../i18n';
 import type {AlphaKey, AlphaOffsets} from './alphaIndex';
 import {
-  pageAcrossLibraries,
   toItemsQuery,
   type LibraryFilters,
   type LibraryScope,
   type LibraryView,
-  type ScopeCursors,
 } from './libraryQuery';
+import {LIBRARY_PAGE_SIZE, useLibraryScope} from './libraryScope';
 import {
   detailPrefetchIds,
-  librarySessions,
   LIBRARY_RESTORE_LIMIT,
-  LIBRARY_SESSION_LIMIT,
+  useRememberSession,
   type LibrarySession,
 } from './librarySessions';
-
-/**
- * Items per library request. Asking for a whole library at once meant one
- * multi-megabyte response for a big collection, and parsing it on the JS
- * thread was long enough for the system to kill the app as unresponsive.
- */
-const LIBRARY_PAGE_SIZE = 100;
-
-/**
- * What a library grid asks the server for. Movie and TV libraries are searched
- * through every folder for their movies or series, the way Jellyfin's own
- * apps do: a library whose files sit in plain subfolders has only folders at
- * its top level, so a top-level-only search showed a handful of its films.
- * A view whose CollectionType we do not recognise is browsed at its top
- * level with no type filter, so whatever the server chose to put there is
- * what the grid shows.
- */
-export const libraryBrowseScope = (libraryType?: string) =>
-  libraryType === 'tvshows'
-    ? {includeItemTypes: 'Series', recursive: true}
-    : libraryType === 'movies'
-    ? {includeItemTypes: 'Movie', recursive: true}
-    : {includeItemTypes: null, recursive: false};
-
-/**
- * Collection types whose own items are never movies or shows: a
- * cross-library view does not ask them.
- */
-const NOT_IN_SCOPE = new Set([
-  'boxsets',
-  'books',
-  'livetv',
-  'music',
-  'musicvideos',
-  'photos',
-  'playlists',
-]);
-
-/**
- * How a page merged from several libraries is ordered. The server orders
- * each library's share; this puts the shares in one order for the sorts the
- * page carries the field for. Others keep each library's order.
- */
-const scopeCompare = (
-  sortBy: JellyfinSortBy | undefined,
-  descending: boolean | undefined,
-): ((a: JellyfinMediaItem, b: JellyfinMediaItem) => number) | undefined => {
-  const sign = descending ? -1 : 1;
-  if (sortBy === 'name') {
-    return (a, b) =>
-      sign * a.name.localeCompare(b.name, undefined, {sensitivity: 'base'});
-  }
-  if (sortBy === 'dateAdded') {
-    return (a, b) => -sign * newestFirst(a, b);
-  }
-  return undefined;
-};
+import {useLibraryJump} from './useLibraryJump';
 
 interface Options {
   serverProfile: ServerProfile;
@@ -101,7 +36,6 @@ interface Options {
   sortDescending: boolean;
   libraryFilters: LibraryFilters;
   view: LibraryView;
-  genre: JellyfinGenre | null;
   searchTerm: string;
   imageType: 'Primary' | 'Thumb' | 'Banner';
   focusedIndex: number;
@@ -155,7 +89,6 @@ export const useLibraryItems = ({
   sortDescending,
   libraryFilters,
   view,
-  genre,
   searchTerm,
   imageType,
   focusedIndex,
@@ -188,81 +121,16 @@ export const useLibraryItems = ({
     restored?.nextPageStartIndex ??
       (restored?.itemsStartIndex ?? 0) + (restored?.items.length ?? 0),
   );
-  const cursorsRef = useRef<ScopeCursors | null>(restored?.cursors ?? null);
   const restoredCursors = useRef(restored?.cursors ?? null).current;
-
-  // Strings, not the arrays: the navigator builds the scope and its inputs
-  // fresh on every render, and a load must not rerun for an equal one.
-  const scopeTypes = scope ? scope.itemTypes.join(',') : null;
-  const librariesKey = libraries
-    .map(({id, type}) => `${id}:${type ?? ''}`)
-    .join('|');
-  const hiddenKey = hiddenLibraryIds.join(',');
-  const scopeParentsKey = useMemo(() => {
-    if (scopeTypes === null) {
-      return null;
-    }
-    const ids = scopeParentIds(libraries, hiddenLibraryIds);
-    return ids === null
-      ? null
-      : ids
-          .filter((id) => {
-            const type = libraries.find((library) => library.id === id)?.type;
-            return !NOT_IN_SCOPE.has(type?.toLowerCase() ?? '');
-          })
-          .join(',');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scopeTypes, librariesKey, hiddenKey]);
-  const browseScope = useMemo(
-    () =>
-      scopeTypes === null
-        ? libraryBrowseScope(libraryType)
-        : {includeItemTypes: scopeTypes, recursive: true},
-    [libraryType, scopeTypes],
-  );
-
-  /**
-   * One page of whatever this view shows: its library, every library at once,
-   * or -- when some are hidden -- each visible library's share merged. The
-   * split view's read positions come back with the page; the caller keeps
-   * them only when the page is still the current list's.
-   */
-  const fetchPage = useCallback(
-    async (
-      options: GetItemsOptions,
-      fresh: boolean,
-    ): Promise<{
-      page: {items: JellyfinMediaItem[]; totalRecordCount: number};
-      cursors: ScopeCursors | null;
-    }> => {
-      const query = {...options, ...browseScope};
-      if (scopeParentsKey === null) {
-        const page = await getItemsPage(
-          serverProfile.serverUrl,
-          serverProfile.accessToken,
-          scopeTypes === null ? libraryId ?? '' : '',
-          serverProfile.userId,
-          query,
-        );
-        return {page, cursors: null};
-      }
-      return pageAcrossLibraries(
-        scopeParentsKey ? scopeParentsKey.split(',') : [],
-        (parentId, startIndex, limit) =>
-          getItemsPage(
-            serverProfile.serverUrl,
-            serverProfile.accessToken,
-            parentId,
-            serverProfile.userId,
-            {...query, startIndex, limit},
-          ),
-        fresh ? null : cursorsRef.current,
-        options.limit ?? LIBRARY_PAGE_SIZE,
-        scopeCompare(options.sortBy, options.sortDescending),
-      );
-    },
-    [browseScope, libraryId, scopeParentsKey, scopeTypes, serverProfile],
-  );
+  const {browseScope, cursorsRef, fetchPage} = useLibraryScope({
+    serverProfile,
+    libraryId,
+    libraryType,
+    scope,
+    libraries,
+    hiddenLibraryIds,
+    restoredCursors,
+  });
   /**
    * The card to hand focus to when the grid first draws. Fixed for the life of
    * the mount: `hasTVPreferredFocus` is only read as a card appears, and the
@@ -291,52 +159,20 @@ export const useLibraryItems = ({
     }
   }, [focusedItem, items, setFocusedItem]);
 
-  // Remember where this library was left, so the next mount can pick it up.
-  // Written on every change rather than on unmount: the navigation stack
-  // unmounts this screen without warning, and a cleanup that read stale
-  // closure state would remember the wrong card.
-  useEffect(() => {
-    if (items.length === 0) {
-      return;
-    }
-
-    librarySessions.set(sessionId, {
-      cursors: cursorsRef.current,
-      filters: libraryFilters,
-      itemsStartIndex,
-      nextPageStartIndex: nextPageStartRef.current,
-      view,
-      focusedIndex,
-      genre,
-      itemDetails,
-      items,
-      searchTerm,
-      sortBy,
-      sortDescending,
-      totalCount,
-    });
-
-    if (librarySessions.size > LIBRARY_SESSION_LIMIT) {
-      const oldest = librarySessions.keys().next();
-      if (!oldest.done) {
-        librarySessions.delete(oldest.value);
-      }
-    }
-  }, [
-    libraryFilters,
-    focusedIndex,
-    genre,
-    itemDetails,
+  useRememberSession(sessionId, {
+    cursors: cursorsRef.current,
+    filters: libraryFilters,
     itemsStartIndex,
-    isLoading,
+    nextPageStartIndex: nextPageStartRef.current,
+    view,
+    focusedIndex,
+    itemDetails,
     items,
-    sessionId,
     searchTerm,
     sortBy,
     sortDescending,
     totalCount,
-    view,
-  ]);
+  });
 
   // What the grid asks the server for; the sort is passed alongside.
   const filterQuery = useMemo(() => {
@@ -451,6 +287,7 @@ export const useLibraryItems = ({
     },
     [
       alphaGenerationRef,
+      cursorsRef,
       alphaRequestRef,
       imageType,
       setAlphaOffsets,
@@ -527,6 +364,7 @@ export const useLibraryItems = ({
       pageInFlightRef.current = false;
     }
   }, [
+    cursorsRef,
     imageType,
     mountedRef,
     fetchPage,
@@ -539,93 +377,33 @@ export const useLibraryItems = ({
     totalCount,
   ]);
 
-  const jumpToOffset = useCallback(
-    async (offset: number, letter?: AlphaKey, focusCard = true) => {
-      if (totalCount <= 0) return;
-      const target = Math.max(0, Math.min(offset, totalCount - 1));
-      if (letter) setActiveLetter(letter);
-      focusAfterJumpRef.current = focusCard;
-      const local = target - itemsStartIndex;
-      if (local >= 0 && local < itemsRef.current.length) {
-        setFocusedIndex(local);
-        setFocusedItem(itemsRef.current[local] ?? null);
-        gridRef.current?.scrollToIndex({
-          index: local,
-          animated: false,
-          viewPosition: 0,
-        });
-        if (focusCard)
-          setTimeout(() => focusedCardRef.current?.requestTVFocus?.(), 100);
-        return;
-      }
-
-      loadGenerationRef.current += 1;
-      const generation = loadGenerationRef.current;
-      setLoading(true);
-      try {
-        const page = await getItemsPage(
-          serverProfile.serverUrl,
-          serverProfile.accessToken,
-          libraryId ?? '',
-          serverProfile.userId,
-          {
-            ...filterQuery,
-            imageType,
-            ...libraryBrowseScope(libraryType),
-            searchTerm,
-            sortBy,
-            sortDescending,
-            startIndex: target,
-            limit: LIBRARY_PAGE_SIZE,
-          },
-        );
-        if (!mountedRef.current || generation !== loadGenerationRef.current)
-          return;
-        setItems(page.items);
-        setItemsStartIndex(target);
-        nextPageStartRef.current = target + page.items.length;
-        setTotalCount(page.totalRecordCount);
-        setFocusedIndex(0);
-        setFocusedItem(page.items[0] ?? null);
-        ensureDetails(detailPrefetchIds(page.items, 0));
-        setTimeout(() => {
-          gridRef.current?.scrollToIndex({
-            index: 0,
-            animated: false,
-            viewPosition: 0,
-          });
-        }, 80);
-        if (focusCard)
-          setTimeout(() => focusedCardRef.current?.requestTVFocus?.(), 120);
-      } catch {
-        focusAfterJumpRef.current = false;
-        // The existing list remains visible; a later letter can retry.
-      } finally {
-        if (mountedRef.current && generation === loadGenerationRef.current)
-          setLoading(false);
-      }
-    },
-    [
-      focusAfterJumpRef,
-      focusedCardRef,
-      gridRef,
-      imageType,
-      mountedRef,
-      setActiveLetter,
-      setFocusedIndex,
-      setFocusedItem,
-      ensureDetails,
-      filterQuery,
-      libraryId,
-      libraryType,
-      searchTerm,
-      serverProfile,
-      sortBy,
-      sortDescending,
-      totalCount,
-      itemsStartIndex,
-    ],
-  );
+  const jumpToOffset = useLibraryJump({
+    serverProfile,
+    libraryId,
+    libraryType,
+    filterQuery,
+    imageType,
+    searchTerm,
+    sortBy,
+    sortDescending,
+    totalCount,
+    itemsStartIndex,
+    itemsRef,
+    loadGenerationRef,
+    nextPageStartRef,
+    setItems,
+    setItemsStartIndex,
+    setTotalCount,
+    setLoading,
+    setFocusedIndex,
+    setFocusedItem,
+    ensureDetails,
+    mountedRef,
+    gridRef,
+    focusedCardRef,
+    focusAfterJumpRef,
+    setActiveLetter,
+  });
 
   return {
     items,

@@ -8,6 +8,7 @@ import {onMemoryTrim} from '../src/services/memoryTrim';
 import {checkAstraProReceipt} from '../src/services/iap';
 import {
   getItems,
+  getItemsPage,
   getLibraries,
   initiateQuickConnect,
   isQuickConnectEnabled,
@@ -831,9 +832,13 @@ describe('App', () => {
       expect(screen.getByTestId('library-screen')).toBeTruthy(),
     );
 
+    // The grid has no title, so the folder is known to be open by the page
+    // the nested library asks for.
     fireEvent.press(screen.getByTestId('media-card-A Folder'));
     await waitFor(() =>
-      expect(screen.getAllByText('A Folder').length).toBeGreaterThan(0),
+      expect(
+        jest.mocked(getItemsPage).mock.calls.map((call) => call[2]),
+      ).toContain('folder-1'),
     );
 
     // First back: out of the folder, still inside the library.
@@ -842,7 +847,7 @@ describe('App', () => {
     });
     expect(screen.queryByTestId('exit-confirmation')).toBeNull();
     await waitFor(() =>
-      expect(screen.getAllByText('Watchlist').length).toBeGreaterThan(0),
+      expect(screen.getByTestId('library-screen')).toBeTruthy(),
     );
 
     // Second back: out of the library, home again — still no exit prompt.

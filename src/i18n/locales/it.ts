@@ -584,6 +584,8 @@ export const it: Messages = {
   'library.clearAll': 'Clear all',
   'library.displayPosters': 'Display: Posters',
   'library.displayBackdrops': 'Display: Backdrops',
+  'library.filterCount': 'Filter {count}',
+  'library.sortPill': 'Sort · {name} {arrow}',
   'common.close': 'Chiudi',
   'liveTv.filter.all': 'Tutti',
   'liveTv.filter.favorites': 'Preferiti',

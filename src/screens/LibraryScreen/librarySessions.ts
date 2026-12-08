@@ -1,8 +1,5 @@
-import type {
-  JellyfinGenre,
-  JellyfinMediaItem,
-  JellyfinSortBy,
-} from '../../services/jellyfin';
+import {useEffect} from 'react';
+import type {JellyfinMediaItem, JellyfinSortBy} from '../../services/jellyfin';
 import {onMemoryTrim} from '../../services/memoryTrim';
 import {DETAIL_PREFETCH_RADIUS} from './useLibraryDetails';
 import type {LibraryFilters, LibraryView, ScopeCursors} from './libraryQuery';
@@ -32,7 +29,6 @@ export interface LibrarySession {
   nextPageStartIndex: number;
   /** The applied search, '' for none. */
   searchTerm: string;
-  genre: JellyfinGenre | null;
   focusedIndex: number;
   /** How far each library of a split cross-library view had been read. */
   cursors: ScopeCursors | null;
@@ -116,4 +112,56 @@ export const detailPrefetchIds = (
   }
 
   return ids;
+};
+
+/**
+ * Remembers where this library was left, so the next mount can pick it up.
+ * Written on every change rather than on unmount: the navigation stack
+ * unmounts the screen without warning, and a cleanup that read stale closure
+ * state would remember the wrong card.
+ */
+export const useRememberSession = (
+  sessionId: string,
+  session: LibrarySession,
+) => {
+  const {
+    filters,
+    focusedIndex,
+    itemDetails,
+    items,
+    itemsStartIndex,
+    searchTerm,
+    sortBy,
+    sortDescending,
+    totalCount,
+    view,
+  } = session;
+  useEffect(() => {
+    if (items.length === 0) {
+      return;
+    }
+
+    librarySessions.set(sessionId, session);
+
+    if (librarySessions.size > LIBRARY_SESSION_LIMIT) {
+      const oldest = librarySessions.keys().next();
+      if (!oldest.done) {
+        librarySessions.delete(oldest.value);
+      }
+    }
+    // The positions held in refs ride along with whichever field changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    filters,
+    focusedIndex,
+    itemDetails,
+    items,
+    itemsStartIndex,
+    searchTerm,
+    sessionId,
+    sortBy,
+    sortDescending,
+    totalCount,
+    view,
+  ]);
 };
