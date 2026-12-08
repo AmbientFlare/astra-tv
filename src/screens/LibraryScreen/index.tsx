@@ -1,10 +1,7 @@
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {FlatList, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {FlashList} from '@shopify/flash-list';
-import {
-  TVFocusGuideView,
-  useTVEventHandler,
-} from '@amazon-devices/react-native-kepler';
+import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {FocusableItem} from '../../components/FocusableItem';
 import {FocusedBackdrop} from '../../components/FocusedBackdrop';
 import {LibraryInfoPanel} from '../../components/LibraryInfoPanel';
@@ -16,22 +13,12 @@ import {
 import {PreferenceRadioGroup} from '../../components/PreferenceRadioGroup';
 import {TVTextInput} from '../../components/TVTextInput';
 import {
-  getItemDetails,
-  getItemsPage,
   getLibraryGenres,
   JellyfinGenre,
   JellyfinLibrary,
   JellyfinMediaItem,
   JellyfinSortBy,
 } from '../../services/jellyfin';
-import {
-  newestFirst,
-  scopeParentIds,
-} from '../../services/jellyfin/libraryScope';
-import type {GetItemsOptions} from '../../services/jellyfin/types';
-import {normalizeKeyEvent} from '../../hooks/useRemoteInput';
-import {onMemoryTrim} from '../../services/memoryTrim';
-import {resolveQuickPlay} from '../../services/quickPlay';
 import {
   DisplayPreferences,
   getDisplayPreferences,
@@ -45,23 +32,32 @@ import {HomeCard} from '../HomeScreen/HomeCard';
 import {toStageItem} from '../HomeScreen/stageItem';
 import {
   ALPHA_KEYS,
-  fetchAlphaOffsets,
   letterForIndex,
   type AlphaKey,
   type AlphaOffsets,
 } from './alphaIndex';
 import {
   initialLibraryState,
-  pageAcrossLibraries,
   sameEntryState,
   sessionKey,
-  toItemsQuery,
   type LibraryFilters,
   type LibraryInitialSort,
   type LibraryScope,
   type LibraryView,
-  type ScopeCursors,
 } from './libraryQuery';
+import {detailPrefetchIds, librarySessions} from './librarySessions';
+import {useAlphaIndex} from './useAlphaIndex';
+import {useLibraryDetails} from './useLibraryDetails';
+import {useLibraryItems} from './useLibraryItems';
+import {useLibraryKeys, type LibraryPanel} from './useLibraryKeys';
+
+// What tests and the navigator import from here stays importable from here.
+export {
+  detailPrefetchIds,
+  LIBRARY_RESTORE_LIMIT,
+  resetLibrarySessions,
+} from './librarySessions';
+export {libraryBrowseScope} from './useLibraryItems';
 
 interface LibraryScreenProps {
   /** The library shown; left out for a cross-library view. */
@@ -137,43 +133,6 @@ const imageSizeScale: Record<DisplayPreferences['imageSize'], number> = {
 };
 
 /**
- * How far either side of the focused card to fetch details ahead of focus.
- * Two rows in each direction: enough that walking the grid at D-pad speed
- * lands on something already fetched, and small enough that scrolling the
- * length of a library does not queue hundreds of requests.
- */
-const DETAIL_PREFETCH_RADIUS = 6;
-
-/**
- * Upper bound on cached per-item details. Each is roughly 10KB, so this is a
- * couple of megabytes at worst; entries are evicted in insertion order.
- */
-const DETAIL_CACHE_LIMIT = 240;
-
-/**
- * Items per library request. Asking for a whole library at once meant one
- * multi-megabyte response for a big collection, and parsing it on the JS
- * thread was long enough for the system to kill the app as unresponsive.
- */
-const LIBRARY_PAGE_SIZE = 100;
-
-/**
- * What a library grid asks the server for. Movie and TV libraries are searched
- * through every folder for their movies or series, the way Jellyfin's own
- * apps do: a library whose files sit in plain subfolders has only folders at
- * its top level, so a top-level-only search showed a handful of its films.
- * A view whose CollectionType we do not recognise is browsed at its top
- * level with no type filter, so whatever the server chose to put there is
- * what the grid shows.
- */
-export const libraryBrowseScope = (libraryType?: string) =>
-  libraryType === 'tvshows'
-    ? {includeItemTypes: 'Series', recursive: true}
-    : libraryType === 'movies'
-    ? {includeItemTypes: 'Movie', recursive: true}
-    : {includeItemTypes: null, recursive: false};
-
-/**
  * Shortest search the grid sends. One letter matches most of a library, which
  * is a slower way to show what the unfiltered grid already shows.
  */
@@ -193,154 +152,6 @@ const PAGE_AHEAD_ROWS = 4;
 
 /** Gap between cards and rows. */
 const GRID_GAP = 8;
-
-/**
- * What a library grid looked like when it was last left. The navigation stack
- * renders only the current route, so opening an item unmounts LibraryScreen
- * and every piece of its state goes with it -- which is why backing out used
- * to land on the first card at the top of the list. Holding the session here,
- * outside the component, lets the remount draw the same grid at the same
- * place with the same card focused, and refresh behind it rather than behind
- * a spinner.
- *
- * Module-level rather than persisted: this is where the user was a moment
- * ago, not a preference, and it should not outlive the app.
- */
-interface LibrarySession {
-  items: JellyfinMediaItem[];
-  /** Size of the whole library; `items` may hold only its first pages. */
-  totalCount: number;
-  itemDetails: Record<string, JellyfinMediaItem>;
-  sortBy: JellyfinSortBy;
-  sortDescending: boolean;
-  filters: LibraryFilters;
-  view: LibraryView;
-  itemsStartIndex: number;
-  nextPageStartIndex: number;
-  /** The applied search, '' for none. */
-  searchTerm: string;
-  genre: JellyfinGenre | null;
-  focusedIndex: number;
-  /** How far each library of a split cross-library view had been read. */
-  cursors: ScopeCursors | null;
-}
-
-/**
- * Collection types whose own items are never movies or shows: a
- * cross-library view does not ask them.
- */
-const NOT_IN_SCOPE = new Set([
-  'boxsets',
-  'books',
-  'livetv',
-  'music',
-  'musicvideos',
-  'photos',
-  'playlists',
-]);
-
-/**
- * How a page merged from several libraries is ordered. The server orders
- * each library's share; this puts the shares in one order for the sorts the
- * page carries the field for. Others keep each library's order.
- */
-const scopeCompare = (
-  sortBy: JellyfinSortBy | undefined,
-  descending: boolean | undefined,
-): ((a: JellyfinMediaItem, b: JellyfinMediaItem) => number) | undefined => {
-  const sign = descending ? -1 : 1;
-  if (sortBy === 'name') {
-    return (a, b) =>
-      sign * a.name.localeCompare(b.name, undefined, {sensitivity: 'base'});
-  }
-  if (sortBy === 'dateAdded') {
-    return (a, b) => -sign * newestFirst(a, b);
-  }
-  return undefined;
-};
-
-/** Which overlay the Menu panel slot is showing. */
-type LibraryPanel = 'options' | 'search' | 'genre';
-
-/** Keyed by library id. A handful of libraries at most. */
-const librarySessions = new Map<string, LibrarySession>();
-
-/** Enough for every library on a server, and a bound in case it is not. */
-const LIBRARY_SESSION_LIMIT = 12;
-
-/**
- * How deep a remembered grid is refreshed when it comes back on screen, in
- * items, and how much of one survives the app going to the background.
- *
- * The refresh used to re-fetch every page the viewer had scrolled past in
- * one request of `focusedIndex + 1` items. For a card a few thousand deep
- * into a big library that is exactly the multi-megabyte response, parsed on
- * the JS thread, that the paging exists to avoid. Past this depth only the
- * first page is refreshed and the remembered pages behind it are kept as
- * they were: a moment old, but on screen at once and at the same card.
- *
- * In the background the same bound caps what each remembered grid holds, so
- * a dozen deep grids cannot be the allocation that gets Astra killed on a
- * 1 GB stick. A viewer who was deeper than this comes back to the last kept
- * card rather than to a spinner.
- */
-export const LIBRARY_RESTORE_LIMIT = 500;
-
-/**
- * Remembered grids are a convenience. In the background each keeps its list
- * and place, cut to LIBRARY_RESTORE_LIMIT items, but loses its detail cache,
- * the bulk of it (see DETAIL_CACHE_LIMIT); on a memory warning they all go.
- */
-onMemoryTrim((level) => {
-  if (level === 'critical') {
-    librarySessions.clear();
-    return;
-  }
-  librarySessions.forEach((session, id) => {
-    const items = session.items.slice(0, LIBRARY_RESTORE_LIMIT);
-    librarySessions.set(id, {
-      ...session,
-      focusedIndex: Math.min(
-        session.focusedIndex,
-        Math.max(items.length - 1, 0),
-      ),
-      itemDetails: {},
-      items,
-    });
-  });
-});
-
-/** Test seam: drops every remembered grid. */
-export const resetLibrarySessions = () => {
-  librarySessions.clear();
-};
-
-/**
- * Item ids to fill in around a focused card: the card itself first, then its
- * neighbours outward, forward before backward. Whichever way focus moves
- * next, the nearest cards are the ones already fetched, and the panel is
- * complete by the time it is looked at.
- */
-export const detailPrefetchIds = (
-  items: JellyfinMediaItem[],
-  index: number,
-) => {
-  const ids: string[] = [];
-  const add = (at: number) => {
-    const item = items[at];
-    if (item) {
-      ids.push(item.id);
-    }
-  };
-
-  add(index);
-  for (let offset = 1; offset <= DETAIL_PREFETCH_RADIUS; offset += 1) {
-    add(index + offset);
-    add(index - offset);
-  }
-
-  return ids;
-};
 
 const NO_IDS: string[] = [];
 const NO_LIBRARIES: JellyfinLibrary[] = [];
@@ -382,14 +193,6 @@ export const LibraryScreen = ({
   ).current;
   const restored = entry.session;
 
-  const [items, setItems] = useState<JellyfinMediaItem[]>(
-    restored?.items ?? [],
-  );
-  const [totalCount, setTotalCount] = useState(
-    restored?.totalCount ?? restored?.items.length ?? 0,
-  );
-  const [isLoading, setLoading] = useState(!restored);
-  const [errorText, setErrorText] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<JellyfinSortBy>(entry.state.sortBy);
   const [sortDescending, setSortDescending] = useState(
     entry.state.sortDescending,
@@ -427,15 +230,7 @@ export const LibraryScreen = ({
     }));
   const [view, setView] = useState<LibraryView>(restored?.view ?? 'posters');
   const [gridWidth, setGridWidth] = useState(480);
-  const [itemsStartIndex, setItemsStartIndex] = useState(
-    restored?.itemsStartIndex ?? 0,
-  );
-  const nextPageStartRef = useRef(
-    restored?.nextPageStartIndex ??
-      (restored?.itemsStartIndex ?? 0) + (restored?.items.length ?? 0),
-  );
   const [alphaOffsets, setAlphaOffsets] = useState<AlphaOffsets | null>(null);
-  const [alphaLoading, setAlphaLoading] = useState(false);
   const alphaRequestRef = useRef<Promise<AlphaOffsets | null> | null>(null);
   const alphaGenerationRef = useRef(0);
   const [activeLetter, setActiveLetter] = useState<AlphaKey>('#');
@@ -444,81 +239,7 @@ export const LibraryScreen = ({
   const alphaFocusedRef = useRef(false);
   const focusAfterJumpRef = useRef(false);
   const [searchTerm, setSearchTerm] = useState(restored?.searchTerm ?? '');
-  const cursorsRef = useRef<ScopeCursors | null>(restored?.cursors ?? null);
-  const restoredCursors = useRef(restored?.cursors ?? null).current;
 
-  // Strings, not the arrays: the navigator builds the scope and its inputs
-  // fresh on every render, and a load must not rerun for an equal one.
-  const scopeTypes = scope ? scope.itemTypes.join(',') : null;
-  const librariesKey = libraries
-    .map(({id, type}) => `${id}:${type ?? ''}`)
-    .join('|');
-  const hiddenKey = hiddenLibraryIds.join(',');
-  const scopeParentsKey = useMemo(() => {
-    if (scopeTypes === null) {
-      return null;
-    }
-    const ids = scopeParentIds(libraries, hiddenLibraryIds);
-    return ids === null
-      ? null
-      : ids
-          .filter((id) => {
-            const type = libraries.find((library) => library.id === id)?.type;
-            return !NOT_IN_SCOPE.has(type?.toLowerCase() ?? '');
-          })
-          .join(',');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scopeTypes, librariesKey, hiddenKey]);
-  const browseScope = useMemo(
-    () =>
-      scopeTypes === null
-        ? libraryBrowseScope(libraryType)
-        : {includeItemTypes: scopeTypes, recursive: true},
-    [libraryType, scopeTypes],
-  );
-
-  /**
-   * One page of whatever this view shows: its library, every library at once,
-   * or -- when some are hidden -- each visible library's share merged. The
-   * split view's read positions come back with the page; the caller keeps
-   * them only when the page is still the current list's.
-   */
-  const fetchPage = useCallback(
-    async (
-      options: GetItemsOptions,
-      fresh: boolean,
-    ): Promise<{
-      page: {items: JellyfinMediaItem[]; totalRecordCount: number};
-      cursors: ScopeCursors | null;
-    }> => {
-      const query = {...options, ...browseScope};
-      if (scopeParentsKey === null) {
-        const page = await getItemsPage(
-          serverProfile.serverUrl,
-          serverProfile.accessToken,
-          scopeTypes === null ? libraryId ?? '' : '',
-          serverProfile.userId,
-          query,
-        );
-        return {page, cursors: null};
-      }
-      return pageAcrossLibraries(
-        scopeParentsKey ? scopeParentsKey.split(',') : [],
-        (parentId, startIndex, limit) =>
-          getItemsPage(
-            serverProfile.serverUrl,
-            serverProfile.accessToken,
-            parentId,
-            serverProfile.userId,
-            {...query, startIndex, limit},
-          ),
-        fresh ? null : cursorsRef.current,
-        options.limit ?? LIBRARY_PAGE_SIZE,
-        scopeCompare(options.sortBy, options.sortDescending),
-      );
-    },
-    [browseScope, libraryId, scopeParentsKey, scopeTypes, serverProfile],
-  );
   /** What is in the search field; applied to the grid after a pause. */
   const [searchDraft, setSearchDraft] = useState(restored?.searchTerm ?? '');
   const [genre, setGenre] = useState<JellyfinGenre | null>(
@@ -542,128 +263,18 @@ export const LibraryScreen = ({
   );
   const [focusedIndex, setFocusedIndex] = useState(restored?.focusedIndex ?? 0);
   const focusedCardRef = useRef<any>(null);
-  /**
-   * The card to hand focus to when the grid first draws. Fixed for the life of
-   * the mount: `hasTVPreferredFocus` is only read as a card appears, and the
-   * background refresh must not move focus out from under the user.
-   */
-  const initialFocusIndex = useRef(restored?.focusedIndex ?? 0).current;
-  const initialStartIndex = useRef(restored?.itemsStartIndex ?? 0).current;
-  /**
-   * Cleared by the first load. While set, that load is a refresh of something
-   * already on screen: no spinner, no reset to the top, and a failure leaves
-   * the remembered grid up rather than replacing it with an error.
-   */
-  const refreshingRestoredRef = useRef(Boolean(restored));
-  /**
-   * Bumped by every full load, so a page that arrives after the sort or
-   * filter changed is recognised as belonging to the old list and dropped.
-   */
-  const loadGenerationRef = useRef(0);
-  const pageInFlightRef = useRef(false);
-  const itemsRef = useRef(items);
-  itemsRef.current = items;
   const focusedItemIdRef = useRef<string | undefined>(undefined);
-  const [backdropUrl, setBackdropUrl] = useState<string | null>(null);
   const [displayPreferences, setDisplayPreferenceState] =
     useState<DisplayPreferences>({
       imageSize: 'medium',
       imageType: 'Primary',
     });
-  /**
-   * The heavy half of an item, keyed by item id, filled in as focus settles.
-   * The grid request deliberately does not carry cast, media sources or
-   * chapters (see browseItemFields), so the info panel renders what the grid
-   * knows first and this fills the rest in a moment later.
-   */
-  const [itemDetails, setItemDetails] = useState<
-    Record<string, JellyfinMediaItem>
-  >(restored?.itemDetails ?? {});
-  /** Ids already fetched or in flight, so a re-focus does not refetch. */
-  const detailRequestsRef = useRef(
-    new Set<string>(Object.keys(restored?.itemDetails ?? {})),
-  );
   const backdropTimer = React.useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
   const focusDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountedRef = useRef(true);
   focusedItemIdRef.current = focusedItem?.id;
-
-  const queueBackdrop = useCallback((url?: string) => {
-    if (!url) {
-      return;
-    }
-
-    if (backdropTimer.current) {
-      clearTimeout(backdropTimer.current);
-    }
-
-    backdropTimer.current = setTimeout(() => {
-      backdropTimer.current = null;
-      if (!mountedRef.current) {
-        return;
-      }
-      setBackdropUrl(url);
-    }, 150);
-  }, []);
-
-  /**
-   * Fetches the full item for `ids` that have not been asked for yet, in the
-   * order given, so the focused card is filled before its neighbours. Runs
-   * sequentially: a Fire TV walking a grid should not have a dozen requests
-   * in flight, and each one is small enough that serialising them still
-   * finishes well inside the time it takes to move focus another two rows.
-   *
-   * A failure is recorded as attempted rather than retried. The panel keeps
-   * showing what the grid already gave it, which is the same thing it shows
-   * while the request is still running.
-   */
-  const ensureDetails = useCallback(
-    async (ids: string[]) => {
-      for (const id of ids) {
-        if (!mountedRef.current) {
-          return;
-        }
-        if (detailRequestsRef.current.has(id)) {
-          continue;
-        }
-        detailRequestsRef.current.add(id);
-
-        try {
-          const detail = await getItemDetails(
-            serverProfile.serverUrl,
-            serverProfile.accessToken,
-            serverProfile.userId,
-            id,
-          );
-
-          if (!mountedRef.current) {
-            return;
-          }
-
-          setItemDetails((current) => {
-            const next = {...current, [id]: detail};
-            const keys = Object.keys(next);
-            if (keys.length > DETAIL_CACHE_LIMIT) {
-              for (const stale of keys.slice(
-                0,
-                keys.length - DETAIL_CACHE_LIMIT,
-              )) {
-                delete next[stale];
-                detailRequestsRef.current.delete(stale);
-              }
-            }
-            return next;
-          });
-        } catch (error) {
-          // Nothing to show the user: the card and the panel's first pass
-          // are already on screen and stay correct without this.
-        }
-      }
-    },
-    [serverProfile],
-  );
 
   useEffect(() => {
     let mounted = true;
@@ -706,72 +317,57 @@ export const LibraryScreen = ({
     };
   }, []);
 
-  // The open grid keeps its items, but only the focused card's details: the
-  // rest refetch as focus reaches them.
-  useEffect(
-    () =>
-      onMemoryTrim(() => {
-        const keepId = focusedItemIdRef.current;
-        setItemDetails((current) =>
-          keepId && current[keepId] ? {[keepId]: current[keepId]} : {},
-        );
-        detailRequestsRef.current = new Set(keepId ? [keepId] : []);
-      }),
-    [],
-  );
-
-  useEffect(() => {
-    if (!focusedItem && items.length > 0) {
-      setFocusedItem(items[0]);
-    }
-  }, [focusedItem, items]);
-
-  // Remember where this library was left, so the next mount can pick it up.
-  // Written on every change rather than on unmount: the navigation stack
-  // unmounts this screen without warning, and a cleanup that read stale
-  // closure state would remember the wrong card.
-  useEffect(() => {
-    if (items.length === 0) {
-      return;
-    }
-
-    librarySessions.set(sessionId, {
-      cursors: cursorsRef.current,
-      filters: libraryFilters,
-      itemsStartIndex,
-      nextPageStartIndex: nextPageStartRef.current,
-      view,
-      focusedIndex,
-      genre,
-      itemDetails,
-      items,
-      searchTerm,
-      sortBy,
-      sortDescending,
-      totalCount,
+  const {itemDetails, ensureDetails, backdropUrl, queueBackdrop} =
+    useLibraryDetails({
+      serverProfile,
+      restoredDetails: restored?.itemDetails,
+      mountedRef,
+      focusedItemIdRef,
+      backdropTimer,
     });
 
-    if (librarySessions.size > LIBRARY_SESSION_LIMIT) {
-      const oldest = librarySessions.keys().next();
-      if (!oldest.done) {
-        librarySessions.delete(oldest.value);
-      }
-    }
-  }, [
-    libraryFilters,
-    focusedIndex,
-    genre,
-    itemDetails,
-    itemsStartIndex,
-    isLoading,
+  const {
     items,
+    totalCount,
+    isLoading,
+    errorText,
+    itemsStartIndex,
+    browseScope,
+    filterQuery,
+    loadItems,
+    loadNextPage,
+    jumpToOffset,
+  } = useLibraryItems({
+    serverProfile,
+    libraryId,
+    libraryType,
+    scope,
+    libraries,
+    hiddenLibraryIds,
+    restored,
     sessionId,
-    searchTerm,
     sortBy,
     sortDescending,
-    totalCount,
+    libraryFilters,
     view,
-  ]);
+    genre,
+    searchTerm,
+    imageType: displayPreferences.imageType,
+    focusedIndex,
+    setFocusedIndex,
+    focusedItem,
+    setFocusedItem,
+    itemDetails,
+    ensureDetails,
+    mountedRef,
+    gridRef,
+    focusedCardRef,
+    focusAfterJumpRef,
+    alphaGenerationRef,
+    alphaRequestRef,
+    setAlphaOffsets,
+    setActiveLetter,
+  });
 
   useEffect(() => {
     const next = librarySearchTerm(searchDraft);
@@ -846,369 +442,24 @@ export const LibraryScreen = ({
     return () => clearTimeout(timer);
   }, [menuVisible, toolbarFocus]);
 
-  // What the grid asks the server for; the sort is passed alongside.
-  const filterQuery = useMemo(() => {
-    const query = toItemsQuery('name', true, libraryFilters);
-    delete query.sortBy;
-    delete query.sortDescending;
-    return query;
-  }, [libraryFilters]);
-
-  const loadItems = useCallback(
-    async (mounted = true) => {
-      // True only for the first load after a restore: the grid is already on
-      // screen and this call is refreshing it in place.
-      const refreshingRestored = refreshingRestoredRef.current;
-      refreshingRestoredRef.current = false;
-      loadGenerationRef.current += 1;
-      const generation = loadGenerationRef.current;
-      alphaGenerationRef.current += 1;
-      alphaRequestRef.current = null;
-
-      // Jellyfin has no stable seed for SortBy=Random. Keep the already
-      // fetched random pages when restoring this in-memory session.
-      if (
-        refreshingRestored &&
-        sortBy === 'random' &&
-        itemsRef.current.length
-      ) {
-        setLoading(false);
-        return;
-      }
-
-      if (!refreshingRestored) {
-        setLoading(true);
-      }
-      setErrorText(null);
-      setAlphaOffsets(null);
-
-      try {
-        // A refresh re-fetches as far as the user had already scrolled, so
-        // the remembered card is still in the list it comes back with --
-        // up to LIBRARY_RESTORE_LIMIT. Deeper than that, only the first page
-        // is refreshed and the remembered pages behind it are kept.
-        const keepsRememberedTail =
-          refreshingRestored && initialFocusIndex + 1 > LIBRARY_RESTORE_LIMIT;
-        const limit =
-          refreshingRestored && !keepsRememberedTail
-            ? Math.max(LIBRARY_PAGE_SIZE, initialFocusIndex + 1)
-            : LIBRARY_PAGE_SIZE;
-        const remembered = itemsRef.current;
-        const startIndex = refreshingRestored ? initialStartIndex : 0;
-        const {page, cursors} = await fetchPage(
-          {
-            ...filterQuery,
-            limit,
-            imageType: displayPreferences.imageType,
-            searchTerm,
-            sortBy,
-            sortDescending,
-            startIndex,
-          },
-          true,
-        );
-        // Only a full page proves there is more beyond it; a short one means
-        // the library shrank and the remembered tail is gone with it.
-        const results =
-          keepsRememberedTail && page.items.length === limit
-            ? page.items.concat(
-                remembered
-                  .slice(page.items.length)
-                  .filter(
-                    (item) => !page.items.some((fresh) => fresh.id === item.id),
-                  ),
-              )
-            : page.items;
-
-        if (mounted && generation === loadGenerationRef.current) {
-          // A refresh keeps the user where they were, clamped in case the
-          // library shrank while they were away. Any other load -- a sort or
-          // filter change -- is a new list, and starts at the top.
-          const index = refreshingRestored
-            ? Math.min(initialFocusIndex, Math.max(results.length - 1, 0))
-            : 0;
-
-          // Past a kept tail the split view reads on from where it had.
-          cursorsRef.current =
-            keepsRememberedTail && results !== page.items
-              ? restoredCursors
-              : cursors;
-          setItems(results);
-          setItemsStartIndex(startIndex);
-          nextPageStartRef.current = startIndex + results.length;
-          setTotalCount(Math.max(page.totalRecordCount, results.length));
-          setFocusedIndex(index);
-          setFocusedItem(results[index] ?? null);
-          ensureDetails(detailPrefetchIds(results, index));
-          setAlphaOffsets(null);
-        }
-      } catch (error) {
-        // A failed refresh of a restored grid is silent: what is on screen is
-        // a moment old and still true, and replacing it with an error message
-        // would be a worse answer than the one already there.
-        if (mounted && !refreshingRestored) {
-          setErrorText(
-            error instanceof Error ? error.message : t('library.loadFailed'),
-          );
-        }
-      } finally {
-        if (mounted) {
-          setLoading(false);
-        }
-      }
-    },
-    [
-      displayPreferences.imageType,
-      ensureDetails,
-      fetchPage,
-      filterQuery,
-      initialFocusIndex,
-      initialStartIndex,
-      restoredCursors,
-      searchTerm,
-      sortBy,
-      sortDescending,
-    ],
-  );
-
-  useEffect(() => {
-    loadItems();
-  }, [loadItems]);
-
-  /**
-   * Appends the next page. One at a time, and only while the list it extends
-   * is still the current one.
-   */
-  const loadNextPage = useCallback(async () => {
-    const loaded = itemsRef.current.length;
-    const startIndex = nextPageStartRef.current;
-    if (pageInFlightRef.current || isLoading || startIndex >= totalCount) {
-      return;
-    }
-
-    pageInFlightRef.current = true;
-    const generation = loadGenerationRef.current;
-    try {
-      const {page, cursors} = await fetchPage(
-        {
-          ...filterQuery,
-          imageType: displayPreferences.imageType,
-          limit: LIBRARY_PAGE_SIZE,
-          searchTerm,
-          sortBy,
-          sortDescending,
-          startIndex,
-        },
-        false,
-      );
-
-      if (!mountedRef.current || generation !== loadGenerationRef.current) {
-        return;
-      }
-      cursorsRef.current = cursors;
-      nextPageStartRef.current = startIndex + page.items.length;
-
-      setItems((current) => {
-        // Only extend the list this page was asked for. Ids already present
-        // are skipped: an item added on the server between pages shifts the
-        // next page by one, and a duplicate key would confuse the grid.
-        if (current.length !== loaded) {
-          return current;
-        }
-        const seen = new Set(current.map((item) => item.id));
-        return current.concat(page.items.filter((item) => !seen.has(item.id)));
-      });
-      // A short page means the library ended early; trust what came back.
-      setTotalCount(
-        page.items.length < LIBRARY_PAGE_SIZE
-          ? itemsStartIndex + loaded + page.items.length
-          : page.totalRecordCount,
-      );
-    } catch {
-      // Left for the next focus move near the end to try again.
-    } finally {
-      pageInFlightRef.current = false;
-    }
-  }, [
-    displayPreferences.imageType,
-    fetchPage,
-    filterQuery,
-    isLoading,
-    itemsStartIndex,
-    searchTerm,
-    sortBy,
-    sortDescending,
-    totalCount,
-  ]);
-
-  const jumpToOffset = useCallback(
-    async (offset: number, letter?: AlphaKey, focusCard = true) => {
-      if (totalCount <= 0) return;
-      const target = Math.max(0, Math.min(offset, totalCount - 1));
-      if (letter) setActiveLetter(letter);
-      focusAfterJumpRef.current = focusCard;
-      const local = target - itemsStartIndex;
-      if (local >= 0 && local < itemsRef.current.length) {
-        setFocusedIndex(local);
-        setFocusedItem(itemsRef.current[local] ?? null);
-        gridRef.current?.scrollToIndex({
-          index: local,
-          animated: false,
-          viewPosition: 0,
-        });
-        if (focusCard)
-          setTimeout(() => focusedCardRef.current?.requestTVFocus?.(), 100);
-        return;
-      }
-
-      loadGenerationRef.current += 1;
-      const generation = loadGenerationRef.current;
-      setLoading(true);
-      try {
-        const page = await getItemsPage(
-          serverProfile.serverUrl,
-          serverProfile.accessToken,
-          libraryId ?? '',
-          serverProfile.userId,
-          {
-            ...filterQuery,
-            imageType: displayPreferences.imageType,
-            ...libraryBrowseScope(libraryType),
-            searchTerm,
-            sortBy,
-            sortDescending,
-            startIndex: target,
-            limit: LIBRARY_PAGE_SIZE,
-          },
-        );
-        if (!mountedRef.current || generation !== loadGenerationRef.current)
-          return;
-        setItems(page.items);
-        setItemsStartIndex(target);
-        nextPageStartRef.current = target + page.items.length;
-        setTotalCount(page.totalRecordCount);
-        setFocusedIndex(0);
-        setFocusedItem(page.items[0] ?? null);
-        ensureDetails(detailPrefetchIds(page.items, 0));
-        setTimeout(() => {
-          gridRef.current?.scrollToIndex({
-            index: 0,
-            animated: false,
-            viewPosition: 0,
-          });
-        }, 80);
-        if (focusCard)
-          setTimeout(() => focusedCardRef.current?.requestTVFocus?.(), 120);
-      } catch {
-        focusAfterJumpRef.current = false;
-        // The existing list remains visible; a later letter can retry.
-      } finally {
-        if (mountedRef.current && generation === loadGenerationRef.current)
-          setLoading(false);
-      }
-    },
-    [
-      displayPreferences.imageType,
-      ensureDetails,
-      filterQuery,
-      libraryId,
-      libraryType,
-      searchTerm,
-      serverProfile,
-      sortBy,
-      sortDescending,
-      totalCount,
-      itemsStartIndex,
-    ],
-  );
-
-  const loadAlphaIndex = useCallback((): Promise<AlphaOffsets | null> => {
-    // A-Z positions come from one library's name order; a merged view has
-    // none to jump through.
-    if (scope) return Promise.resolve(null);
-    if (alphaOffsets) return Promise.resolve(alphaOffsets);
-    if (alphaRequestRef.current) return alphaRequestRef.current;
-    if (totalCount <= 0) return Promise.resolve(null);
-    setAlphaLoading(true);
-    const alphaGeneration = alphaGenerationRef.current;
-    const request = fetchAlphaOffsets(
-      async (nameLessThan) =>
-        (
-          await getItemsPage(
-            serverProfile.serverUrl,
-            serverProfile.accessToken,
-            libraryId ?? '',
-            serverProfile.userId,
-            {
-              ...filterQuery,
-              imageType: displayPreferences.imageType,
-              ...libraryBrowseScope(libraryType),
-              sortBy: 'name',
-              sortDescending: false,
-              startIndex: 0,
-              limit: 1,
-              nameLessThan,
-            },
-          )
-        ).totalRecordCount,
-      totalCount,
-    )
-      .then((offsets) => {
-        if (
-          mountedRef.current &&
-          alphaGeneration === alphaGenerationRef.current
-        ) {
-          setAlphaOffsets(offsets);
-          setActiveLetter(
-            letterForIndex(offsets, itemsStartIndex + focusedIndex),
-          );
-          return offsets;
-        }
-        return null;
-      })
-      .catch(() => {
-        if (
-          mountedRef.current &&
-          alphaGeneration === alphaGenerationRef.current
-        ) {
-          setAlphaOffsets(null);
-        }
-        return null;
-      })
-      .finally(() => {
-        if (alphaRequestRef.current === request) {
-          alphaRequestRef.current = null;
-        }
-        if (
-          mountedRef.current &&
-          alphaGeneration === alphaGenerationRef.current
-        ) {
-          setAlphaLoading(false);
-        }
-      });
-    alphaRequestRef.current = request;
-    return request;
-  }, [
-    alphaOffsets,
-    scope,
-    displayPreferences.imageType,
-    filterQuery,
+  const {alphaLoading, loadAlphaIndex, jumpToLetter} = useAlphaIndex({
+    serverProfile,
     libraryId,
     libraryType,
-    serverProfile,
+    scope,
+    imageType: displayPreferences.imageType,
+    filterQuery,
     totalCount,
     itemsStartIndex,
     focusedIndex,
-  ]);
-
-  const jumpToLetter = useCallback(
-    (letter: AlphaKey, focusCard = true) => {
-      loadAlphaIndex().then((offsets) => {
-        if (offsets) jumpToOffset(offsets[letter], letter, focusCard);
-      });
-    },
-    [jumpToOffset, loadAlphaIndex],
-  );
+    jumpToOffset,
+    mountedRef,
+    alphaOffsets,
+    setAlphaOffsets,
+    alphaRequestRef,
+    alphaGenerationRef,
+    setActiveLetter,
+  });
 
   const saveDisplayPreferences = async (
     nextPreferences: DisplayPreferences,
@@ -1258,114 +509,31 @@ export const LibraryScreen = ({
     }, 150);
   };
 
-  // A series has to ask the server for its episode first; a second press
-  // while that is in flight would start the player twice.
-  const quickPlayPendingRef = useRef(false);
-
-  const quickPlay = (item: JellyfinMediaItem) => {
-    if (quickPlayPendingRef.current) {
-      return;
-    }
-    quickPlayPendingRef.current = true;
-    resolveQuickPlay(item, serverProfile)
-      .then((target) => {
-        if (!mountedRef.current) {
-          return;
-        }
-        if (target) {
-          onPlayItem?.(target);
-        } else {
-          onSelectItem?.(item);
-        }
-      })
-      .catch((error) => {
-        console.warn('[Astra] Quick play failed, opening the item:', error);
-        if (mountedRef.current) {
-          onSelectItem?.(item);
-        }
-      })
-      .finally(() => {
-        quickPlayPendingRef.current = false;
-      });
-  };
-
-  useTVEventHandler((event) => {
-    if (event.eventKeyAction === 1) {
-      return;
-    }
-
-    const action = normalizeKeyEvent(event.eventType);
-    const alphaEligible = Boolean(
-      sortBy === 'name' && !sortDescending && !searchTerm && totalCount > 0,
-    );
-    const hasAlphaRail = Boolean(alphaEligible && alphaOffsets);
-    if (
-      !menuVisible &&
-      alphaEligible &&
-      action === 'right' &&
-      focusedIndex % gridColumns === gridColumns - 1
-    ) {
-      const focusLetter = (offsets: AlphaOffsets | null) => {
-        const letter = offsets
-          ? letterForIndex(offsets, itemsStartIndex + focusedIndex)
-          : '#';
-        setActiveLetter(letter);
-        setTimeout(() => alphaRefs.current[letter]?.requestTVFocus?.(), 80);
-      };
-      if (alphaOffsets) focusLetter(alphaOffsets);
-      else loadAlphaIndex().then(focusLetter);
-      return;
-    }
-    if (!menuVisible && hasAlphaRail && alphaFocusedRef.current) {
-      const currentPosition = ALPHA_KEYS.indexOf(activeLetter);
-      if (action === 'left') {
-        jumpToLetter(activeLetter, true);
-        return;
-      }
-      if (action === 'up' || action === 'down') {
-        const delta = action === 'up' ? -1 : 1;
-        const nextLetter =
-          ALPHA_KEYS[
-            Math.max(
-              0,
-              Math.min(ALPHA_KEYS.length - 1, currentPosition + delta),
-            )
-          ];
-        setActiveLetter(nextLetter);
-        alphaRefs.current[nextLetter]?.requestTVFocus?.();
-        jumpToLetter(nextLetter, false);
-        return;
-      }
-    }
-    if (
-      (action === 'play' || action === 'playPause') &&
-      !menuVisible &&
-      onPlayItem &&
-      !onTransportKey?.()
-    ) {
-      const item = items[focusedIndex];
-      if (item) {
-        quickPlay(item);
-      }
-      return;
-    }
-
-    switch (event.eventType) {
-      case 'menu':
-      case 'context_menu':
-        if (!menuVisible) {
-          setPanel('options');
-          // Options closes back onto the grid, not onto a toolbar button.
-          setToolbarFocus(null);
-        }
-        onMenuVisibleChange(!menuVisible);
-        break;
-      case 'back':
-        if (menuVisible) {
-          onMenuVisibleChange(false);
-        }
-        break;
-    }
+  useLibraryKeys({
+    serverProfile,
+    menuVisible,
+    onMenuVisibleChange,
+    onSelectItem,
+    onPlayItem,
+    onTransportKey,
+    items,
+    sortBy,
+    sortDescending,
+    searchTerm,
+    totalCount,
+    itemsStartIndex,
+    focusedIndex,
+    gridColumns,
+    alphaOffsets,
+    activeLetter,
+    setActiveLetter,
+    alphaRefs,
+    alphaFocusedRef,
+    loadAlphaIndex,
+    jumpToLetter,
+    setPanel,
+    setToolbarFocus,
+    mountedRef,
   });
 
   return (

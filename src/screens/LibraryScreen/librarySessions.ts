@@ -1,0 +1,119 @@
+import type {
+  JellyfinGenre,
+  JellyfinMediaItem,
+  JellyfinSortBy,
+} from '../../services/jellyfin';
+import {onMemoryTrim} from '../../services/memoryTrim';
+import {DETAIL_PREFETCH_RADIUS} from './useLibraryDetails';
+import type {LibraryFilters, LibraryView, ScopeCursors} from './libraryQuery';
+
+/**
+ * What a library grid looked like when it was last left. The navigation stack
+ * renders only the current route, so opening an item unmounts LibraryScreen
+ * and every piece of its state goes with it -- which is why backing out used
+ * to land on the first card at the top of the list. Holding the session here,
+ * outside the component, lets the remount draw the same grid at the same
+ * place with the same card focused, and refresh behind it rather than behind
+ * a spinner.
+ *
+ * Module-level rather than persisted: this is where the user was a moment
+ * ago, not a preference, and it should not outlive the app.
+ */
+export interface LibrarySession {
+  items: JellyfinMediaItem[];
+  /** Size of the whole library; `items` may hold only its first pages. */
+  totalCount: number;
+  itemDetails: Record<string, JellyfinMediaItem>;
+  sortBy: JellyfinSortBy;
+  sortDescending: boolean;
+  filters: LibraryFilters;
+  view: LibraryView;
+  itemsStartIndex: number;
+  nextPageStartIndex: number;
+  /** The applied search, '' for none. */
+  searchTerm: string;
+  genre: JellyfinGenre | null;
+  focusedIndex: number;
+  /** How far each library of a split cross-library view had been read. */
+  cursors: ScopeCursors | null;
+}
+
+/** Keyed by library id. A handful of libraries at most. */
+export const librarySessions = new Map<string, LibrarySession>();
+
+/** Enough for every library on a server, and a bound in case it is not. */
+export const LIBRARY_SESSION_LIMIT = 12;
+
+/**
+ * How deep a remembered grid is refreshed when it comes back on screen, in
+ * items, and how much of one survives the app going to the background.
+ *
+ * The refresh used to re-fetch every page the viewer had scrolled past in
+ * one request of `focusedIndex + 1` items. For a card a few thousand deep
+ * into a big library that is exactly the multi-megabyte response, parsed on
+ * the JS thread, that the paging exists to avoid. Past this depth only the
+ * first page is refreshed and the remembered pages behind it are kept as
+ * they were: a moment old, but on screen at once and at the same card.
+ *
+ * In the background the same bound caps what each remembered grid holds, so
+ * a dozen deep grids cannot be the allocation that gets Astra killed on a
+ * 1 GB stick. A viewer who was deeper than this comes back to the last kept
+ * card rather than to a spinner.
+ */
+export const LIBRARY_RESTORE_LIMIT = 500;
+
+/**
+ * Remembered grids are a convenience. In the background each keeps its list
+ * and place, cut to LIBRARY_RESTORE_LIMIT items, but loses its detail cache,
+ * the bulk of it (see DETAIL_CACHE_LIMIT); on a memory warning they all go.
+ */
+onMemoryTrim((level) => {
+  if (level === 'critical') {
+    librarySessions.clear();
+    return;
+  }
+  librarySessions.forEach((session, id) => {
+    const items = session.items.slice(0, LIBRARY_RESTORE_LIMIT);
+    librarySessions.set(id, {
+      ...session,
+      focusedIndex: Math.min(
+        session.focusedIndex,
+        Math.max(items.length - 1, 0),
+      ),
+      itemDetails: {},
+      items,
+    });
+  });
+});
+
+/** Test seam: drops every remembered grid. */
+export const resetLibrarySessions = () => {
+  librarySessions.clear();
+};
+
+/**
+ * Item ids to fill in around a focused card: the card itself first, then its
+ * neighbours outward, forward before backward. Whichever way focus moves
+ * next, the nearest cards are the ones already fetched, and the panel is
+ * complete by the time it is looked at.
+ */
+export const detailPrefetchIds = (
+  items: JellyfinMediaItem[],
+  index: number,
+) => {
+  const ids: string[] = [];
+  const add = (at: number) => {
+    const item = items[at];
+    if (item) {
+      ids.push(item.id);
+    }
+  };
+
+  add(index);
+  for (let offset = 1; offset <= DETAIL_PREFETCH_RADIUS; offset += 1) {
+    add(index + offset);
+    add(index - offset);
+  }
+
+  return ids;
+};
