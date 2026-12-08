@@ -224,6 +224,18 @@ export const HomeScreen = ({
     anchoredRow.current = index;
   }, []);
 
+  // Only the focused row shows details, so a row changes height as focus
+  // leaves it, after the list scrolled on the old layout. Re-anchor then.
+  const reanchor = useCallback(() => {
+    if (modeRef.current === 'rows' && anchoredRow.current >= 0) {
+      list.current?.scrollToIndex({
+        index: anchoredRow.current,
+        animated: false,
+        viewPosition: 0,
+      });
+    }
+  }, []);
+
   useEffect(() => {
     const current = focused.current;
     if (!current || modeRef.current !== 'rows') return;
@@ -483,30 +495,32 @@ export const HomeScreen = ({
   );
 
   const renderRow: ListRenderItem<HomeRowModel> = ({item, index}) => (
-    <HomeRow
-      row={item}
-      preferredItemId={
-        launchReady &&
-        first !== 'rail' &&
-        first !== 'hero' &&
-        first.row === index
-          ? item.items[first.col]?.id
-          : undefined
-      }
-      accent={accent}
-      nextUpIds={nextUpIds}
-      spoiler={preferences.spoilerProtection}
-      badges={preferences.showTechnicalBadges}
-      onCardFocus={handleCardFocus}
-      onCardBlur={handleCardBlur}
-      onActivate={activate}
-      onOpenItem={openItem}
-      onSeeAll={seeAll}
-      onEdgeLeft={edgeLeft}
-      registerCard={registerCard}
-      registerRow={registerRow}
-      onNow={item.id === 'onNow' ? byChannelId : undefined}
-    />
+    <View testID={`home-row-slot-${item.id}`} onLayout={reanchor}>
+      <HomeRow
+        row={item}
+        preferredItemId={
+          launchReady &&
+          first !== 'rail' &&
+          first !== 'hero' &&
+          first.row === index
+            ? item.items[first.col]?.id
+            : undefined
+        }
+        accent={accent}
+        nextUpIds={nextUpIds}
+        spoiler={preferences.spoilerProtection}
+        badges={preferences.showTechnicalBadges}
+        onCardFocus={handleCardFocus}
+        onCardBlur={handleCardBlur}
+        onActivate={activate}
+        onOpenItem={openItem}
+        onSeeAll={seeAll}
+        onEdgeLeft={edgeLeft}
+        registerCard={registerCard}
+        registerRow={registerRow}
+        onNow={item.id === 'onNow' ? byChannelId : undefined}
+      />
+    </View>
   );
 
   // What has drawn, for the launch splash: the hero's first frame (or no
@@ -566,6 +580,9 @@ export const HomeScreen = ({
             drawDistance={340}
             showsVerticalScrollIndicator={false}
             maintainVisibleContentPosition={{disabled: true}}
+            ListFooterComponent={
+              <View testID="home-list-footer" style={{height: listHeight}} />
+            }
             ListEmptyComponent={
               <LoadingOrError
                 emptyText={t('home.noLibraries')}

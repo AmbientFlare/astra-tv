@@ -1,5 +1,5 @@
 import React, {useEffect, useRef} from 'react';
-import {Animated, View} from 'react-native';
+import {Animated, Dimensions, FlatList, View} from 'react-native';
 import {act, fireEvent, render, waitFor} from '@testing-library/react-native';
 import {useTVEventHandler} from '@amazon-devices/react-native-kepler';
 import {HomeScreen} from '../src/screens/HomeScreen';
@@ -223,6 +223,40 @@ describe('the hero and the rows', () => {
     // The hero only slides up until its bottom edge meets Row 1's gap.
     await waitFor(() => expect(opacity()).toBe(0));
     timing.mockRestore();
+  });
+
+  it('keeps the focused row at the top after the row above it shrinks', async () => {
+    const scrolls = jest.spyOn(FlatList.prototype, 'scrollToIndex');
+    const {screen} = renderHome([film('h1')]);
+    const pill = await screen.findByTestId('home-hero-more-info');
+    fireEvent(pill, 'focus');
+    press('down');
+    fireEvent(pill, 'blur');
+    const row1 = screen.getByTestId('row-wide-continue');
+    fireEvent(row1, 'focus');
+    press('down');
+    fireEvent(row1, 'blur');
+    fireEvent(await screen.findByTestId('row-wide-latestMovies'), 'focus');
+    scrolls.mockClear();
+    // Row 1 drops its details once focus leaves it, after the list has
+    // already scrolled: Row 2 has to be put back at the top.
+    fireEvent(screen.getByTestId('home-row-slot-continue'), 'layout', {
+      nativeEvent: {layout: {x: 0, y: 0, width: 800, height: 180}},
+    });
+    expect(scrolls).toHaveBeenCalledWith(
+      expect.objectContaining({index: 1, viewPosition: 0}),
+    );
+    scrolls.mockRestore();
+  });
+
+  it('leaves room below the last row so it can sit at the top too', async () => {
+    const {screen} = renderHome([film('h1')]);
+    await screen.findByTestId('row-wide-latestMovies');
+    const footer = screen.getByTestId('home-list-footer');
+    // A full list height: whatever row is focused can scroll to the top.
+    expect([footer.props.style].flat()).toContainEqual({
+      height: Dimensions.get('window').height - 48,
+    });
   });
 
   it('goes back to the hero from Row 2, and asks to exit from the hero', async () => {
