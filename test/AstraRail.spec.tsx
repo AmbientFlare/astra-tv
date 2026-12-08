@@ -55,6 +55,29 @@ describe('AstraRail', () => {
     expect(RAIL_EXPANDED).toBe(228);
   });
 
+  it("starts a fold-out library at the panel's left edge and wraps a long name to two lines", () => {
+    const fs = jest.requireActual('fs');
+    const path = jest.requireActual('path');
+    const source: string = fs.readFileSync(
+      path.join(
+        __dirname,
+        '../packages/astra-home-native/kepler/rail/AstraRailViewManager.cpp',
+      ),
+      'utf8',
+    );
+    const constant = (name: string) =>
+      Number(source.match(new RegExp(`${name} = ([0-9.]+)f?;`))?.[1]);
+    // Past the highlight's inset, under the icons rather than beside them.
+    expect(constant('kChildX')).toBe(16);
+    expect(constant('kChildLines')).toBe(2);
+    // Rows tall enough for two lines: a long name scrolls the list rather
+    // than shrinking every row down to one line.
+    expect(constant('kTallRow')).toBeGreaterThanOrEqual(
+      constant('kChildLines') * constant('kChildFont') * 1.3,
+    );
+    expect(source).toMatch(/wraps \? kTallRow : kMinRow/);
+  });
+
   it('serialises the items to the native prop in order', () => {
     const props = renderRail().getByTestId('native-host').props;
     expect(props.items.split('\n')).toEqual([

@@ -65,6 +65,14 @@ struct RailEntry {
   bool isParent{false};
   Ptr<ITextView> text;
   std::string shownLabel;
+  float shownRoom{0};
+  int shownMaxLines{0};
+  int lines{1};
+  // Whether the label needs a second line at the fold-out's width, measured
+  // once per label and width.
+  mutable std::string wrapLabel;
+  mutable float wrapRoom{-1};
+  mutable bool wraps{false};
 };
 
 // Where the floating panel and its rows sit, in dp.
@@ -181,7 +189,9 @@ struct AstraRailViewManager
   Ptr<IPath> iconPath(RailState& s, std::string const& id,
                                   float size);
   Ptr<ITextLayout> text(std::string const& label, float fontPx,
-                                    Color color, float width);
+                                    Color color, float width,
+                                    int maxLines = 1) const;
+  bool childWraps(RailEntry const& item, RailState const& s, float k) const;
   void park(IView* key);
   void sweepParked();
 

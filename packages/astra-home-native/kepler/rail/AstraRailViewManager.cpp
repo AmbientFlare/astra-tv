@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/ITextLayout2.h>
 
 #include "Icons.h"
 
@@ -81,7 +82,13 @@ constexpr float kLabelFont = 16.0f;
 constexpr float kHighlightInset = 6.0f;
 constexpr float kHighlightRadius = 10.0f;
 constexpr float kActiveBar = 3.0f;
-constexpr float kChildIndent = 12.0f;  // a fold-out child's text, past the labels
+// A fold-out child has no icon, so its text starts under the icons, where a
+// long library name has the most room, and may take a second line.
+constexpr float kChildX = 16.0f;
+constexpr int kChildLines = 2;
+// The pitch a two-line name needs. When one is shown the rows keep it and
+// the list scrolls, instead of shrinking every row to a single line.
+constexpr float kTallRow = 40.0f;
 constexpr float kChildFont = 15.0f;
 constexpr float kChevron = 18.0f;  // drawn at the right of a parent's row
 constexpr float kClockRow = 34.0f;
@@ -524,7 +531,10 @@ RailGeometry AstraRailViewManager::geometry(RailState const& s,
   g.clock = s.clockText.empty() ? 0 : kClockRow;
   float const height = s.size.height / k;
   float const room = height - 2 * kMarginY - 2 * kEdge - g.gap - g.clock;
-  g.row = count > 0 ? std::max(kMinRow, std::min(kRow, room / count)) : kRow;
+  bool wraps = false;
+  for (int const i : s.rows) wraps = wraps || childWraps(s.items[i], s, k);
+  float const minRow = wraps ? kTallRow : kMinRow;
+  g.row = count > 0 ? std::max(minRow, std::min(kRow, room / count)) : kRow;
   float const contentHeight = 2 * kEdge + g.gap + g.clock + g.row * count;
   g.height = std::min(contentHeight, std::max(0.0f, height - 2 * kMarginY));
   g.maxScroll = contentHeight - g.height;
@@ -536,6 +546,24 @@ RailGeometry AstraRailViewManager::geometry(RailState const& s,
   g.mainBottom =
       g.top + g.height - g.clock - kEdge - g.gap - g.row * bottomCount;
   return g;
+}
+
+bool AstraRailViewManager::childWraps(RailEntry const& item,
+                                      RailState const& s, float k) const {
+  if (item.parent.empty() || item.label.empty()) return false;
+  float const room = (s.expandedWidth - kChildX - kEdge) * k;
+  if (item.wrapLabel != item.label || item.wrapRoom != room) {
+    auto const layout =
+        text(item.label, kChildFont * k, kWhite, room, kChildLines);
+    int lines = 1;
+    if (auto measured = layout.TryQueryInterface<ITextLayout2>()) {
+      lines = static_cast<int>(measured->getLineMetrics().size());
+    }
+    item.wrapLabel = item.label;
+    item.wrapRoom = room;
+    item.wraps = lines > 1;
+  }
+  return item.wraps;
 }
 
 float AstraRailViewManager::rowCenter(RailState const& s, RailGeometry const& g,
@@ -595,24 +623,37 @@ void AstraRailViewManager::layoutLabels(RailState& s) {
     float const cy = rowCenter(s, g, row);
     bool const child = !item.parent.empty();
     float const font = child ? kChildFont : kLabelFont;
-    float const indent = child ? kChildIndent : 0;
+    float const left = child ? kChildX : kLabelX;
     // A parent's label leaves room for its chevron.
     float const room =
-        width - (indent + (item.isParent ? kChevron + 8 : 0)) * k;
+        child ? (s.expandedWidth - kChildX - kEdge) * k
+              : width - (item.isParent ? kChevron + 8 : 0) * k;
+    // A second line only where the row is tall enough to hold it.
+    int const maxLines =
+        child && g.row >= kTallRow ? kChildLines : 1;
     if (!item.text) {
       item.text = viewModule_->makeTextView(text(" ", font * k, kWhite, room));
       focusManager_->getFocusState()->setFocusable(item.text, false);
       s.root->addChild(item.text);
     }
-    if (item.shownLabel != item.label) {
-      item.text->updateTextLayout(
-          text(item.label.empty() ? " " : item.label, font * k, kWhite, room));
+    if (item.shownLabel != item.label || item.shownRoom != room ||
+        item.shownMaxLines != maxLines) {
+      auto const layout = text(item.label.empty() ? " " : item.label,
+                               font * k, kWhite, room, maxLines);
+      item.lines = 1;
+      if (auto measured = layout.TryQueryInterface<ITextLayout2>()) {
+        item.lines = std::max<int>(
+            1, static_cast<int>(measured->getLineMetrics().size()));
+      }
+      item.text->updateTextLayout(layout);
       item.shownLabel = item.label;
+      item.shownRoom = room;
+      item.shownMaxLines = maxLines;
     }
     item.text->setSize({room, g.row * k});
-    float const x = (kLabelX + indent - kLabelSlide * (1 - s.t)) * k;
-    // Text centres itself on the row by its own height, roughly a line.
-    item.text->setOffset({x, (cy - font * 1.3f / 2) * k});
+    float const x = (left - kLabelSlide * (1 - s.t)) * k;
+    // Text centres itself on the row by its own height, about a line each.
+    item.text->setOffset({x, (cy - item.lines * font * 1.3f / 2) * k});
     item.text->setOpacity(s.t);
     show(item.text, true);
   }
@@ -649,9 +690,9 @@ void AstraRailViewManager::layoutClock(RailState& s, RailGeometry const& g,
 
 Ptr<ITextLayout> AstraRailViewManager::text(std::string const& label,
                                             float fontPx, Color color,
-                                            float width) {
+                                            float width, int maxLines) const {
   auto paragraph = graphicsModule_->makeParagraphStyleBuilder();
-  paragraph->maxLines(1);
+  paragraph->maxLines(maxLines);
   paragraph->ellipsis("…");
   paragraph->textAlignment(TextAlignment::LEFT);
   auto style = graphicsModule_->makeTextStyleBuilder();
