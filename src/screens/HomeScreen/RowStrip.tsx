@@ -6,7 +6,14 @@
  * transform, so a key press never re-lays out the row.
  */
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {Animated, Pressable, StyleSheet, Text, View} from 'react-native';
+import {
+  Animated,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import {
   TVFocusGuideView,
   useTVEventHandler,
@@ -33,6 +40,7 @@ import {
   isSeeAllColumn,
   sliverIndex,
   stripOffset,
+  trackRange,
 } from './rowStrip';
 
 /** The wide art and details wait this long after the last press. */
@@ -154,6 +162,14 @@ export const RowStrip = React.memo(function RowStrip({
     return () => clearTimeout(timer);
   }, [column, shown]);
   const shownColumn = clampColumn(row, shown);
+
+  // Only the cells a slide can show are mounted; padding keeps their place.
+  const {width: screenWidth} = useWindowDimensions();
+  const previous = useRef(column);
+  const range = trackRange(previous.current, column, count, screenWidth);
+  useEffect(() => {
+    previous.current = column;
+  }, [column]);
 
   // The spot holds item `column`; the strip starts with column+1 beside it.
   const target = stripOffset(column + 1);
@@ -299,8 +315,12 @@ export const RowStrip = React.memo(function RowStrip({
         <View style={styles.window}>
           <Animated.View
             testID={`row-track-${row.id}`}
-            style={[styles.track, {transform: [{translateX: offset}]}]}>
-            {row.items.map((stripItem) => (
+            style={[
+              styles.track,
+              {paddingLeft: range.start * (NARROW.width + NARROW.gap)},
+              {transform: [{translateX: offset}]},
+            ]}>
+            {row.items.slice(range.start, range.end).map((stripItem) => (
               <View key={stripItem.id} style={styles.cell}>
                 <AstraCardArt
                   imageUrl={posterOf(stripItem)}
@@ -312,7 +332,7 @@ export const RowStrip = React.memo(function RowStrip({
                 />
               </View>
             ))}
-            {row.seeAll ? (
+            {row.seeAll && range.end > row.items.length ? (
               <View key="see-all" style={styles.cell}>
                 <SeeAllTile width={NARROW.width} />
               </View>

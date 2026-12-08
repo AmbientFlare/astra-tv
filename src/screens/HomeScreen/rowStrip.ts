@@ -65,6 +65,24 @@ export const sliverIndex = (column: number): number | null =>
 export const stripOffset = (column: number): number =>
   -column * (NARROW.width + NARROW.gap);
 
+/**
+ * The track cells worth mounting: from the lower of the previous and current
+ * column (the case sliding out under the spot) to a window's width past the
+ * higher one. The rest sit outside the clipped window during any slide.
+ */
+export const trackRange = (
+  previous: number,
+  column: number,
+  count: number,
+  windowWidth: number,
+): {start: number; end: number} => {
+  const span = Math.ceil(windowWidth / (NARROW.width + NARROW.gap));
+  return {
+    start: Math.max(0, Math.min(previous, column)),
+    end: Math.min(count, Math.max(previous, column) + 2 + span),
+  };
+};
+
 const latest = (
   type: string,
   itemType: 'Movie' | 'Series',

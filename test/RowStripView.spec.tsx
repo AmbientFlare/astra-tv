@@ -155,7 +155,7 @@ describe('RowStrip', () => {
     const before = keys();
     rerenderAt(3);
     expect(keys()).toEqual(before);
-    expect(keys()).toHaveLength(8);
+    expect(keys()[0]).toBe('.0:$f2');
     expect(timing).toHaveBeenLastCalledWith(
       expect.anything(),
       expect.objectContaining({
@@ -165,6 +165,19 @@ describe('RowStrip', () => {
       }),
     );
     timing.mockRestore();
+  });
+
+  it('leaves the cells far behind the spot unmounted', () => {
+    const {getByTestId} = renderStrip(row(20), 12);
+    const track = getByTestId('row-track-latestMovies');
+    const keys = React.Children.toArray(track.props.children).map(
+      (child) => (child as React.ReactElement).key,
+    );
+    expect(keys).not.toContain('.0:$f11');
+    expect(keys[0]).toBe('.0:$f12');
+    expect(track.props.style).toEqual(
+      expect.objectContaining({paddingLeft: 12 * 110}),
+    );
   });
 
   it('updates the wide spot 120 ms after the last press', () => {

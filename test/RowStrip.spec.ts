@@ -9,6 +9,7 @@ import {
   SLIVER,
   SQUARE,
   stripOffset,
+  trackRange,
   WIDE,
 } from '../src/screens/HomeScreen/rowStrip';
 import {buildHomeRows, HomeRowModel} from '../src/screens/HomeScreen/rows';
@@ -83,6 +84,14 @@ describe('columns', () => {
   it('slides the narrow cases so the next one follows the wide spot', () => {
     expect(stripOffset(3)).toBe(-330);
     expect(stripOffset(0)).toBe(-0);
+  });
+
+  it('mounts only the cells a slide can show', () => {
+    // 550 wide fits five cases; the slide also shows the one under the spot.
+    expect(trackRange(10, 10, 21, 550)).toEqual({start: 10, end: 17});
+    expect(trackRange(9, 10, 21, 550)).toEqual({start: 9, end: 17});
+    expect(trackRange(11, 10, 21, 550)).toEqual({start: 10, end: 18});
+    expect(trackRange(0, 0, 3, 550)).toEqual({start: 0, end: 3});
   });
 });
 
