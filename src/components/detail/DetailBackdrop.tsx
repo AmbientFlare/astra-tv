@@ -1,44 +1,31 @@
 import React from 'react';
 import {StyleSheet, View} from 'react-native';
-import {AstraStage} from '@astra/home-native';
-import type {StageItemLike} from '@astra/home-native';
-
-const NO_PREFETCH: string[] = [];
+import {colors} from '../../theme';
+import {FocusedBackdrop} from '../FocusedBackdrop';
+import {EdgeScrim} from './EdgeScrim';
 
 interface DetailBackdropProps {
   backdropUrl?: string;
-  accent: string;
 }
 
 /**
- * The page's backdrop: Home's stage with only its art, so it brings the same
- * darkening at the left and bottom, under the page's own text.
+ * The page's backdrop, sharp and full screen, darkened at the left and
+ * bottom under the page's text. Without art it is the plain dark fill.
  */
-export const DetailBackdrop = ({backdropUrl, accent}: DetailBackdropProps) => {
-  if (!backdropUrl) {
-    return null;
-  }
-  const item: StageItemLike = {
-    id: backdropUrl,
-    title: '',
-    badges: [],
-    spoilerMasked: false,
-    artKind: 'cover',
-    backdropUrl,
-  };
-  return (
-    <View pointerEvents="none" style={styles.frame} testID="detail-backdrop">
-      <AstraStage
-        item={item}
-        prefetchUrls={NO_PREFETCH}
-        variant="hero"
-        accent={accent}
-        notice={null}
-      />
-    </View>
-  );
-};
+export const DetailBackdrop = ({backdropUrl}: DetailBackdropProps) => (
+  <View
+    pointerEvents="none"
+    style={[StyleSheet.absoluteFill, styles.fill]}
+    testID="detail-backdrop">
+    {backdropUrl ? (
+      <>
+        <FocusedBackdrop imageUrl={backdropUrl} blurRadius={0} />
+        <EdgeScrim />
+      </>
+    ) : null}
+  </View>
+);
 
 const styles = StyleSheet.create({
-  frame: {left: 0, position: 'absolute', right: 0, top: 0},
+  fill: {backgroundColor: colors.surface.screen},
 });

@@ -1,5 +1,8 @@
 import React from 'react';
+import {StyleSheet} from 'react-native';
 import {fireEvent, render} from '@testing-library/react-native';
+import {EdgeScrim} from '../src/components/detail/EdgeScrim';
+import {colors} from '../src/theme';
 import {DetailBackdrop} from '../src/components/detail/DetailBackdrop';
 import {SimilarRow} from '../src/components/detail/SimilarRow';
 
@@ -48,20 +51,32 @@ describe('SimilarRow', () => {
 });
 
 describe('DetailBackdrop', () => {
-  it('gives the stage the backdrop and nothing else to write', () => {
-    const view = render(
-      <DetailBackdrop backdropUrl="https://x/b.jpg" accent="#7B61FF" />,
-    );
-    expect(view.getByTestId('detail-backdrop')).toBeTruthy();
-    const stage = view.getByTestId('native-host');
-    expect(stage.props.hasItem).toBe(true);
-    expect(stage.props.title).toBe('');
-    expect(stage.props.variant).toBe('hero');
-    expect(stage.props.backdropUrl).toContain('https://x/b.jpg');
+  it('backdrop fills the screen', () => {
+    const view = render(<DetailBackdrop backdropUrl="https://x/b.jpg" />);
+    expect(
+      StyleSheet.flatten(view.getByTestId('detail-backdrop').props.style),
+    ).toMatchObject(StyleSheet.absoluteFillObject);
+    expect(view.getByTestId('edge-scrim-left-0')).toBeTruthy();
   });
 
-  it('draws nothing without a backdrop', () => {
-    const view = render(<DetailBackdrop accent="#7B61FF" />);
-    expect(view.toJSON()).toBeNull();
+  it('no URL renders the plain fill', () => {
+    const view = render(<DetailBackdrop />);
+    const fill = StyleSheet.flatten(
+      view.getByTestId('detail-backdrop').props.style,
+    );
+    expect(fill).toMatchObject({backgroundColor: colors.surface.screen});
+    expect(view.queryByTestId('edge-scrim-left-0')).toBeNull();
+  });
+
+  it('scrim strips fade to transparent', () => {
+    const view = render(<EdgeScrim />);
+    for (const side of ['left', 'bottom']) {
+      const opacity = (i: number) =>
+        StyleSheet.flatten(
+          view.getByTestId(`edge-scrim-${side}-${i}`).props.style,
+        ).opacity as number;
+      expect(opacity(0)).toBeGreaterThan(opacity(7));
+      expect(opacity(7)).toBe(0);
+    }
   });
 });
