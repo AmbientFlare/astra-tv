@@ -146,6 +146,18 @@ export const HomeScreen = ({
     }).start();
   }, [hasHero, mode, rowsShift, shift]);
 
+  // The shift only lifts the hero until its bottom meets Row 1's gap, so it
+  // fades out on the way up rather than leave that edge on screen.
+  const heroOpacity = useMemo(
+    () =>
+      shift.interpolate({
+        inputRange: [rowsShift, 0],
+        outputRange: [0, 1],
+        extrapolate: 'clamp',
+      }),
+    [rowsShift, shift],
+  );
+
   const pill = useRef<View | null>(null);
   const list = useRef<FlashListRef<HomeRowModel>>(null);
   const targets = useRef(new Map<HomeRowId, Map<string, CardFocusTarget>>());
@@ -370,10 +382,7 @@ export const HomeScreen = ({
 
   const handleBack = useCallback(() => {
     if (hasHero) {
-      if (
-        contentFocused.current &&
-        homeBack(modeRef.current) === 'toHero'
-      ) {
+      if (contentFocused.current && homeBack(modeRef.current) === 'toHero') {
         focusHero();
         return true;
       }
@@ -477,7 +486,10 @@ export const HomeScreen = ({
     <HomeRow
       row={item}
       preferredItemId={
-        launchReady && first !== 'rail' && first !== 'hero' && first.row === index
+        launchReady &&
+        first !== 'rail' &&
+        first !== 'hero' &&
+        first.row === index
           ? item.items[first.col]?.id
           : undefined
       }
@@ -513,11 +525,13 @@ export const HomeScreen = ({
     <View style={styles.screen} testID="home-screen">
       <Animated.View style={{transform: [{translateY: shift}]}}>
         {hasHero && heroItems && heroEntry ? (
-          <View
+          <Animated.View
+            testID="home-hero-frame"
             style={{
               marginTop: heroTop,
               marginLeft: -(SAFE_X + textInset),
               marginRight: -SAFE_X,
+              opacity: heroOpacity,
             }}>
             <HomeHero
               items={heroItems}
@@ -527,7 +541,9 @@ export const HomeScreen = ({
               notice={notice}
               textInset={textInset}
               pillRef={pill}
-              preferredFocus={launchReady && first === 'hero' && mode === 'hero'}
+              preferredFocus={
+                launchReady && first === 'hero' && mode === 'hero'
+              }
               onOpen={openItem}
               onLeft={edgeLeft}
               onDown={focusFirstRow}
@@ -535,7 +551,7 @@ export const HomeScreen = ({
               onBlur={noop}
               onFullyDrawn={reportDrawn}
             />
-          </View>
+          </Animated.View>
         ) : null}
         <View
           style={[

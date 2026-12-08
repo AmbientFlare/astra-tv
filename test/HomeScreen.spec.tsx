@@ -1,5 +1,5 @@
 import React, {useEffect, useRef} from 'react';
-import {View} from 'react-native';
+import {Animated, View} from 'react-native';
 import {act, fireEvent, render, waitFor} from '@testing-library/react-native';
 import {useTVEventHandler} from '@amazon-devices/react-native-kepler';
 import {HomeScreen} from '../src/screens/HomeScreen';
@@ -97,9 +97,7 @@ describe('the hero and the rows', () => {
       });
     (
       View as unknown as {prototype: {requestTVFocus?: () => void}}
-    ).prototype.requestTVFocus = function (this: {
-      props: {testID?: string};
-    }) {
+    ).prototype.requestTVFocus = function (this: {props: {testID?: string}}) {
       focusRequests.push(this.props.testID ?? '');
     };
   });
@@ -198,6 +196,35 @@ describe('the hero and the rows', () => {
     await waitFor(() => expect(lastFocus()).toBe('home-hero-more-info'));
   });
 
+  it('fades the hero out in the rows, so none of it shows above Row 1', async () => {
+    // Native-driven animations never report back under Jest: land each one.
+    const timing = jest
+      .spyOn(Animated, 'timing')
+      .mockImplementation((value, config) => ({
+        start: (done) => {
+          (value as Animated.Value).setValue(config.toValue as number);
+          done?.({finished: true});
+        },
+        stop: () => undefined,
+        reset: () => undefined,
+      }));
+    const {screen} = renderHome([film('h1')]);
+    const pill = await screen.findByTestId('home-hero-more-info');
+    const opacity = () => {
+      const style = [screen.getByTestId('home-hero-frame').props.style].flat();
+      const value = Object.assign({}, ...style).opacity;
+      return typeof value === 'number' ? value : value?.__getValue();
+    };
+    expect(opacity()).toBe(1);
+    fireEvent(pill, 'focus');
+    press('down');
+    fireEvent(pill, 'blur');
+    fireEvent(screen.getByTestId('row-wide-continue'), 'focus');
+    // The hero only slides up until its bottom edge meets Row 1's gap.
+    await waitFor(() => expect(opacity()).toBe(0));
+    timing.mockRestore();
+  });
+
   it('goes back to the hero from Row 2, and asks to exit from the hero', async () => {
     const {screen, back} = renderHome([film('h1')]);
     const pill = await screen.findByTestId('home-hero-more-info');
@@ -220,13 +247,17 @@ describe('the hero and the rows', () => {
 
   it('goes Down from the hero to Row 1 after leaving a See all tile', async () => {
     const latest = Array.from({length: 21}, (_, i) => film(`latest${i}`));
-    const {screen, back} = renderHome([film('h1')], {
-      libraries: [...films, {id: 'L2', name: 'Shows', type: 'tvshows'}],
-      preferences: {
-        ...defaultUserPreferences,
-        homeRows: [...homeRows, {id: 'latestShows', visible: true}],
+    const {screen, back} = renderHome(
+      [film('h1')],
+      {
+        libraries: [...films, {id: 'L2', name: 'Shows', type: 'tvshows'}],
+        preferences: {
+          ...defaultUserPreferences,
+          homeRows: [...homeRows, {id: 'latestShows', visible: true}],
+        },
       },
-    }, latest);
+      latest,
+    );
     const pill = await screen.findByTestId('home-hero-more-info');
     const row2 = await screen.findByTestId('row-wide-latestMovies');
     const row3 = await screen.findByTestId('row-wide-latestShows');
@@ -237,9 +268,7 @@ describe('the hero and the rows', () => {
     for (let i = 0; i < 20; i++) {
       press('right');
     }
-    await waitFor(() =>
-      expect(row2.props.accessibilityLabel).toBe('See all'),
-    );
+    await waitFor(() => expect(row2.props.accessibilityLabel).toBe('See all'));
     act(() => {
       back();
     });
@@ -264,7 +293,10 @@ describe('the hero and the rows', () => {
     await waitFor(() => expect(lastFocus()).toBe('row-wide-continue'));
     expect(screen.queryByTestId('home-hero-more-info')).toBeNull();
     await waitFor(() =>
-      expect(onReady).toHaveBeenCalledWith({heroReady: 'none', rowsReady: true}),
+      expect(onReady).toHaveBeenCalledWith({
+        heroReady: 'none',
+        rowsReady: true,
+      }),
     );
   });
 });
