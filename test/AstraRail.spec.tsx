@@ -50,7 +50,7 @@ describe('AstraRail', () => {
   afterEach(() => jest.restoreAllMocks());
 
   it('is sized to read from across a room', () => {
-    // An 8 dp gap, then a floating 56 dp panel that opens to 220 dp.
+    // Icons 56 dp wide at the edge, an 8 dp gap; the panel opens to 228 dp.
     expect(RAIL_COLLAPSED).toBe(64);
     expect(RAIL_EXPANDED).toBe(228);
   });

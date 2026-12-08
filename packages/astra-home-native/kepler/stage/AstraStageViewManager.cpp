@@ -77,8 +77,8 @@ constexpr float kNoticeBodyFont = 8.5f;
 constexpr int kFadeMs = 220;
 // Hero (§5.2). The More Info pill is React Native: it sits kHeroPillBottom
 // above the hero's bottom edge, and the text block ends kHeroPillGap above it.
-constexpr float kHeroHeight = 500.0f;
-constexpr float kHeroPillBottom = 48.0f;
+constexpr float kHeroHeight = 300.0f;
+constexpr float kHeroPillBottom = 24.0f;
 constexpr float kHeroPillH = 40.0f;
 constexpr float kHeroPillGap = 14.0f;
 constexpr float kHeroGap = 8.0f;
@@ -558,7 +558,7 @@ void AstraStageViewManager::layoutHero(StageState& s, float k) {
 
   if (!s.synopsisText.empty()) {
     auto const t = text(s.synopsisText, kHeroSynopsisFont * k, kMetaColor,
-                        false, 3, blockW, kHeroSynopsisLine);
+                        false, 2, blockW, kHeroSynopsisLine);
     float const h = t->getDimensions().height;
     y -= h;
     s.synopsis->updateTextLayout(t);

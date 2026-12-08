@@ -61,11 +61,11 @@ using KeyState = apmf::iface::com::amazon::kepler::input::events::KeyState;
 namespace {
 
 // Sizes in dp; multiplied by the rail's dp-to-pixel scale when drawn.
-// The rail is a self-contained panel that floats kMargin in from the view's
-// left edge, sized to its items and centred vertically. Sized to be read on
-// a small TV from across a room.
-constexpr float kMargin = 8.0f;
-constexpr float kCollapsed = 56.0f;  // panel width; RAIL_COLLAPSED is this + kMargin
+// Collapsed, the rail is bare icons floating at the view's left edge; its
+// panel, sized to the items and centred vertically, fades in as it opens.
+// Sized to be read on a small TV from across a room.
+constexpr float kMargin = 0.0f;
+constexpr float kCollapsed = 56.0f;  // panel width; RAIL_COLLAPSED adds an 8 dp gap
 constexpr float kMarginY = 8.0f;  // the panel never comes closer to the top or bottom
 constexpr float kRow = 40.0f;  // row pitch, shrunk only when the items cannot fit
 constexpr float kMinRow = 30.0f;
@@ -91,7 +91,6 @@ constexpr int kOpenMs = 180;
 // this many, the oldest are freed.
 constexpr std::size_t kMaxParked = 2;
 
-Color const kPanel{0x0B / 255.0f, 0x0D / 255.0f, 0x12 / 255.0f, 0.94f};
 Color const kPanelOpen{0x0B / 255.0f, 0x0D / 255.0f, 0x12 / 255.0f, 0.98f};
 Color const kIconIdle{1, 1, 1, 0.72f};
 Color const kBorder{1, 1, 1, 0.10f};
@@ -765,29 +764,37 @@ void AstraRailViewManager::draw(IView* key, View<ICanvas> canvas) {
     paint->setColor(color);
     return paint;
   };
-  Color panel = s->t > 0 ? kPanelOpen : kPanel;
-  float const radius = kRadius * k;
-  RRect const body{Rect{left, top, left + panelW, bottom},
-                   Point{radius, radius}, Point{radius, radius},
-                   Point{radius, radius}, Point{radius, radius}};
-  canvas->drawRRect(body, fill(panel));
-  auto const edge = graphicsModule_->makePaint();
-  edge->setStyle(PaintStyle::STROKE);
-  edge->setAntiAlias(true);
-  edge->setStrokeWidth(1.0f * k);
-  edge->setColor(kBorder);
-  canvas->drawRRect(body, edge);
+  // No panel while collapsed: the icons float on the page.
+  if (s->t > 0) {
+    Color panel = kPanelOpen;
+    panel.a *= s->t;
+    Color border = kBorder;
+    border.a *= s->t;
+    float const radius = kRadius * k;
+    RRect const body{Rect{left, top, left + panelW, bottom},
+                     Point{radius, radius}, Point{radius, radius},
+                     Point{radius, radius}, Point{radius, radius}};
+    canvas->drawRRect(body, fill(panel));
+    auto const edge = graphicsModule_->makePaint();
+    edge->setStyle(PaintStyle::STROKE);
+    edge->setAntiAlias(true);
+    edge->setStrokeWidth(1.0f * k);
+    edge->setColor(border);
+    canvas->drawRRect(body, edge);
+  }
   if (g.height <= 2 * kEdge) return;
   // Keep the item's full size as the rail scrolls within its safe area.
   canvas->save();
   canvas->clipRect(Rect{left, top + kEdge * k, left + panelW,
                         (g.top + g.height - g.clock - kEdge) * k});
-  if (g.gap > 0) {
+  if (g.gap > 0 && s->t > 0) {
     float const y = (g.mainBottom + g.gap / 2) * k;
     float const pad = 12.0f * k;
+    Color divider = kBorder;
+    divider.a *= s->t;
     canvas->drawRect(Rect{left + pad, y - 0.5f * k, left + panelW - pad,
                           y + 0.5f * k},
-                     fill(kBorder));
+                     fill(divider));
   }
 
   // The D-pad highlight shows only while the rail is open.

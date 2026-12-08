@@ -53,14 +53,30 @@ describe('stageHeight', () => {
     expect(stageHeight('strip')).toBe(40);
   });
 
-  it('gives the hero 500 dp, less any notice band above it', () => {
-    expect(stageHeight('hero')).toBe(500);
-    expect(stageHeight('hero', 60)).toBe(440);
-    expect(HERO_HEIGHT).toBe(500);
+  it('gives the hero 300 dp, about half the screen, less any notice band above it', () => {
+    expect(stageHeight('hero')).toBe(300);
+    expect(stageHeight('hero', 60)).toBe(240);
+    expect(HERO_HEIGHT).toBe(300);
   });
 
-  it('keeps the More Info pill 48 dp above the hero bottom, where the native text block ends above it', () => {
-    expect(HERO_PILL_BOTTOM).toBe(48);
+  it('keeps the More Info pill 24 dp above the hero bottom, where the native text block ends above it', () => {
+    expect(HERO_PILL_BOTTOM).toBe(24);
+  });
+
+  it('matches the native stage, which scales its text by the hero height', () => {
+    const fs = jest.requireActual('fs');
+    const path = jest.requireActual('path');
+    const source: string = fs.readFileSync(
+      path.join(
+        __dirname,
+        '../packages/astra-home-native/kepler/stage/AstraStageViewManager.cpp',
+      ),
+      'utf8',
+    );
+    const constant = (name: string) =>
+      Number(source.match(new RegExp(`${name} = ([0-9.]+)f;`))?.[1]);
+    expect(constant('kHeroHeight')).toBe(HERO_HEIGHT);
+    expect(constant('kHeroPillBottom')).toBe(HERO_PILL_BOTTOM);
   });
 });
 
@@ -152,7 +168,7 @@ describe('AstraStage', () => {
     expect(props.pageCount).toBe(10);
     expect(props.pageIndex).toBe(3);
     expect(props.style).toEqual(
-      expect.arrayContaining([expect.objectContaining({height: 500})]),
+      expect.arrayContaining([expect.objectContaining({height: HERO_HEIGHT})]),
     );
     expect(props.accessibilityLabel).toContain('Drama · 2019');
   });
