@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {
   TVFocusGuideView,
@@ -23,6 +23,7 @@ export const VersionPicker = ({
   title,
 }: VersionPickerProps) => {
   const keplerBackHandler = useKeplerBackHandler();
+  const firstRef = useRef<any>(null);
   const [focusedId, setFocusedId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -36,6 +37,13 @@ export const VersionPicker = ({
 
     return () => subscription.remove();
   }, [keplerBackHandler, onClose]);
+
+  // The screen behind the picker still holds focus when it opens, and
+  // hasTVPreferredFocus alone does not take it.
+  useEffect(() => {
+    const timer = setTimeout(() => firstRef.current?.requestTVFocus?.(), 120);
+    return () => clearTimeout(timer);
+  }, []);
 
   return (
     <View style={styles.scrim} testID="version-picker">
@@ -56,6 +64,7 @@ export const VersionPicker = ({
               activeOpacity={1}
               hasTVPreferredFocus={index === 0}
               key={option.id}
+              ref={index === 0 ? firstRef : undefined}
               onBlur={() => setFocusedId(null)}
               onFocus={() => setFocusedId(option.id)}
               onPress={() => onPick(option.id)}

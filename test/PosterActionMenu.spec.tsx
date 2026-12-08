@@ -22,6 +22,29 @@ jest.mock('@amazon-devices/react-native-kepler', () => {
   };
 });
 
+const mockRequestFocus = jest.fn();
+
+jest.mock(
+  'react-native/Libraries/Components/Touchable/TouchableOpacity',
+  () => {
+    const MockReact = require('react');
+    const {View} = require('react-native');
+    return {
+      __esModule: true,
+      default: MockReact.forwardRef((props: any, ref: any) => {
+        MockReact.useImperativeHandle(ref, () => ({
+          requestTVFocus: mockRequestFocus,
+        }));
+        return MockReact.createElement(
+          View,
+          {...props, accessible: true},
+          props.children,
+        );
+      }),
+    };
+  },
+);
+
 const actions: PosterAction[] = [
   {id: 'play', label: 'Play'},
   {id: 'markWatched', label: 'Mark as watched'},
@@ -47,6 +70,7 @@ const renderMenu = (
   );
 
 beforeEach(() => {
+  mockRequestFocus.mockClear();
   mockBackListeners.length = 0;
 });
 
@@ -112,5 +136,38 @@ describe('PosterActionMenu', () => {
     );
 
     expect(panel.left + panel.width).toBeLessThanOrEqual(nearRight.x);
+  });
+
+  it('first row asks for focus after opening', () => {
+    jest.useFakeTimers();
+    renderMenu();
+    expect(mockRequestFocus).not.toHaveBeenCalled();
+
+    act(() => {
+      jest.advanceTimersByTime(120);
+    });
+
+    expect(mockRequestFocus).toHaveBeenCalledTimes(1);
+    jest.useRealTimers();
+  });
+
+  it('stays on screen for a poster in the bottom row', () => {
+    const {height} = Dimensions.get('window');
+    const screen = renderMenu({...nearLeft, y: height - 100});
+    const panel = StyleSheet.flatten(
+      screen.getByTestId('poster-action-menu').props.style,
+    );
+
+    // Three 56 dp rows and 16 dp of padding, with a 24 dp margin below.
+    expect(panel.top + 3 * 56 + 16).toBeLessThanOrEqual(height - 24);
+  });
+
+  it('never goes past the left edge', () => {
+    const screen = renderMenu({x: 0, y: 100, width: 100, height: 150});
+    const panel = StyleSheet.flatten(
+      screen.getByTestId('poster-action-menu').props.style,
+    );
+
+    expect(panel.left).toBeGreaterThanOrEqual(24);
   });
 });

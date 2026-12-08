@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {
   StyleSheet,
   Text,
@@ -31,6 +31,9 @@ interface PosterActionMenuProps {
 
 const PANEL_WIDTH = 250;
 const GAP = 16;
+const MARGIN = 24;
+const ROW_HEIGHT = 56;
+const PANEL_PADDING = 16;
 
 /**
  * The action list beside a focused poster, over a dimmed screen. The caller
@@ -43,7 +46,8 @@ export const PosterActionMenu = ({
   onSelect,
 }: PosterActionMenuProps) => {
   const keplerBackHandler = useKeplerBackHandler();
-  const {width: screenWidth} = useWindowDimensions();
+  const {height: screenHeight, width: screenWidth} = useWindowDimensions();
+  const firstRef = useRef<any>(null);
   const [focusedId, setFocusedId] = useState<PosterActionId | null>(null);
 
   useEffect(() => {
@@ -58,15 +62,29 @@ export const PosterActionMenu = ({
     return () => subscription.remove();
   }, [keplerBackHandler, onClose]);
 
+  // The poster behind the menu still holds focus when it opens, and
+  // hasTVPreferredFocus alone does not take it.
+  useEffect(() => {
+    const timer = setTimeout(() => firstRef.current?.requestTVFocus?.(), 120);
+    return () => clearTimeout(timer);
+  }, []);
+
   const right = anchor.x + anchor.width + GAP;
-  const left =
-    right + PANEL_WIDTH <= screenWidth ? right : anchor.x - GAP - PANEL_WIDTH;
+  const left = Math.max(
+    MARGIN,
+    right + PANEL_WIDTH <= screenWidth ? right : anchor.x - GAP - PANEL_WIDTH,
+  );
+  const panelHeight = actions.length * ROW_HEIGHT + PANEL_PADDING;
+  const top = Math.max(
+    MARGIN,
+    Math.min(anchor.y, screenHeight - MARGIN - panelHeight),
+  );
 
   return (
     <View style={styles.scrim} testID="poster-action-scrim">
       <TVFocusGuideView
         autoFocus
-        style={[styles.panel, {left, top: anchor.y}]}
+        style={[styles.panel, {left, top}]}
         testID="poster-action-menu"
         trapFocusDown
         trapFocusLeft
@@ -81,6 +99,7 @@ export const PosterActionMenu = ({
               activeOpacity={1}
               hasTVPreferredFocus={index === 0}
               key={action.id}
+              ref={index === 0 ? firstRef : undefined}
               onBlur={() => setFocusedId(null)}
               onFocus={() => setFocusedId(action.id)}
               onPress={() => onSelect(action.id)}
