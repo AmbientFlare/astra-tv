@@ -37,6 +37,8 @@ import {
 
 /** The wide art and details wait this long after the last press. */
 export const DETAILS_DELAY_MS = 120;
+/** Presses closer together than this form a run; the wide art waits this long after its last press. */
+export const DETAILS_RUN_DELAY_MS = 300;
 const STRIP_MS = 180;
 const PLACEHOLDER = colors.surface.card;
 
@@ -132,13 +134,23 @@ export const RowStrip = React.memo(function RowStrip({
   const count = columnCount(row);
   const height = NARROW.height;
 
-  // The wide art and details trail the strip by DETAILS_DELAY_MS.
+  // The wide art and details trail the strip by DETAILS_DELAY_MS. While
+  // presses keep coming faster than DETAILS_RUN_DELAY_MS apart (a held or
+  // drummed D-pad), they wait for the run to stop, so a hold renders only
+  // the strip.
   const [shown, setShown] = useState(column);
+  const lastMove = useRef(0);
   useEffect(() => {
     if (shown === column) {
       return;
     }
-    const timer = setTimeout(() => setShown(column), DETAILS_DELAY_MS);
+    const now = Date.now();
+    const inRun = now - lastMove.current < DETAILS_RUN_DELAY_MS;
+    lastMove.current = now;
+    const timer = setTimeout(
+      () => setShown(column),
+      inRun ? DETAILS_RUN_DELAY_MS : DETAILS_DELAY_MS,
+    );
     return () => clearTimeout(timer);
   }, [column, shown]);
   const shownColumn = clampColumn(row, shown);

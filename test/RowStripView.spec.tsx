@@ -2,7 +2,10 @@ import React from 'react';
 import {Animated} from 'react-native';
 import {act, fireEvent, render, within} from '@testing-library/react-native';
 import {useTVEventHandler} from '@amazon-devices/react-native-kepler';
-import {RowStrip} from '../src/screens/HomeScreen/RowStrip';
+import {
+  DETAILS_RUN_DELAY_MS,
+  RowStrip,
+} from '../src/screens/HomeScreen/RowStrip';
 import {stripOffset} from '../src/screens/HomeScreen/rowStrip';
 import type {HomeRowModel} from '../src/screens/HomeScreen/rows';
 import type {JellyfinMediaItem} from '../src/services/jellyfin/types';
@@ -174,6 +177,23 @@ describe('RowStrip', () => {
     expect(wideUrl()).toContain('/f2/');
     act(() => jest.advanceTimersByTime(120));
     expect(wideUrl()).toContain('/f3/');
+  });
+
+  it('waits for a run of presses to stop before updating the wide spot', () => {
+    const {getByTestId, rerenderAt} = renderStrip(row(8), 2);
+    const wideUrl = () =>
+      within(getByTestId('row-wide-latestMovies')).getByTestId('native-host')
+        .props.imageUrl as string;
+    rerenderAt(3);
+    act(() => jest.advanceTimersByTime(190));
+    expect(wideUrl()).toContain('/f3/');
+    rerenderAt(4);
+    act(() => jest.advanceTimersByTime(190));
+    rerenderAt(5);
+    act(() => jest.advanceTimersByTime(190));
+    expect(wideUrl()).toContain('/f3/');
+    act(() => jest.advanceTimersByTime(DETAILS_RUN_DELAY_MS - 190));
+    expect(wideUrl()).toContain('/f5/');
   });
 
   it('dims the previous item in the sliver and leaves it empty at column 0', () => {
