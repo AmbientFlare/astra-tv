@@ -6,7 +6,12 @@ import {
   DETAILS_RUN_DELAY_MS,
   RowStrip,
 } from '../src/screens/HomeScreen/RowStrip';
-import {stripOffset} from '../src/screens/HomeScreen/rowStrip';
+import {
+  BELT_DIM,
+  BELT_RAISE,
+  WIDE,
+  beltCenter,
+} from '../src/screens/HomeScreen/rowStrip';
 import type {HomeRowModel} from '../src/screens/HomeScreen/rows';
 import type {JellyfinMediaItem} from '../src/services/jellyfin/types';
 
@@ -77,6 +82,44 @@ const press = (eventType: string) => {
   act(() => handler({eventType, eventKeyAction: 0}));
 };
 
+/** The item ids on the belt, in order. */
+const beltKeys = (belt: {props: {children?: React.ReactNode}}) =>
+  React.Children.toArray(belt.props.children).map((child) =>
+    String((child as React.ReactElement).key).replace(/^.*\$/, ''),
+  );
+
+/** Runs `step` with belt slides finishing at once. */
+const settleBelt = <T,>(step: () => T): T => {
+  const timing = jest
+    .spyOn(Animated, 'timing')
+    .mockImplementation((value, config) => ({
+      start: () => (value as Animated.Value).setValue(config.toValue as number),
+      stop: () => undefined,
+      reset: () => undefined,
+    }));
+  try {
+    return step();
+  } finally {
+    timing.mockRestore();
+  }
+};
+
+/** A belt cell's resolved transform and opacity. */
+const cellStyle = (cell: {props: {style?: unknown}}) => {
+  const style = Object.assign(
+    {},
+    ...[cell.props.style].flat(Infinity).filter(Boolean),
+  ) as {transform?: object[]; opacity?: number};
+  return Object.assign(
+    {opacity: style.opacity},
+    ...(style.transform ?? []),
+  ) as {
+    translateX?: number;
+    scale?: number;
+    opacity?: number;
+  };
+};
+
 beforeEach(() => {
   jest.useFakeTimers();
   jest.mocked(useTVEventHandler).mockClear();
@@ -139,27 +182,22 @@ describe('RowStrip', () => {
       nextUpIds: new Set(['e1']),
       spoiler: 'blur_thumbs',
     });
-    const art = within(getByTestId('row-wide-continue')).getByTestId(
+    const art = within(getByTestId('row-wide-art-continue')).getByTestId(
       'native-host',
     );
     expect(art.props.blurred).toBe(true);
   });
 
-  it('moves only the strip between columns 2 and 3', () => {
+  it('slides the belt one case per column and keeps its cells mounted', () => {
     const timing = jest.spyOn(Animated, 'timing');
     const {getByTestId, rerenderAt} = renderStrip(row(8), 2);
-    const keys = () =>
-      React.Children.toArray(
-        getByTestId('row-track-latestMovies').props.children,
-      ).map((child) => (child as React.ReactElement).key);
-    const before = keys();
+    const before = beltKeys(getByTestId('row-belt-latestMovies'));
     rerenderAt(3);
-    expect(keys()).toEqual(before);
-    expect(keys()[0]).toBe('.0:$f2');
+    expect(beltKeys(getByTestId('row-belt-latestMovies'))).toEqual(before);
     expect(timing).toHaveBeenLastCalledWith(
       expect.anything(),
       expect.objectContaining({
-        toValue: stripOffset(4),
+        toValue: 3,
         duration: 180,
         useNativeDriver: true,
       }),
@@ -169,22 +207,60 @@ describe('RowStrip', () => {
 
   it('leaves the cells far behind the spot unmounted', () => {
     const {getByTestId} = renderStrip(row(20), 12);
-    const track = getByTestId('row-track-latestMovies');
-    const keys = React.Children.toArray(track.props.children).map(
-      (child) => (child as React.ReactElement).key,
+    const keys = beltKeys(getByTestId('row-belt-latestMovies'));
+    expect(keys[0]).toBe('f10');
+    expect(keys).not.toContain('f9');
+  });
+
+  it('brings the next case onto the spot at once, raised, its poster showing', () => {
+    // A value the native driver has taken over no longer updates here, so
+    // every slide in this test finishes at once on the JS side.
+    const {getByTestId} = settleBelt(() => {
+      const view = renderStrip(row(8), 2);
+      view.rerenderAt(3);
+      return view;
+    });
+    const cell = cellStyle(getByTestId('row-cell-f3'));
+    expect(cell.translateX).toBe(beltCenter(0, true) - WIDE.width / 2);
+    expect(cell.scale).toBe(BELT_RAISE);
+    const poster = within(getByTestId('row-cell-f3')).getAllByTestId(
+      'native-host',
+    )[0];
+    expect(poster.props.imageUrl).toContain('/f3/');
+  });
+
+  it('drops the case behind the spot into the dimmed sliver', () => {
+    const {getByTestId} = renderStrip(row(5), 2);
+    const cell = cellStyle(getByTestId('row-cell-f1'));
+    expect(cell.translateX).toBe(beltCenter(-1, true) - WIDE.width / 2);
+    expect(cell.opacity).toBeCloseTo(BELT_DIM);
+    expect(cell.scale).toBe(1);
+  });
+
+  it('rings the spot only while the row has focus', () => {
+    const {queryByTestId} = renderStrip(row(3), 0);
+    expect(queryByTestId('row-ring-latestMovies')).not.toBeNull();
+    const plain = render(
+      <RowStrip
+        row={row(3, {id: 'latestShows'})}
+        column={0}
+        focused={false}
+        accent="#7B61FF"
+        badges
+        spoiler="off"
+        nextUpIds={new Set()}
+        {...handlers()}
+      />,
     );
-    expect(keys).not.toContain('.0:$f11');
-    expect(keys[0]).toBe('.0:$f12');
-    expect(track.props.style).toEqual(
-      expect.objectContaining({paddingLeft: 12 * 110}),
-    );
+    expect(plain.queryByTestId('row-ring-latestShows')).toBeNull();
   });
 
   it('updates the wide spot 120 ms after the last press', () => {
     const {getByTestId, rerenderAt} = renderStrip(row(8), 2);
     const wideUrl = () =>
-      within(getByTestId('row-wide-latestMovies')).getByTestId('native-host')
-        .props.imageUrl as string;
+      within(getByTestId('row-wide-art-latestMovies')).getByTestId(
+        'native-host',
+      ).props.imageUrl as string;
     expect(wideUrl()).toContain('/f2/');
     rerenderAt(3);
     expect(wideUrl()).toContain('/f2/');
@@ -195,8 +271,9 @@ describe('RowStrip', () => {
   it('waits for a run of presses to stop before updating the wide spot', () => {
     const {getByTestId, rerenderAt} = renderStrip(row(8), 2);
     const wideUrl = () =>
-      within(getByTestId('row-wide-latestMovies')).getByTestId('native-host')
-        .props.imageUrl as string;
+      within(getByTestId('row-wide-art-latestMovies')).getByTestId(
+        'native-host',
+      ).props.imageUrl as string;
     rerenderAt(3);
     act(() => jest.advanceTimersByTime(190));
     expect(wideUrl()).toContain('/f3/');
@@ -207,20 +284,5 @@ describe('RowStrip', () => {
     expect(wideUrl()).toContain('/f3/');
     act(() => jest.advanceTimersByTime(DETAILS_RUN_DELAY_MS - 190));
     expect(wideUrl()).toContain('/f5/');
-  });
-
-  it('dims the previous item in the sliver and leaves it empty at column 0', () => {
-    const {getByTestId, rerenderAt} = renderStrip(row(5), 0);
-    expect(
-      within(getByTestId('row-sliver-latestMovies')).queryByTestId(
-        'native-host',
-      ),
-    ).toBeNull();
-    rerenderAt(2);
-    const sliver = within(getByTestId('row-sliver-latestMovies')).getByTestId(
-      'native-host',
-    );
-    expect(sliver.props.dim).toBe(true);
-    expect(sliver.props.imageUrl).toContain('/f1/');
   });
 });

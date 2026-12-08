@@ -67,12 +67,12 @@ it('merges the first row, plays on Select and opens details on long Select', asy
       onOpenItem={onOpenItem}
     />,
   );
-  // Each row's wide spot holds its first item; the strip holds the rest.
+  // Each row's spot holds its first item; every item rides the belt.
   const resumeCard = await screen.findByTestId('row-wide-continue');
   const latestCard = await screen.findByTestId('row-wide-latestMovies');
   expect(
     React.Children.toArray(
-      screen.getByTestId('row-track-continue').props.children,
+      screen.getByTestId('row-belt-continue').props.children,
     ),
   ).toHaveLength(2);
   fireEvent.press(resumeCard);

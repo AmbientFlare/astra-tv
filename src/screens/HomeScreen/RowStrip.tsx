@@ -1,9 +1,11 @@
 /**
  * A Home row that expands where focus sits: a dimmed sliver of the previous
  * item, the selected item wide (16:9) with its details underneath, then the
- * rest of the row as narrow posters. Only the wide spot takes focus; it
- * handles Left and Right itself and moves the poster strip with one native
- * transform, so a key press never re-lays out the row.
+ * rest of the row as narrow posters. Every item rides one belt that one
+ * native-driven value slides; where the spot sits the belt has a bump, so
+ * the case coming in opens out and rises as the one leaving shrinks back.
+ * Only the spot takes focus; it handles Left and Right itself, so a key
+ * press never re-lays out the row.
  */
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
@@ -31,16 +33,16 @@ import {RowDetails} from './RowDetails';
 import {isSpoilerMasked, toRowDetailsItem} from './rowDetailsItem';
 import type {HomeRowModel} from './rows';
 import {
+  BELT_RAISE,
+  BELT_SPOT_X,
   NARROW,
-  SLIVER,
   SeeAllTarget,
   WIDE,
+  beltMotion,
+  beltRange,
   clampColumn,
   columnCount,
   isSeeAllColumn,
-  sliverIndex,
-  stripOffset,
-  trackRange,
 } from './rowStrip';
 
 /** The wide art and details wait this long after the last press. */
@@ -48,7 +50,14 @@ export const DETAILS_DELAY_MS = 120;
 /** Presses closer together than this form a run; the wide art waits this long after its last press. */
 export const DETAILS_RUN_DELAY_MS = 300;
 const STRIP_MS = 180;
+const WIDE_FADE_MS = 150;
+/** Room above and below the belt for the raised spot. */
+const RISE_ROOM = 8;
+/** The row's left inset; the sliver starts here. */
+const INSET = 5;
 const PLACEHOLDER = colors.surface.card;
+/** The wide art shows the poster and frame beneath until it loads. */
+const CLEAR = colors.scrim.none;
 
 export interface RowStripProps {
   row: HomeRowModel;
@@ -120,6 +129,97 @@ const SeeAllTile = ({width}: {width: number}) => (
   </View>
 );
 
+/** The wide art fades in where it lands and out as soon as its case moves off. */
+const WideLayer = ({
+  index,
+  position,
+  testID,
+  children,
+}: {
+  index: number;
+  position: Animated.Value;
+  testID: string;
+  children: React.ReactNode;
+}) => {
+  const fade = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(fade, {
+      toValue: 1,
+      duration: WIDE_FADE_MS,
+      useNativeDriver: true,
+    }).start();
+  }, [fade]);
+  const opacity = useMemo(
+    () =>
+      Animated.multiply(
+        fade,
+        position.interpolate({
+          inputRange: [index - 0.5, index, index + 0.5],
+          outputRange: [0, 1, 0],
+          extrapolate: 'clamp',
+        }),
+      ),
+    [fade, position, index],
+  );
+  return (
+    <Animated.View testID={testID} style={[styles.wide, {opacity}]}>
+      {children}
+    </Animated.View>
+  );
+};
+
+/** One case on the belt: a frame that opens out at the spot, the poster centred on it. */
+const BeltCell = React.memo(function BeltCell({
+  id,
+  index,
+  position,
+  focused,
+  frameColor,
+  children,
+  wide,
+}: {
+  id: string;
+  index: number;
+  position: Animated.Value;
+  focused: boolean;
+  frameColor: string;
+  children: React.ReactNode;
+  wide?: React.ReactNode;
+}) {
+  const motion = useMemo(() => {
+    const m = beltMotion(index, focused);
+    return {
+      translateX: position.interpolate(m.translateX),
+      frameScale: position.interpolate(m.frameScale),
+      raise: position.interpolate(m.raise),
+      opacity: position.interpolate(m.opacity),
+    };
+  }, [index, focused, position]);
+  return (
+    <Animated.View
+      testID={`row-cell-${id}`}
+      style={[
+        styles.cell,
+        {
+          opacity: motion.opacity,
+          transform: [{translateX: motion.translateX}, {scale: motion.raise}],
+        },
+      ]}>
+      <Animated.View
+        style={[
+          styles.frame,
+          {
+            backgroundColor: frameColor,
+            transform: [{scaleX: motion.frameScale}],
+          },
+        ]}
+      />
+      <View style={styles.poster}>{children}</View>
+      {wide}
+    </Animated.View>
+  );
+});
+
 export const RowStrip = React.memo(function RowStrip({
   row,
   column: rawColumn,
@@ -163,24 +263,23 @@ export const RowStrip = React.memo(function RowStrip({
   }, [column, shown]);
   const shownColumn = clampColumn(row, shown);
 
-  // Only the cells a slide can show are mounted; padding keeps their place.
+  // Only the cells the belt can show are mounted; each places itself.
   const {width: screenWidth} = useWindowDimensions();
   const previous = useRef(column);
-  const range = trackRange(previous.current, column, count, screenWidth);
+  const range = beltRange(previous.current, column, count, screenWidth);
   useEffect(() => {
     previous.current = column;
   }, [column]);
 
-  // The spot holds item `column`; the strip starts with column+1 beside it.
-  const target = stripOffset(column + 1);
-  const offset = useRef(new Animated.Value(target)).current;
+  // The belt position: the column the spot holds, slid natively.
+  const position = useRef(new Animated.Value(column)).current;
   useEffect(() => {
-    Animated.timing(offset, {
-      toValue: target,
+    Animated.timing(position, {
+      toValue: column,
       duration: STRIP_MS,
       useNativeDriver: true,
     }).start();
-  }, [offset, target]);
+  }, [position, column]);
 
   const hasFocus = useRef(false);
   const latest = useRef({column, count, focused, onColumnChange, onEdgeLeft});
@@ -225,10 +324,68 @@ export const RowStrip = React.memo(function RowStrip({
       }),
     [item, spoiler, badges, isNextUp, shownColumn, total],
   );
-  const sliver = sliverIndex(column);
-  const sliverItem = focused && sliver !== null ? row.items[sliver] : undefined;
   const wide = item ? wideArtOf(item) : undefined;
-  const focusedArt = focused && !seeAllShown;
+  const wideArt =
+    focused && item ? (
+      <WideLayer
+        key={item.id}
+        index={shownColumn}
+        position={position}
+        testID={`row-wide-art-${row.id}`}>
+        <AstraCardArt
+          imageUrl={wide?.imageUrl}
+          fit={wide?.fit}
+          fillUrl={wide?.fillUrl}
+          width={WIDE.width}
+          height={height}
+          focused={false}
+          accent={accent}
+          blurred={masked}
+          progress={
+            item.resumePositionTicks && item.runTimeTicks
+              ? item.resumePositionTicks / item.runTimeTicks
+              : undefined
+          }
+          placeholderColor={CLEAR}
+        />
+      </WideLayer>
+    ) : undefined;
+
+  const cells: React.ReactNode[] = [];
+  for (let index = range.start; index < range.end; index += 1) {
+    const cellItem = row.items[index];
+    cells.push(
+      cellItem ? (
+        <BeltCell
+          key={cellItem.id}
+          id={cellItem.id}
+          index={index}
+          position={position}
+          focused={focused}
+          frameColor={PLACEHOLDER}
+          wide={index === shownColumn ? wideArt : undefined}>
+          <AstraCardArt
+            imageUrl={posterOf(cellItem)}
+            width={NARROW.width}
+            height={height}
+            focused={false}
+            accent={accent}
+            placeholderColor={PLACEHOLDER}
+          />
+        </BeltCell>
+      ) : (
+        <BeltCell
+          key="see-all"
+          id="see-all"
+          index={index}
+          position={position}
+          focused={focused}
+          frameColor={colors.surface.raised}>
+          <SeeAllTile width={NARROW.width} />
+        </BeltCell>
+      ),
+    );
+  }
 
   const press = () => {
     audioIdleGate.consumeInput();
@@ -244,22 +401,11 @@ export const RowStrip = React.memo(function RowStrip({
   return (
     <View testID={`row-strip-${row.id}`}>
       <TVFocusGuideView style={styles.line} trapFocusLeft trapFocusRight>
-        {focused ? (
-          <View testID={`row-sliver-${row.id}`} style={styles.sliver}>
-            {sliverItem ? (
-              <AstraCardArt
-                imageUrl={posterOf(sliverItem)}
-                width={NARROW.width}
-                height={height}
-                focused={false}
-                accent={accent}
-                placeholderColor={PLACEHOLDER}
-                dim
-                style={styles.sliverArt}
-              />
-            ) : null}
+        <View style={styles.belt}>
+          <View testID={`row-belt-${row.id}`} style={styles.track}>
+            {cells}
           </View>
-        ) : null}
+        </View>
         <Pressable
           testID={`row-wide-${row.id}`}
           ref={spotRef}
@@ -278,67 +424,14 @@ export const RowStrip = React.memo(function RowStrip({
           }}
           onPress={press}
           onLongPress={selected ? () => onMenu(selected) : undefined}
-          style={[
-            styles.spot,
-            {width: focused ? WIDE.width : NARROW.width, height},
-          ]}>
-          {seeAllShown ? (
-            <SeeAllTile width={focused ? WIDE.width : NARROW.width} />
-          ) : item && focusedArt ? (
-            <AstraCardArt
-              imageUrl={wide?.imageUrl}
-              fit={wide?.fit}
-              fillUrl={wide?.fillUrl}
-              width={WIDE.width}
-              height={height}
-              focused
-              accent={accent}
-              blurred={masked}
-              progress={
-                item.resumePositionTicks && item.runTimeTicks
-                  ? item.resumePositionTicks / item.runTimeTicks
-                  : undefined
-              }
-              placeholderColor={PLACEHOLDER}
-            />
-          ) : item ? (
-            <AstraCardArt
-              imageUrl={posterOf(item)}
-              width={NARROW.width}
-              height={height}
-              focused={false}
-              accent={accent}
-              placeholderColor={PLACEHOLDER}
+          style={[styles.spot, focused ? styles.spotWide : styles.spotNarrow]}>
+          {focused ? (
+            <View
+              testID={`row-ring-${row.id}`}
+              style={[styles.ring, {borderColor: accent}]}
             />
           ) : null}
         </Pressable>
-        <View style={styles.window}>
-          <Animated.View
-            testID={`row-track-${row.id}`}
-            style={[
-              styles.track,
-              {paddingLeft: range.start * (NARROW.width + NARROW.gap)},
-              {transform: [{translateX: offset}]},
-            ]}>
-            {row.items.slice(range.start, range.end).map((stripItem) => (
-              <View key={stripItem.id} style={styles.cell}>
-                <AstraCardArt
-                  imageUrl={posterOf(stripItem)}
-                  width={NARROW.width}
-                  height={height}
-                  focused={false}
-                  accent={accent}
-                  placeholderColor={PLACEHOLDER}
-                />
-              </View>
-            ))}
-            {row.seeAll && range.end > row.items.length ? (
-              <View key="see-all" style={styles.cell}>
-                <SeeAllTile width={NARROW.width} />
-              </View>
-            ) : null}
-          </Animated.View>
-        </View>
       </TVFocusGuideView>
       {focused && details ? (
         <RowDetails details={details} testID={`row-details-${row.id}`} />
@@ -347,14 +440,46 @@ export const RowStrip = React.memo(function RowStrip({
   );
 });
 
+/** The native focus ring's gap and width around the raised spot. */
+const RING_OUTSET = 2.5;
+
 const styles = StyleSheet.create({
-  line: {flexDirection: 'row', height: NARROW.height, paddingLeft: 5},
-  sliver: {width: SLIVER, overflow: 'hidden', marginRight: NARROW.gap},
-  sliverArt: {marginLeft: SLIVER - NARROW.width},
-  spot: {borderRadius: 4},
-  window: {flex: 1, overflow: 'hidden', marginLeft: NARROW.gap},
-  track: {flexDirection: 'row'},
-  cell: {width: NARROW.width, marginRight: NARROW.gap},
+  line: {height: NARROW.height},
+  belt: {
+    position: 'absolute',
+    left: INSET,
+    right: 0,
+    top: -RISE_ROOM,
+    bottom: -RISE_ROOM,
+    overflow: 'hidden',
+  },
+  track: {flex: 1},
+  cell: {
+    position: 'absolute',
+    left: 0,
+    top: RISE_ROOM,
+    width: WIDE.width,
+    height: NARROW.height,
+  },
+  frame: {...StyleSheet.absoluteFillObject, borderRadius: 4},
+  poster: {
+    position: 'absolute',
+    left: (WIDE.width - NARROW.width) / 2,
+    top: 0,
+  },
+  wide: StyleSheet.absoluteFillObject,
+  spot: {position: 'absolute', top: 0, height: NARROW.height, borderRadius: 4},
+  spotWide: {left: INSET + BELT_SPOT_X, width: WIDE.width},
+  spotNarrow: {left: INSET, width: NARROW.width},
+  ring: {
+    position: 'absolute',
+    left: (-WIDE.width * (BELT_RAISE - 1)) / 2 - RING_OUTSET,
+    top: (-NARROW.height * (BELT_RAISE - 1)) / 2 - RING_OUTSET,
+    width: WIDE.width * BELT_RAISE + RING_OUTSET * 2,
+    height: NARROW.height * BELT_RAISE + RING_OUTSET * 2,
+    borderWidth: 1,
+    borderRadius: 4 * BELT_RAISE + RING_OUTSET,
+  },
   seeAll: {
     height: NARROW.height,
     borderRadius: 4,

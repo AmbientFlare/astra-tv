@@ -74,6 +74,8 @@ const midnight = {
     heroFade: 'rgba(12,17,22,0.32)',
     panel: 'rgba(12,17,22,0.94)',
     idle: '#020304',
+    /** Nothing at all: native art that must not hide what sits beneath it. */
+    none: '#00000000',
   },
 } as const;
 

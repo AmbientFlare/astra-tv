@@ -59,26 +59,133 @@ export const isSeeAllColumn = (row: HomeRowModel, column: number): boolean =>
 export const clampColumn = (row: HomeRowModel, column: number): number =>
   Math.max(0, Math.min(column, columnCount(row) - 1));
 
-export const sliverIndex = (column: number): number | null =>
-  column > 0 ? column - 1 : null;
+/*
+ * The belt: every item in a row rides one track that slides one case per
+ * press. Where the spot sits the belt has a bump: the item there opens out
+ * to the wide size and rises a little, and the one behind it drops into the
+ * dimmed sliver. Distance d is an item's index minus the belt position, so
+ * d = 0 is the spot, d = -1 the sliver and d >= 1 the cases after the spot.
+ */
+const STEP = NARROW.width + NARROW.gap;
+/** Where the spot starts, measured from the belt's left edge. */
+export const BELT_SPOT_X = SLIVER + NARROW.gap;
+/** The item on the spot stands this much larger than the cases beside it. */
+export const BELT_RAISE = 1.06;
+/** The sliver case shows at this opacity (matches the card art's dimmer). */
+export const BELT_DIM = 0.45;
+/** Far enough past any row's length that the belt's ends stay straight. */
+const FAR = 1000;
 
-export const stripOffset = (column: number): number =>
-  -column * (NARROW.width + NARROW.gap);
+/** How wide the item d places from the belt position stands. */
+export const beltWidth = (d: number, focused: boolean): number =>
+  focused && Math.abs(d) < 1
+    ? WIDE.width - (WIDE.width - NARROW.width) * Math.abs(d)
+    : NARROW.width;
+
+/** The horizontal centre of the item d places from the belt position. */
+export const beltCenter = (d: number, focused: boolean): number => {
+  if (!focused) {
+    return d * STEP + NARROW.width / 2;
+  }
+  const behind = BELT_SPOT_X - NARROW.gap - NARROW.width / 2;
+  const spot = BELT_SPOT_X + WIDE.width / 2;
+  const after = BELT_SPOT_X + WIDE.width + NARROW.gap + NARROW.width / 2;
+  if (d <= -1) {
+    return behind + (d + 1) * STEP;
+  }
+  if (d < 0) {
+    return spot + (spot - behind) * d;
+  }
+  if (d < 1) {
+    return spot + (after - spot) * d;
+  }
+  return after + (d - 1) * STEP;
+};
+
+type Interpolation = {
+  inputRange: number[];
+  outputRange: number[];
+  extrapolate?: 'clamp';
+};
+
+export interface BeltMotion {
+  /** The cell's shift, for a cell WIDE.width wide whose centre is the item's. */
+  translateX: Interpolation;
+  /** The backing frame's horizontal scale, from narrow to wide. */
+  frameScale: Interpolation;
+  /** The whole cell's scale: the bump at the spot. */
+  raise: Interpolation;
+  opacity: Interpolation;
+}
 
 /**
- * The track cells worth mounting: from the lower of the previous and current
- * column (the case sliding out under the spot) to a window's width past the
- * higher one. The rest sit outside the clipped window during any slide.
+ * How item `index` moves as the belt position runs, as interpolations of
+ * that position, so one native-driven value moves the whole row.
  */
-export const trackRange = (
+export const beltMotion = (index: number, focused: boolean): BeltMotion => {
+  const narrow = NARROW.width / WIDE.width;
+  const shift = (d: number) => beltCenter(d, focused) - WIDE.width / 2;
+  if (!focused) {
+    return {
+      translateX: {
+        inputRange: [index - 1, index],
+        outputRange: [shift(1), shift(0)],
+      },
+      frameScale: {
+        inputRange: [index, index + 1],
+        outputRange: [narrow, narrow],
+        extrapolate: 'clamp',
+      },
+      raise: {
+        inputRange: [index, index + 1],
+        outputRange: [1, 1],
+        extrapolate: 'clamp',
+      },
+      opacity: {
+        inputRange: [index, index + 1],
+        outputRange: [1, 1],
+        extrapolate: 'clamp',
+      },
+    };
+  }
+  const near = [index - 1, index, index + 1];
+  return {
+    translateX: {
+      inputRange: [index - 1 - FAR, ...near, index + 1 + FAR],
+      outputRange: [1 + FAR, 1, 0, -1, -1 - FAR].map(shift),
+    },
+    frameScale: {
+      inputRange: near,
+      outputRange: [narrow, 1, narrow],
+      extrapolate: 'clamp',
+    },
+    raise: {
+      inputRange: near,
+      outputRange: [1, BELT_RAISE, 1],
+      extrapolate: 'clamp',
+    },
+    opacity: {
+      inputRange: [index, index + 1],
+      outputRange: [1, BELT_DIM],
+      extrapolate: 'clamp',
+    },
+  };
+};
+
+/**
+ * The belt cells worth mounting: two behind the lower of the previous and
+ * current column (a held run lets the belt trail the column) to a window's
+ * width past the higher one. The rest sit outside the clipped belt.
+ */
+export const beltRange = (
   previous: number,
   column: number,
   count: number,
   windowWidth: number,
 ): {start: number; end: number} => {
-  const span = Math.ceil(windowWidth / (NARROW.width + NARROW.gap));
+  const span = Math.ceil(windowWidth / STEP);
   return {
-    start: Math.max(0, Math.min(previous, column)),
+    start: Math.max(0, Math.min(previous, column) - 2),
     end: Math.min(count, Math.max(previous, column) + 2 + span),
   };
 };

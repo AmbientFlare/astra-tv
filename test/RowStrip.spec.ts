@@ -5,11 +5,13 @@ import {
   NARROW,
   ROW_VISIBLE_ITEMS,
   seeAllFor,
-  sliverIndex,
+  beltCenter,
+  beltMotion,
+  beltRange,
+  beltWidth,
+  BELT_DIM,
   SLIVER,
   SQUARE,
-  stripOffset,
-  trackRange,
   WIDE,
 } from '../src/screens/HomeScreen/rowStrip';
 import {buildHomeRows, HomeRowModel} from '../src/screens/HomeScreen/rows';
@@ -45,7 +47,6 @@ describe('columns', () => {
   it('a one-card row has one column, no sliver and no See all', () => {
     const row = built('latestMovies', 1);
     expect(columnCount(row)).toBe(1);
-    expect(sliverIndex(0)).toBeNull();
     expect(row.seeAll).toBeUndefined();
   });
 
@@ -77,21 +78,96 @@ describe('columns', () => {
     expect(clampColumn(built('latestMovies', 3), -1)).toBe(0);
   });
 
-  it('the sliver is the card before the selected one', () => {
-    expect(sliverIndex(4)).toBe(3);
+  it('mounts the cells a slide can show, with room for a held run to trail', () => {
+    // 550 wide fits five cases past the spot; two behind cover a lagging belt.
+    expect(beltRange(10, 10, 21, 550)).toEqual({start: 8, end: 17});
+    expect(beltRange(9, 10, 21, 550)).toEqual({start: 7, end: 17});
+    expect(beltRange(11, 10, 21, 550)).toEqual({start: 8, end: 18});
+    expect(beltRange(0, 0, 3, 550)).toEqual({start: 0, end: 3});
+  });
+});
+
+/** Evaluates an Animated interpolation config at one input, extending at the ends. */
+const at = (
+  config: {inputRange: number[]; outputRange: number[]; extrapolate?: string},
+  x: number,
+): number => {
+  const {inputRange: ins, outputRange: outs} = config;
+  const clamp = config.extrapolate === 'clamp';
+  if (clamp && x <= ins[0]) {
+    return outs[0];
+  }
+  if (clamp && x >= ins[ins.length - 1]) {
+    return outs[outs.length - 1];
+  }
+  let k = 0;
+  while (k < ins.length - 2 && x > ins[k + 1]) {
+    k += 1;
+  }
+  const t = (x - ins[k]) / (ins[k + 1] - ins[k]);
+  return outs[k] + t * (outs[k + 1] - outs[k]);
+};
+
+describe('the belt', () => {
+  // Distance d is the item's index minus the belt position; 0 is the spot.
+  it('opens the item on the spot to the wide size and keeps the rest narrow', () => {
+    expect(beltWidth(0, true)).toBe(WIDE.width);
+    expect(beltWidth(1, true)).toBe(NARROW.width);
+    expect(beltWidth(-1, true)).toBe(NARROW.width);
+    expect(beltWidth(-0.5, true)).toBe((WIDE.width + NARROW.width) / 2);
+    expect(beltWidth(0, false)).toBe(NARROW.width);
   });
 
-  it('slides the narrow cases so the next one follows the wide spot', () => {
-    expect(stripOffset(3)).toBe(-330);
-    expect(stripOffset(0)).toBe(-0);
+  it('lays the focused row out as sliver, wide spot, then narrow cases', () => {
+    const left = (d: number) => beltCenter(d, true) - beltWidth(d, true) / 2;
+    // The sliver shows the last SLIVER points of the case before the spot.
+    expect(left(-1) + NARROW.width).toBe(SLIVER);
+    expect(left(0)).toBe(SLIVER + NARROW.gap);
+    expect(left(1)).toBe(SLIVER + NARROW.gap + WIDE.width + NARROW.gap);
+    expect(left(2) - left(1)).toBe(NARROW.width + NARROW.gap);
+    expect(left(-2)).toBe(left(-1) - NARROW.width - NARROW.gap);
   });
 
-  it('mounts only the cells a slide can show', () => {
-    // 550 wide fits five cases; the slide also shows the one under the spot.
-    expect(trackRange(10, 10, 21, 550)).toEqual({start: 10, end: 17});
-    expect(trackRange(9, 10, 21, 550)).toEqual({start: 9, end: 17});
-    expect(trackRange(11, 10, 21, 550)).toEqual({start: 10, end: 18});
-    expect(trackRange(0, 0, 3, 550)).toEqual({start: 0, end: 3});
+  it('lays an unfocused row out as narrow cases from its column', () => {
+    const left = (d: number) => beltCenter(d, false) - NARROW.width / 2;
+    expect(left(0)).toBe(0);
+    expect(left(3)).toBe(3 * (NARROW.width + NARROW.gap));
+  });
+
+  it('moves each item through the bump as the belt position slides', () => {
+    const motion = beltMotion(4, true);
+    const x = (p: number) => at(motion.translateX, p) + WIDE.width / 2;
+    expect(x(4)).toBe(beltCenter(0, true));
+    expect(x(3)).toBe(beltCenter(1, true));
+    expect(x(3.5)).toBe(beltCenter(0.5, true));
+    expect(x(5)).toBe(beltCenter(-1, true));
+    expect(x(9)).toBe(beltCenter(-5, true));
+    expect(x(0)).toBe(beltCenter(4, true));
+    expect(at(motion.frameScale, 4)).toBe(1);
+    expect(at(motion.frameScale, 2)).toBe(NARROW.width / WIDE.width);
+    expect(at(motion.frameScale, 4.5)).toBeCloseTo(
+      beltWidth(-0.5, true) / WIDE.width,
+    );
+  });
+
+  it('raises the item on the spot and dims the one in the sliver', () => {
+    const motion = beltMotion(4, true);
+    expect(at(motion.raise, 4)).toBeGreaterThan(1);
+    expect(at(motion.raise, 3)).toBe(1);
+    expect(at(motion.raise, 6)).toBe(1);
+    expect(at(motion.opacity, 4)).toBe(1);
+    expect(at(motion.opacity, 3)).toBe(1);
+    expect(at(motion.opacity, 5)).toBe(BELT_DIM);
+  });
+
+  it('neither raises nor dims an unfocused row', () => {
+    const motion = beltMotion(4, false);
+    expect(at(motion.raise, 4)).toBe(1);
+    expect(at(motion.opacity, 6)).toBe(1);
+    expect(at(motion.frameScale, 4)).toBe(NARROW.width / WIDE.width);
+    expect(at(motion.translateX, 6) + WIDE.width / 2).toBe(
+      beltCenter(-2, false),
+    );
   });
 });
 
