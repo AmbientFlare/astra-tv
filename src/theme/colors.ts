@@ -37,6 +37,10 @@ const midnight = {
     success: '#1f5133',
     subtitlePreview: '#46565e',
     black: '#000000',
+    /** The dark glass behind pop-up panels, seen through at about 88%. */
+    glass: 'rgba(30,33,40,0.88)',
+    /** The white pill that marks the focused row of a pop-up panel. */
+    pill: '#ffffff',
     tile: '#0074B8',
     tileFocus: '#FF6200',
   },
@@ -66,6 +70,8 @@ const midnight = {
     fadeMid: 'rgba(0,0,0,0.36)',
     tile: 'rgba(0,0,0,0.28)',
     medium: 'rgba(0,0,0,0.56)',
+    /** Dims the page behind a pop-up that keeps one poster lit. */
+    dim: 'rgba(0,0,0,0.55)',
     strong: 'rgba(0,0,0,0.76)',
     heavy: 'rgba(0,0,0,0.84)',
     backdrop: 'rgba(12,17,22,0.52)',

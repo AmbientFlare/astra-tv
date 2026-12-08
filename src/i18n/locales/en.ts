@@ -752,6 +752,7 @@ export const en = {
   'player.sleepResume':
     'Your place is saved. Press Play or Select to keep watching, or Back to leave.',
   'version.fallbackName': 'Version {n}',
+  'version.pickerTitle': 'Play which version?',
   'poster.resume': 'Resume · {time} left',
   'poster.play': 'Play',
   'poster.restart': 'Play from beginning',

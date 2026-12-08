@@ -768,6 +768,7 @@ export const it: Messages = {
   'player.sleepResume':
     'Il punto è salvato. Premi Play o Seleziona per continuare a guardare, o Indietro per uscire.',
   'version.fallbackName': 'Versione {n}',
+  'version.pickerTitle': 'Play which version?',
   'poster.resume': 'Resume · {time} left',
   'poster.play': 'Play',
   'poster.restart': 'Play from beginning',

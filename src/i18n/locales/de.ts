@@ -771,6 +771,7 @@ export const de: Messages = {
   'player.sleepResume':
     'Deine Stelle ist gespeichert. Drücke Play oder Auswahl, um weiterzuschauen, oder Zurück, um zu gehen.',
   'version.fallbackName': 'Version {n}',
+  'version.pickerTitle': 'Play which version?',
   'poster.resume': 'Resume · {time} left',
   'poster.play': 'Play',
   'poster.restart': 'Play from beginning',

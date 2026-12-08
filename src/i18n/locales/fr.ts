@@ -775,6 +775,7 @@ export const fr: Messages = {
   'player.sleepResume':
     'Votre position est enregistrée. Appuyez sur Lecture ou Sélection pour continuer, ou sur Retour pour quitter.',
   'version.fallbackName': 'Version {n}',
+  'version.pickerTitle': 'Play which version?',
   'poster.resume': 'Resume · {time} left',
   'poster.play': 'Play',
   'poster.restart': 'Play from beginning',

@@ -766,6 +766,7 @@ export const pt: Messages = {
   'player.sleepResume':
     'Sua posição foi salva. Aperte Reproduzir ou Selecionar para continuar assistindo, ou Voltar para sair.',
   'version.fallbackName': 'Versão {n}',
+  'version.pickerTitle': 'Play which version?',
   'poster.resume': 'Resume · {time} left',
   'poster.play': 'Play',
   'poster.restart': 'Play from beginning',
