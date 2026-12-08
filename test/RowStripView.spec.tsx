@@ -268,6 +268,66 @@ describe('RowStrip', () => {
     expect(wideUrl()).toContain('/f3/');
   });
 
+  it('loads the wide art either side of the spot, unseen until the belt reaches it', () => {
+    const {getByTestId, queryByTestId} = settleBelt(() =>
+      renderStrip(row(8), 2),
+    );
+    for (const n of [1, 3]) {
+      const layer = getByTestId(`row-wide-art-latestMovies-${n}`);
+      expect(
+        within(getByTestId(`row-cell-f${n}`)).getByTestId(
+          `row-wide-art-latestMovies-${n}`,
+        ),
+      ).toBe(layer);
+      expect(within(layer).getByTestId('native-host').props.imageUrl).toContain(
+        `/f${n}/`,
+      );
+      expect(cellStyle(layer).opacity).toBe(0);
+    }
+    expect(queryByTestId('row-wide-art-latestMovies-4')).toBeNull();
+  });
+
+  it('crossfades the wide art from one case to the next as the belt slides', () => {
+    const view = settleBelt(() => renderStrip(row(8), 2));
+    // Stop the slide halfway.
+    const timing = jest
+      .spyOn(Animated, 'timing')
+      .mockImplementation((value, config) => ({
+        start: () =>
+          (value as Animated.Value).setValue(
+            ((config.toValue as number) + 2) / 2,
+          ),
+        stop: () => undefined,
+        reset: () => undefined,
+      }));
+    try {
+      view.rerenderAt(3);
+    } finally {
+      timing.mockRestore();
+    }
+    const outgoing = cellStyle(view.getByTestId('row-wide-art-latestMovies'));
+    const incoming = cellStyle(view.getByTestId('row-wide-art-latestMovies-3'));
+    expect(outgoing.opacity).toBeCloseTo(0.5);
+    expect(incoming.opacity).toBeCloseTo(0.5);
+  });
+
+  it("hides the last case's details while a held press runs on", () => {
+    const {getByTestId, rerenderAt} = renderStrip(row(8), 2);
+    const box = () => cellStyle(getByTestId('row-details-box-latestMovies'));
+    rerenderAt(3);
+    expect(box().opacity).toBe(1);
+    act(() => jest.advanceTimersByTime(190));
+    rerenderAt(4);
+    expect(box().opacity).toBe(0);
+    act(() => jest.advanceTimersByTime(DETAILS_RUN_DELAY_MS));
+    expect(box().opacity).toBe(1);
+    expect(
+      within(getByTestId('row-details-latestMovies')).queryByText(
+        'Sample Film 4',
+      ),
+    ).not.toBeNull();
+  });
+
   it('waits for a run of presses to stop before updating the wide spot', () => {
     const {getByTestId, rerenderAt} = renderStrip(row(8), 2);
     const wideUrl = () =>

@@ -129,7 +129,8 @@ const SeeAllTile = ({width}: {width: number}) => (
   </View>
 );
 
-/** The wide art fades in where it lands and out as soon as its case moves off. */
+/** The wide art follows the belt: it fades in as its case slides onto the
+ * spot and out as it slides off, so one case's art crossfades into the next. */
 const WideLayer = ({
   index,
   position,
@@ -154,7 +155,7 @@ const WideLayer = ({
       Animated.multiply(
         fade,
         position.interpolate({
-          inputRange: [index - 0.5, index, index + 0.5],
+          inputRange: [index - 1, index, index + 1],
           outputRange: [0, 1, 0],
           extrapolate: 'clamp',
         }),
@@ -245,8 +246,9 @@ export const RowStrip = React.memo(function RowStrip({
   // The wide art and details trail the strip by DETAILS_DELAY_MS. While
   // presses keep coming faster than DETAILS_RUN_DELAY_MS apart (a held or
   // drummed D-pad), they wait for the run to stop, so a hold renders only
-  // the strip.
+  // the strip; the last case's details hide until then rather than ride along.
   const [shown, setShown] = useState(column);
+  const [running, setRunning] = useState(false);
   const lastMove = useRef(0);
   useEffect(() => {
     if (shown === column) {
@@ -255,8 +257,14 @@ export const RowStrip = React.memo(function RowStrip({
     const now = Date.now();
     const inRun = now - lastMove.current < DETAILS_RUN_DELAY_MS;
     lastMove.current = now;
+    if (inRun) {
+      setRunning(true);
+    }
     const timer = setTimeout(
-      () => setShown(column),
+      () => {
+        setShown(column);
+        setRunning(false);
+      },
       inRun ? DETAILS_RUN_DELAY_MS : DETAILS_DELAY_MS,
     );
     return () => clearTimeout(timer);
@@ -305,10 +313,6 @@ export const RowStrip = React.memo(function RowStrip({
   const item = seeAllShown ? undefined : row.items[shownColumn];
   const selected = isSeeAllColumn(row, column) ? undefined : row.items[column];
   const isNextUp = item ? nextUpIds.has(item.id) : false;
-  const masked =
-    !!item &&
-    row.id === 'continue' &&
-    isSpoilerMasked(item, {spoiler, isNextUp});
   // Built only when the shown item changes, so the memoized details skip
   // the strip's immediate render on each key press.
   const total = row.items.length;
@@ -324,32 +328,67 @@ export const RowStrip = React.memo(function RowStrip({
       }),
     [item, spoiler, badges, isNextUp, shownColumn, total],
   );
-  const wide = item ? wideArtOf(item) : undefined;
-  const wideArt =
-    focused && item ? (
-      <WideLayer
-        key={item.id}
-        index={shownColumn}
-        position={position}
-        testID={`row-wide-art-${row.id}`}>
-        <AstraCardArt
-          imageUrl={wide?.imageUrl}
-          fit={wide?.fit}
-          fillUrl={wide?.fillUrl}
-          width={WIDE.width}
-          height={height}
-          focused={false}
-          accent={accent}
-          blurred={masked}
-          progress={
-            item.resumePositionTicks && item.runTimeTicks
-              ? item.resumePositionTicks / item.runTimeTicks
-              : undefined
-          }
-          placeholderColor={CLEAR}
-        />
-      </WideLayer>
-    ) : undefined;
+  // The spot's wide art, with its neighbours' loaded beside it and unseen,
+  // so a single step crossfades between two images already drawn.
+  const wideLayers = useMemo(() => {
+    const layers = new Map<number, React.ReactNode>();
+    if (!focused) {
+      return layers;
+    }
+    for (const index of [shownColumn - 1, shownColumn, shownColumn + 1]) {
+      const wideItem = row.items[index];
+      if (!wideItem) {
+        continue;
+      }
+      const art = wideArtOf(wideItem);
+      const blurred =
+        row.id === 'continue' &&
+        isSpoilerMasked(wideItem, {
+          spoiler,
+          isNextUp: nextUpIds.has(wideItem.id),
+        });
+      layers.set(
+        index,
+        <WideLayer
+          key={wideItem.id}
+          index={index}
+          position={position}
+          testID={
+            index === shownColumn
+              ? `row-wide-art-${row.id}`
+              : `row-wide-art-${row.id}-${index}`
+          }>
+          <AstraCardArt
+            imageUrl={art.imageUrl}
+            fit={art.fit}
+            fillUrl={art.fillUrl}
+            width={WIDE.width}
+            height={height}
+            focused={false}
+            accent={accent}
+            blurred={blurred}
+            progress={
+              wideItem.resumePositionTicks && wideItem.runTimeTicks
+                ? wideItem.resumePositionTicks / wideItem.runTimeTicks
+                : undefined
+            }
+            placeholderColor={CLEAR}
+          />
+        </WideLayer>,
+      );
+    }
+    return layers;
+  }, [
+    focused,
+    shownColumn,
+    row.items,
+    row.id,
+    spoiler,
+    nextUpIds,
+    position,
+    height,
+    accent,
+  ]);
 
   const cells: React.ReactNode[] = [];
   for (let index = range.start; index < range.end; index += 1) {
@@ -363,7 +402,7 @@ export const RowStrip = React.memo(function RowStrip({
           position={position}
           focused={focused}
           frameColor={PLACEHOLDER}
-          wide={index === shownColumn ? wideArt : undefined}>
+          wide={wideLayers.get(index)}>
           <AstraCardArt
             imageUrl={posterOf(cellItem)}
             width={NARROW.width}
@@ -434,7 +473,11 @@ export const RowStrip = React.memo(function RowStrip({
         </Pressable>
       </TVFocusGuideView>
       {focused && details ? (
-        <RowDetails details={details} testID={`row-details-${row.id}`} />
+        <View
+          testID={`row-details-box-${row.id}`}
+          style={running ? styles.hidden : styles.shown}>
+          <RowDetails details={details} testID={`row-details-${row.id}`} />
+        </View>
       ) : null}
     </View>
   );
@@ -445,6 +488,8 @@ const RING_OUTSET = 2.5;
 
 const styles = StyleSheet.create({
   line: {height: NARROW.height},
+  shown: {opacity: 1},
+  hidden: {opacity: 0},
   belt: {
     position: 'absolute',
     left: INSET,
