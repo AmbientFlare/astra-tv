@@ -1,41 +1,33 @@
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {FlatList, Image, Keyboard, StyleSheet, Text, View} from 'react-native';
-import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
+import React, {useCallback, useRef, useState} from 'react';
+import {Keyboard, StyleSheet, Text, View} from 'react-native';
 import type {TextInput as TVTextInputType} from '@amazon-devices/react-native-kepler';
-import {MediaCard} from '../../components/MediaCard';
+import {PosterMenuLayer} from '../../components/posterActions/PosterMenuLayer';
+import {
+  PlayOptions,
+  usePosterMenu,
+} from '../../components/posterActions/usePosterMenu';
 import {TVTextInput} from '../../components/TVTextInput';
-import {FocusableItem} from '../../components/FocusableItem';
 import {
   JellyfinLibrary,
   JellyfinMediaItem,
   JellyfinPerson,
 } from '../../services/jellyfin';
 import type {LiveTvChannel} from '../../services/jellyfin/liveTv';
-import {searchPeople, searchChannels} from '../../services/jellyfin/search';
 import {ServerProfile} from '../../services/storage';
 import {t} from '../../i18n';
 import {colors} from '../../theme';
-import {CharacterBar} from './CharacterBar';
-import {
-  applyKey,
-  combineSearch,
-  createSearchRunner,
-  SEARCH_DEBOUNCE_MS,
-  SearchResults,
-} from './searchModel';
-import {searchMedia} from './searchMedia';
-
-const categoryLabels = {
-  movies: 'search.category.movies',
-  shows: 'search.category.shows',
-  episodes: 'search.category.episodes',
-  people: 'search.category.people',
-  channels: 'search.category.channels',
-  other: 'search.category.other',
-} as const;
+import type {CardFocusTarget} from '../HomeScreen/HomeCard';
+import {LetterGrid} from './LetterGrid';
+import {menuShape, menuSize} from './ResultCards';
+import {SearchIdlePane} from './SearchIdlePane';
+import {SearchResultsPane} from './SearchResultsPane';
+import {useIdleContent} from './useIdleContent';
+import {useSearchState} from './useSearchState';
 
 interface SearchScreenProps {
+  /** Not used: the system Back key leaves the page. */
   onBack?: () => void;
+  onPlay?: (item: JellyfinMediaItem, options?: PlayOptions) => void;
   onSelectItem?: (item: JellyfinMediaItem) => void;
   onSelectPerson?: (personId: string, personName?: string) => void;
   onSelectChannel?: (channel: LiveTvChannel, channels: LiveTvChannel[]) => void;
@@ -47,9 +39,10 @@ interface SearchScreenProps {
 
 const NO_LIBRARIES: JellyfinLibrary[] = [];
 const NO_HIDDEN: readonly string[] = [];
+const MENU_KEY = 'search';
 
 export const SearchScreen = ({
-  onBack,
+  onPlay,
   onSelectItem,
   onSelectPerson,
   onSelectChannel,
@@ -58,214 +51,169 @@ export const SearchScreen = ({
   libraries = NO_LIBRARIES,
   hiddenLibraryIds = NO_HIDDEN,
 }: SearchScreenProps) => {
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState<SearchResults>({term: '', rows: []});
-  const [loading, setLoading] = useState(false);
-  const [errorText, setErrorText] = useState<string | null>(null);
+  const {query, setQuery, results, loading, errorText, pressKey, retry} =
+    useSearchState(serverProfile, libraries, hiddenLibraryIds, hasLiveTv);
+  const {recent, latest, remember, clearRecent} = useIdleContent(
+    serverProfile,
+    libraries,
+    hiddenLibraryIds,
+  );
   const searchInputRef = useRef<TVTextInputType>(null);
-  const session = useMemo(
-    () => ({
-      serverUrl: serverProfile.serverUrl,
-      accessToken: serverProfile.accessToken,
-      userId: serverProfile.userId,
-    }),
-    [serverProfile],
-  );
-  const runner = useMemo(
-    () =>
-      createSearchRunner(async (term) => {
-        const settled = await Promise.allSettled([
-          searchMedia(session, term, libraries, hiddenLibraryIds),
-          searchPeople(
-            session.serverUrl,
-            session.accessToken,
-            session.userId,
-            term,
-          ),
-          ...(hasLiveTv ? [searchChannels(session, term)] : []),
-        ]);
-        const combined = combineSearch(settled);
-        return {...combined, term};
-      }),
-    [hasLiveTv, hiddenLibraryIds, libraries, session],
-  );
+  const cards = useRef(new Map<string, CardFocusTarget>());
+  // The pane's first focusable, which Right from the letters lands on. A
+  // detach (null) is ignored: a card's ref is re-run on every render, and
+  // setting state from it would render again, for ever.
+  const [paneTarget, setPaneTarget] = useState<CardFocusTarget | null>(null);
+  const paneRef = useCallback((node: CardFocusTarget | null) => {
+    if (node) setPaneTarget(node);
+  }, []);
+
+  const term = query.trim();
+  const searching = term.length >= 2;
+
   const dismissInput = useCallback(() => {
     searchInputRef.current?.blur?.();
     Keyboard.dismiss();
   }, []);
+  const posterMenu = usePosterMenu({
+    serverProfile,
+    play: (item, options) => onPlay?.(item, options),
+    openItem: (item) => onSelectItem?.(item),
+    focusCard: (_key, itemId) => cards.current.get(itemId)?.requestTVFocus?.(),
+  });
+  const shown = posterMenu.patchItems(latest);
 
-  useEffect(() => {
-    const term = query.trim();
-    if (term.length < 2) {
-      setResults({term, rows: []});
-      setErrorText(null);
-      setLoading(false);
-      return;
-    }
-    let active = true;
-    setLoading(true);
-    const timer = setTimeout(async () => {
-      setErrorText(null);
-      try {
-        const response = await runner.run(term);
-        if (active && response !== 'stale') setResults(response);
-      } catch (error) {
-        if (active)
-          setErrorText(
-            error instanceof Error ? error.message : t('search.failed'),
-          );
-      } finally {
-        if (active) setLoading(false);
-      }
-    }, SEARCH_DEBOUNCE_MS);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [query, runner]);
-
-  const keyPress = useCallback(
-    (key: string) => setQuery((current) => applyKey(current, key)),
-    [],
+  const done = useCallback(() => {
+    dismissInput();
+    remember(term);
+    (paneTarget as any)?.requestTVFocus?.();
+  }, [dismissInput, paneTarget, remember, term]);
+  const pickRecent = useCallback(
+    (picked: string) => {
+      setQuery(picked);
+      remember(picked);
+    },
+    [remember, setQuery],
   );
-  const renderMedia = (item: JellyfinMediaItem) => (
-    <MediaCard
-      imageScale={0.8}
-      imageUrl={item.imageUrl}
-      onPress={() => {
-        dismissInput();
-        onSelectItem?.(item);
-      }}
-      subtitle={
-        item.productionYear
-          ? String(item.productionYear)
-          : item.type === 'Episode'
-          ? `S${String(item.parentIndexNumber ?? 0).padStart(2, '0')}E${String(
-              item.indexNumber ?? 0,
-            ).padStart(2, '0')}`
-          : undefined
-      }
-      title={item.name}
-    />
+  const selectItem = useCallback(
+    (item: JellyfinMediaItem) => {
+      dismissInput();
+      remember(term);
+      onSelectItem?.(item);
+    },
+    [dismissInput, onSelectItem, remember, term],
   );
-  const renderPerson = (person: JellyfinPerson) => (
-    <FocusableItem
-      key={person.id}
-      onPress={() => {
-        dismissInput();
-        onSelectPerson?.(person.id, person.name);
-      }}
-      style={styles.person}
-      testID={`search-person-${person.id}`}>
-      {person.imageUrl ? (
-        <Image source={{uri: person.imageUrl}} style={styles.avatar} />
-      ) : (
-        <View style={[styles.avatar, styles.avatarPlaceholder]}>
-          <Text style={styles.avatarText}>{person.name.slice(0, 1)}</Text>
-        </View>
-      )}
-      <Text numberOfLines={1} style={styles.personName}>
-        {person.name}
-      </Text>
-    </FocusableItem>
+  const selectPerson = useCallback(
+    (person: JellyfinPerson) => {
+      dismissInput();
+      remember(term);
+      onSelectPerson?.(person.id, person.name);
+    },
+    [dismissInput, onSelectPerson, remember, term],
   );
-  const renderChannel = (channel: LiveTvChannel, channels: LiveTvChannel[]) => (
-    <MediaCard
-      key={channel.id}
-      imageScale={0.8}
-      imageUrl={channel.imageUrl}
-      onPress={() => {
-        dismissInput();
-        onSelectChannel?.(channel, channels);
-      }}
-      subtitle={channel.number}
-      title={channel.name}
-    />
+  const selectChannel = useCallback(
+    (channel: LiveTvChannel, channels: LiveTvChannel[]) => {
+      dismissInput();
+      remember(term);
+      onSelectChannel?.(channel, channels);
+    },
+    [dismissInput, onSelectChannel, remember, term],
+  );
+  const openMenu = useCallback(
+    (item: JellyfinMediaItem, target: CardFocusTarget | null) =>
+      posterMenu.openMenu(MENU_KEY, item, target),
+    [posterMenu],
   );
 
-  const rows = results.rows.filter(
-    (row) => hasLiveTv || row.category !== 'channels',
-  );
+  const menuItem = posterMenu.layer.menu?.item;
   return (
     <View style={styles.screen} testID="search-screen">
-      <View
-        style={[
-          styles.searchLine,
-          onBack ? styles.searchLineWithBack : undefined,
-        ]}>
-        <Text style={styles.searchIcon}>⌕</Text>
-        <TVTextInput
-          autoCorrect={false}
-          auxOptions={`title:${t('search.keyboardTitle')}`}
-          inputStyle={styles.inputText}
-          inputMode="search"
-          keyboardType="default"
-          onChangeText={setQuery}
-          placeholder={t('search.placeholder')}
-          placeholderTextColor={colors.text.faint}
-          ref={searchInputRef}
-          style={styles.input}
-          testID="search-input"
-          value={query}
+      <View style={styles.left}>
+        <View style={styles.box} testID="search-box">
+          {query ? (
+            <Text numberOfLines={1} style={styles.term} testID="search-term">
+              {query}
+            </Text>
+          ) : null}
+          <View style={styles.caret} testID="search-caret" />
+          {query ? null : (
+            <Text numberOfLines={1} style={styles.placeholder}>
+              {t('search.placeholder')}
+            </Text>
+          )}
+          {/* The system keyboard's field, behind the box: the keyboard key
+              opens it, and what it types lands in the term. */}
+          <TVTextInput
+            autoCorrect={false}
+            auxOptions={`title:${t('search.keyboardTitle')}`}
+            inputMode="search"
+            keyboardType="default"
+            onChangeText={setQuery}
+            placeholder={t('search.placeholder')}
+            ref={searchInputRef}
+            style={styles.hiddenInput}
+            testID="search-input"
+            value={query}
+          />
+        </View>
+        <LetterGrid
+          destinations={paneTarget ? [paneTarget] : undefined}
+          onDone={done}
+          onKey={pressKey}
+          onKeyboard={() => searchInputRef.current?.focus?.()}
         />
       </View>
-      <CharacterBar
-        onKey={keyPress}
-        onKeyboard={() => searchInputRef.current?.focus?.()}
+      <View style={styles.right}>
+        {searching ? (
+          <SearchResultsPane
+            cards={cards}
+            errorText={errorText}
+            firstRef={paneRef}
+            hasLiveTv={hasLiveTv}
+            loading={loading}
+            onMenuItem={openMenu}
+            onRetry={retry}
+            onSelectChannel={selectChannel}
+            onSelectItem={selectItem}
+            onSelectPerson={selectPerson}
+            results={{
+              ...results,
+              rows: results.rows.map((row) =>
+                row.category === 'movies' ||
+                row.category === 'shows' ||
+                row.category === 'episodes' ||
+                row.category === 'other'
+                  ? {
+                      ...row,
+                      items: posterMenu.patchItems(
+                        row.items as JellyfinMediaItem[],
+                      ),
+                    }
+                  : row,
+              ),
+            }}
+            term={term}
+          />
+        ) : (
+          <SearchIdlePane
+            cards={cards}
+            firstRef={paneRef}
+            latest={shown}
+            onClearRecent={clearRecent}
+            onMenuItem={openMenu}
+            onPickRecent={pickRecent}
+            onSelectItem={selectItem}
+            recent={recent}
+          />
+        )}
+      </View>
+      <PosterMenuLayer
+        accent={colors.fill.accent}
+        {...posterMenu.layer}
+        {...(menuItem
+          ? {shape: menuShape(menuItem), size: menuSize(menuItem)}
+          : {})}
       />
-      {loading ? (
-        <Text style={styles.status}>{t('search.searching')}</Text>
-      ) : null}
-      {errorText ? <Text style={styles.error}>{errorText}</Text> : null}
-      {!loading &&
-      query.trim().length >= 2 &&
-      !errorText &&
-      rows.length === 0 ? (
-        <Text style={styles.status}>{t('search.noResults')}</Text>
-      ) : null}
-      <TVFocusGuideView style={styles.results}>
-        <FlatList
-          data={rows}
-          keyExtractor={(row) => row.category}
-          renderItem={({item: row}) => {
-            const labelKey = `search.category.${row.category}`;
-            const channels =
-              row.category === 'channels' ? (row.items as LiveTvChannel[]) : [];
-            return (
-              <View style={styles.resultRow}>
-                <Text style={styles.category}>
-                  {t(categoryLabels[row.category])}
-                </Text>
-                <FlatList
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.items}
-                  data={row.items}
-                  keyExtractor={(item: any) => item.id}
-                  renderItem={({item}) =>
-                    row.category === 'people'
-                      ? renderPerson(item as JellyfinPerson)
-                      : row.category === 'channels'
-                      ? renderChannel(item as LiveTvChannel, channels)
-                      : renderMedia(item as JellyfinMediaItem)
-                  }
-                />
-              </View>
-            );
-          }}
-        />
-      </TVFocusGuideView>
-      {onBack ? (
-        <FocusableItem
-          onPress={() => {
-            dismissInput();
-            onBack();
-          }}
-          style={styles.back}
-          testID="search-back-button">
-          <Text style={styles.backText}>{t('common.back')}</Text>
-        </FocusableItem>
-      ) : null}
     </View>
   );
 };
@@ -273,56 +221,31 @@ export const SearchScreen = ({
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: colors.surface.screen,
-    paddingHorizontal: 24,
-    paddingTop: 16,
-  },
-  searchLine: {
-    height: 32,
     flexDirection: 'row',
+    backgroundColor: colors.surface.screen,
+    gap: 48,
+    paddingHorizontal: 48,
+    paddingTop: 48,
+  },
+  left: {width: 420, gap: 24},
+  right: {flex: 1},
+  box: {
     alignItems: 'center',
     backgroundColor: colors.surface.card,
-    borderColor: colors.border.focus,
-    borderWidth: 1,
-    borderRadius: 4,
-    paddingHorizontal: 8,
+    borderColor: colors.border.subtle,
+    borderRadius: 8,
+    borderWidth: 2,
+    flexDirection: 'row',
+    height: 64,
+    paddingHorizontal: 20,
   },
-  searchIcon: {color: colors.text.secondary, fontSize: 19, marginRight: 7},
-  input: {flex: 1, height: 30, padding: 0},
-  inputText: {color: colors.text.primary, fontSize: 13},
-  status: {color: colors.text.secondary, fontSize: 12, marginTop: 8},
-  error: {color: colors.text.error, fontSize: 12, marginTop: 8},
-  results: {flex: 1, marginTop: 9},
-  resultRow: {marginBottom: 2},
-  category: {
-    color: colors.text.primary,
-    fontSize: 12,
-    fontWeight: '700',
-    marginBottom: 2,
+  term: {color: colors.text.primary, fontSize: 28, fontWeight: '600'},
+  placeholder: {color: colors.text.faint, fontSize: 28},
+  caret: {
+    backgroundColor: colors.fill.accent,
+    height: 36,
+    marginHorizontal: 3,
+    width: 3,
   },
-  items: {alignItems: 'flex-start', gap: 9, paddingVertical: 3},
-  person: {width: 72, alignItems: 'center', gap: 3},
-  avatar: {width: 46, height: 46, borderRadius: 23},
-  avatarPlaceholder: {
-    backgroundColor: colors.surface.card,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: {color: colors.text.primary, fontSize: 18},
-  personName: {color: colors.text.secondary, fontSize: 9, maxWidth: 68},
-  back: {
-    position: 'absolute',
-    right: 24,
-    top: 16,
-    width: 44,
-    height: 25,
-    borderRadius: 4,
-    backgroundColor: colors.surface.control,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  searchLineWithBack: {
-    marginRight: 52,
-  },
-  backText: {color: colors.text.primary, fontSize: 10},
+  hiddenInput: {height: 1, opacity: 0, position: 'absolute', width: 1},
 });

@@ -293,6 +293,9 @@ jest.mock('../src/services/storage', () => ({
     launchCount: 0,
   })),
   setProStatus: jest.fn(async () => undefined),
+  readRecentSearches: jest.fn(async () => []),
+  recentSearchKey: jest.requireActual('../src/services/storage')
+    .recentSearchKey,
   shouldShowSupportCard: jest.requireActual('../src/services/storage')
     .shouldShowSupportCard,
   upsertServerProfile: jest.fn(async () => undefined),

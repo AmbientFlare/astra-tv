@@ -1312,6 +1312,7 @@ export const RootNavigator = () => {
         libraries={libraries}
         hiddenLibraryIds={preferences.hiddenRailLibraryIds}
         onBack={pop}
+        onPlay={playItem}
         onSelectChannel={playChannel}
         onSelectItem={openItem}
         onSelectPerson={(personId, personName) =>
