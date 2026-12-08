@@ -767,4 +767,5 @@ export const it: Messages = {
   'player.sleepEnded': 'Timer di sospensione scaduto',
   'player.sleepResume':
     'Il punto è salvato. Premi Play o Seleziona per continuare a guardare, o Indietro per uscire.',
+  'version.fallbackName': 'Versione {n}',
 };

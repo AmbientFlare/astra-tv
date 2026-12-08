@@ -765,4 +765,5 @@ export const pt: Messages = {
   'player.sleepEnded': 'Timer para dormir encerrado',
   'player.sleepResume':
     'Sua posição foi salva. Aperte Reproduzir ou Selecionar para continuar assistindo, ou Voltar para sair.',
+  'version.fallbackName': 'Versão {n}',
 };

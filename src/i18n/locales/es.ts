@@ -766,4 +766,5 @@ export const es: Messages = {
   'player.sleepEnded': 'Terminó el temporizador para dormir',
   'player.sleepResume':
     'Tu posición está guardada. Presiona Reproducir o Seleccionar para seguir viendo, o Atrás para salir.',
+  'version.fallbackName': 'Versión {n}',
 };

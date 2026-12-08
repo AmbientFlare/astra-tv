@@ -774,4 +774,5 @@ export const fr: Messages = {
   'player.sleepEnded': 'Minuterie de veille terminée',
   'player.sleepResume':
     'Votre position est enregistrée. Appuyez sur Lecture ou Sélection pour continuer, ou sur Retour pour quitter.',
+  'version.fallbackName': 'Version {n}',
 };

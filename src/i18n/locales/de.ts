@@ -770,4 +770,5 @@ export const de: Messages = {
   'player.sleepEnded': 'Schlaf-Timer abgelaufen',
   'player.sleepResume':
     'Deine Stelle ist gespeichert. Drücke Play oder Auswahl, um weiterzuschauen, oder Zurück, um zu gehen.',
+  'version.fallbackName': 'Version {n}',
 };

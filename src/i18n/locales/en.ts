@@ -751,6 +751,7 @@ export const en = {
   'player.sleepEnded': 'Sleep timer ended',
   'player.sleepResume':
     'Your place is saved. Press Play or Select to keep watching, or Back to leave.',
+  'version.fallbackName': 'Version {n}',
   // @@END
 } as const;
 

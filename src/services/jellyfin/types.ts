@@ -109,6 +109,8 @@ export interface JellyfinMediaItem {
 export interface JellyfinMediaSource {
   Bitrate?: number;
   Container?: string;
+  Id?: string;
+  Name?: string;
   RunTimeTicks?: number;
   MediaStreams?: Array<{
     Channels?: number;
