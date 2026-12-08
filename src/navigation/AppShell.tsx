@@ -31,6 +31,9 @@ export const ShellContext = createContext<ShellContextValue>({
 
 /** The safe zone, in dp. */
 export const SAFE_X = 24;
+// The rail's icons float a little into that margin, still clear of the
+// edge an older TV's overscan can crop.
+const RAIL_LEFT = SAFE_X - 10;
 export const SAFE_Y = 16;
 /** Between the collapsed rail and the content. */
 export const CONTENT_GAP = 16;
@@ -167,9 +170,7 @@ export const AppShell = ({
           style={[styles.content, styles.besideRail]}>
           {children}
         </TVFocusGuideView>
-        {expanded ? (
-          <View pointerEvents="none" style={styles.scrim} />
-        ) : null}
+        {expanded ? <View pointerEvents="none" style={styles.scrim} /> : null}
         {/* A Left off the content's left edge lands here and goes on into
             the rail. The rail itself overlaps the content, so the focus
             engine never picks it as the target of a Left. */}
@@ -180,7 +181,7 @@ export const AppShell = ({
           style={styles.railEdge}
           testID="rail-edge"
         />
-        <View style={styles.railSlot}>
+        <View style={styles.railSlot} testID="rail-slot">
           <AstraRail
             ref={rail}
             items={items}
@@ -214,14 +215,14 @@ const styles = StyleSheet.create({
   },
   railEdge: {
     position: 'absolute',
-    left: SAFE_X,
+    left: RAIL_LEFT,
     top: SAFE_Y,
     bottom: SAFE_Y,
     width: RAIL_COLLAPSED,
   },
   railSlot: {
     position: 'absolute',
-    left: SAFE_X,
+    left: RAIL_LEFT,
     top: SAFE_Y,
     bottom: SAFE_Y,
     width: RAIL_EXPANDED,

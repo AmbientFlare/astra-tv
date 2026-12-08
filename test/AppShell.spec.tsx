@@ -43,6 +43,16 @@ describe('AppShell', () => {
     ).toBeTruthy();
   });
 
+  it('floats the rail icons 10 dp inside the TV edge margin, clear of the very edge', () => {
+    const screen = renderShell();
+    const left = (testID: string) =>
+      Object.assign({}, ...[screen.getByTestId(testID).props.style].flat())
+        .left;
+    // The safe margin is 24 dp; the icons sit 10 dp into it, never at 0.
+    expect(left('rail-slot')).toBe(14);
+    expect(left('rail-edge')).toBe(14);
+  });
+
   it('sends focus that leaves the content on the left into the rail', () => {
     // Search, Library, Live TV and Music have no column-1 key handling of
     // their own; a Left off their left edge lands on this target instead.
