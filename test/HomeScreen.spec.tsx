@@ -55,7 +55,7 @@ const profile: ServerProfile = {
   lastUsed: 0,
 };
 
-it('merges the first row, plays on Select and opens details on long Select', async () => {
+it('merges the first row, plays on Select and opens the actions on long Select', async () => {
   const resume = {
     id: 'resume',
     name: 'Sample Film',
@@ -98,10 +98,11 @@ it('merges the first row, plays on Select and opens details on long Select', asy
     ),
   ).toHaveLength(2);
   fireEvent.press(resumeCard);
-  fireEvent(resumeCard, 'longPress');
+  fireEvent(resumeCard, 'longPress', {nativeEvent: {reason: 'hold'}});
+  expect(await screen.findByTestId('poster-action-menu')).toBeTruthy();
   fireEvent.press(latestCard);
   expect(onPlayItem.mock.calls).toEqual([[resume]]);
-  expect(onOpenItem.mock.calls).toEqual([[resume], [latest]]);
+  expect(onOpenItem.mock.calls).toEqual([[latest]]);
 });
 
 describe('the hero and the rows', () => {
@@ -406,7 +407,13 @@ describe('quick actions on a card', () => {
   const focusRequests: string[] = [];
   const backListeners: Array<() => boolean> = [];
   type Holder = {prototype: {requestTVFocus?: () => void}};
+  const keyHandlers = new Set<(event: never) => void>();
   beforeAll(() => {
+    jest
+      .mocked(useTVEventHandler)
+      .mockImplementation((handler: (event: never) => void) => {
+        keyHandlers.add(handler);
+      });
     jest.mocked(useKeplerBackHandler).mockImplementation(
       () =>
         ({
@@ -430,6 +437,7 @@ describe('quick actions on a card', () => {
   beforeEach(() => {
     focusRequests.length = 0;
     backListeners.length = 0;
+    keyHandlers.clear();
     jest.mocked(setPlayed).mockClear();
   });
 
@@ -559,5 +567,65 @@ describe('quick actions on a card', () => {
       expect.objectContaining({id: 'f1'}),
       {mediaSourceId: 'src-b'},
     );
+  });
+
+  const renderRows = async (
+    rowId: 'latestMovies' | 'continue',
+    items: Record<string, unknown>[],
+    extra: Partial<React.ComponentProps<typeof HomeScreen>> = {},
+  ) => {
+    jest.mocked(getRandomTitles).mockResolvedValue([]);
+    jest.mocked(getLatestItems).mockResolvedValue(items as never);
+    jest.mocked(getResumeItems).mockResolvedValue(items as never);
+    jest.mocked(getNextUp).mockResolvedValue([]);
+    const screen = render(
+      <HomeScreen
+        serverProfile={{...profile}}
+        libraries={[{id: 'L1', name: 'Films', type: 'movies'}]}
+        preferences={{
+          ...defaultUserPreferences,
+          homeRows: [{id: rowId, visible: true}],
+        }}
+        {...extra}
+      />,
+    );
+    return {screen, spot: await screen.findByTestId(`row-wide-${rowId}`)};
+  };
+
+  it('holding a poster-row item opens its actions, not the item', async () => {
+    const onOpenItem = jest.fn();
+    const {screen, spot} = await renderRows('latestMovies', [film], {
+      onOpenItem,
+    });
+    hold(spot);
+    expect(await screen.findByTestId('poster-action-menu')).toBeTruthy();
+    expect(onOpenItem).not.toHaveBeenCalled();
+  });
+
+  it('Menu on a landscape row opens its actions', async () => {
+    const {screen, spot} = await renderRows('continue', [film]);
+    hold(spot, 'menu');
+    expect(await screen.findByTestId('poster-action-menu')).toBeTruthy();
+  });
+
+  it('See all column ignores a hold', async () => {
+    const many = Array.from({length: 22}, (_, i) => ({
+      ...film,
+      id: `m${i}`,
+      name: `Sample ${i}`,
+    }));
+    const {screen, spot} = await renderRows('latestMovies', many);
+    fireEvent(spot, 'focusChange', {nativeEvent: {focused: true}});
+    for (let i = 0; i < 20; i++) {
+      act(() =>
+        keyHandlers.forEach((h) =>
+          h({eventType: 'right', eventKeyAction: 0} as never),
+        ),
+      );
+    }
+    await waitFor(() => expect(spot.props.accessibilityLabel).toBe('See all'));
+    hold(spot);
+    hold(spot, 'menu');
+    expect(screen.queryByTestId('poster-action-menu')).toBeNull();
   });
 });

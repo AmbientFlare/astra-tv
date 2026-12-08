@@ -45,7 +45,7 @@ interface HomeRowProps {
   onCardBlur(rowId: HomeRowId, itemId: string): void;
   onActivate(row: HomeRowModel, item: JellyfinMediaItem): void;
   onOpenItem(item: JellyfinMediaItem): void;
-  /** Hold or Menu on a card: its quick actions. Strip rows wait for PR 2. */
+  /** Hold or Menu on a card: its quick actions.  */
   onPosterMenu?(row: HomeRowModel, item: JellyfinMediaItem): void;
   registerCard(
     rowId: HomeRowId,
@@ -79,6 +79,7 @@ const StripRow = ({
   onCardBlur,
   onActivate,
   onOpenItem,
+  onPosterMenu,
   registerCard,
   registerRow,
   badges = true,
@@ -138,7 +139,9 @@ const StripRow = ({
         onColumnChange={changeColumn}
         onSelect={(item) => onActivate(row, item)}
         onSeeAll={onSeeAll}
-        onMenu={onOpenItem}
+        onMenu={(item) =>
+          onPosterMenu ? onPosterMenu(row, item) : onOpenItem(item)
+        }
         onEdgeLeft={onEdgeLeft}
         onFocus={() => {
           setFocused(true);

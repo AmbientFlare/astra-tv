@@ -21,7 +21,6 @@ import {
   SAFE_Y,
   ShellContext,
 } from '../../navigation/AppShell';
-import {audioIdleGate} from '../../services/audioIdleGate';
 import type {JellyfinLibrary, JellyfinMediaItem} from '../../services/jellyfin';
 import type {LiveTvChannel} from '../../services/jellyfin/liveTv';
 import {
@@ -476,12 +475,6 @@ export const HomeScreen = ({
       if (target) {
         requestFocus(target);
       }
-    } else if (
-      action === 'menu' &&
-      row.id === 'continue' &&
-      !audioIdleGate.consumeInput()
-    ) {
-      openItem(row.items[col]);
     }
   });
 

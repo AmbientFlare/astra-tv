@@ -1,5 +1,5 @@
 import React, {forwardRef} from 'react';
-import type {StyleProp, ViewStyle} from 'react-native';
+import type {AccessibilityRole, StyleProp, ViewStyle} from 'react-native';
 import AstraPressTargetNative from './AstraPressTargetSpec';
 
 /** Why a long press fired: Select held, or the remote's menu key. */
@@ -13,6 +13,8 @@ export interface AstraPressTargetProps {
   onFocus?(): void;
   onBlur?(): void;
   hasTVPreferredFocus?: boolean;
+  accessibilityLabel?: string;
+  accessibilityRole?: AccessibilityRole;
   style?: StyleProp<ViewStyle>;
   testID?: string;
   children?: React.ReactNode;
@@ -40,6 +42,8 @@ export const AstraPressTarget = forwardRef<
     onFocus,
     onBlur,
     hasTVPreferredFocus,
+    accessibilityLabel,
+    accessibilityRole,
     style,
     testID,
     children,
@@ -51,14 +55,15 @@ export const AstraPressTarget = forwardRef<
       ref={ref}
       focusable
       hasTVPreferredFocus={hasTVPreferredFocus}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole={accessibilityRole}
       testID={testID}
       style={style}
       onPress={() => onPress()}
       onLongPress={(e) =>
         onLongPress?.(e.nativeEvent.reason === 'menu' ? 'menu' : 'hold')
       }
-      onFocusChange={(e) => (e.nativeEvent.focused ? onFocus?.() : onBlur?.())}
-    >
+      onFocusChange={(e) => (e.nativeEvent.focused ? onFocus?.() : onBlur?.())}>
       {children}
     </AstraPressTargetNative>
   );

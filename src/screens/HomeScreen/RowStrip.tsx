@@ -10,7 +10,6 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   Animated,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -20,7 +19,7 @@ import {
   TVFocusGuideView,
   useTVEventHandler,
 } from '@amazon-devices/react-native-kepler';
-import {AstraCardArt, cardImageUrl} from '@astra/home-native';
+import {AstraCardArt, AstraPressTarget, cardImageUrl} from '@astra/home-native';
 import {normalizeKeyEvent} from '../../hooks/useRemoteInput';
 import {t} from '../../i18n';
 import {audioIdleGate} from '../../services/audioIdleGate';
@@ -445,7 +444,7 @@ export const RowStrip = React.memo(function RowStrip({
             {cells}
           </View>
         </View>
-        <Pressable
+        <AstraPressTarget
           testID={`row-wide-${row.id}`}
           ref={spotRef}
           hasTVPreferredFocus={preferredFocus}
@@ -462,7 +461,11 @@ export const RowStrip = React.memo(function RowStrip({
             onBlur?.();
           }}
           onPress={press}
-          onLongPress={selected ? () => onMenu(selected) : undefined}
+          onLongPress={() => {
+            if (selected && !audioIdleGate.consumeInput()) {
+              onMenu(selected);
+            }
+          }}
           style={[styles.spot, focused ? styles.spotWide : styles.spotNarrow]}>
           {focused ? (
             <View
@@ -470,7 +473,7 @@ export const RowStrip = React.memo(function RowStrip({
               style={[styles.ring, {borderColor: accent}]}
             />
           ) : null}
-        </Pressable>
+        </AstraPressTarget>
       </TVFocusGuideView>
       {focused && details ? (
         <View

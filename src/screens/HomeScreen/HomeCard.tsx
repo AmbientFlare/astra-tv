@@ -75,6 +75,8 @@ export const HomeCard = React.memo(function HomeCard({
   return (
     <AstraPressTarget
       ref={focusRef}
+      accessibilityRole="button"
+      accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
       hasTVPreferredFocus={preferredFocus}
       onBlur={() => {
         setFocusedId(null);
