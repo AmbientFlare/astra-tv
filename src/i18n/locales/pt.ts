@@ -777,4 +777,5 @@ export const pt: Messages = {
   'poster.details': 'Details',
   'poster.version': 'Play another version…',
   'poster.resumeNext': 'Resume S{season} · E{episode}',
+  'poster.failed': "Couldn't update. Try again.",
 };

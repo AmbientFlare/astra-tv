@@ -1,6 +1,11 @@
 import React, {useState} from 'react';
-import {Pressable, StyleSheet, Text} from 'react-native';
-import {AstraCardArt, cardImageUrl} from '@astra/home-native';
+import {StyleSheet, Text} from 'react-native';
+import {
+  AstraCardArt,
+  AstraPressTarget,
+  type AstraPressTargetRef,
+  cardImageUrl,
+} from '@astra/home-native';
 import {audioIdleGate} from '../../services/audioIdleGate';
 import {colors} from '../../theme';
 
@@ -14,8 +19,11 @@ export const CARD_SIZES = {
 export const CARD_GAP = 8;
 
 type CardShape = keyof typeof CARD_SIZES;
-export type CardFocusTarget = React.ElementRef<typeof Pressable> & {
-  requestTVFocus?(): void;
+export type CardFocusTarget = AstraPressTargetRef & {
+  /** Present on the press target; measures the card for the pop-up. */
+  measureInWindow?(
+    callback: (x: number, y: number, width: number, height: number) => void,
+  ): void;
 };
 
 interface HomeCardProps {
@@ -65,10 +73,8 @@ export const HomeCard = React.memo(function HomeCard({
   const width = Math.round(CARD_SIZES[shape].width * imageScale);
   const height = Math.round(CARD_SIZES[shape].height * imageScale);
   return (
-    <Pressable
+    <AstraPressTarget
       ref={focusRef}
-      accessibilityRole="button"
-      accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
       hasTVPreferredFocus={preferredFocus}
       onBlur={() => {
         setFocusedId(null);
@@ -114,7 +120,7 @@ export const HomeCard = React.memo(function HomeCard({
           {subtitle}
         </Text>
       ) : null}
-    </Pressable>
+    </AstraPressTarget>
   );
 });
 

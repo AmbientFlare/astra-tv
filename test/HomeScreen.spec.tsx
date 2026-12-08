@@ -1,7 +1,11 @@
 import React, {useEffect, useRef} from 'react';
 import {Animated, Dimensions, View} from 'react-native';
 import {act, fireEvent, render, waitFor} from '@testing-library/react-native';
-import {useTVEventHandler} from '@amazon-devices/react-native-kepler';
+import type {ReactTestInstance} from 'react-test-renderer';
+import {
+  useKeplerBackHandler,
+  useTVEventHandler,
+} from '@amazon-devices/react-native-kepler';
 import {HomeScreen} from '../src/screens/HomeScreen';
 import {ROW_PAD_BOTTOM} from '../src/screens/HomeScreen/HomeRow';
 import {getRandomTitles} from '../src/services/jellyfin/itemCollections';
@@ -9,15 +13,32 @@ import {
   getLatestItems,
   getNextUp,
   getResumeItems,
+  getSeriesNextUp,
 } from '../src/services/jellyfin';
 import type {JellyfinLibrary} from '../src/services/jellyfin';
-import {defaultUserPreferences, ServerProfile} from '../src/services/storage';
+import {setPlayed} from '../src/services/jellyfin/reporting';
+import {
+  defaultUserPreferences,
+  ServerProfile,
+  writeVersionPick,
+} from '../src/services/storage';
 
 jest.mock('../src/services/jellyfin', () => ({
   getItems: jest.fn(async () => []),
   getLatestItems: jest.fn(async () => []),
   getNextUp: jest.fn(async () => []),
   getResumeItems: jest.fn(async () => []),
+  getSeriesNextUp: jest.fn(async () => null),
+}));
+
+jest.mock('../src/services/jellyfin/reporting', () => ({
+  setFavorite: jest.fn(async () => undefined),
+  setPlayed: jest.fn(async () => undefined),
+}));
+
+jest.mock('../src/services/storage', () => ({
+  ...jest.requireActual('../src/services/storage'),
+  writeVersionPick: jest.fn(async () => undefined),
 }));
 
 jest.mock('../src/services/jellyfin/itemCollections', () => ({
@@ -377,6 +398,166 @@ describe('the hero and the rows', () => {
         heroReady: 'none',
         rowsReady: true,
       }),
+    );
+  });
+});
+
+describe('quick actions on a card', () => {
+  const focusRequests: string[] = [];
+  const backListeners: Array<() => boolean> = [];
+  type Holder = {prototype: {requestTVFocus?: () => void}};
+  beforeAll(() => {
+    jest.mocked(useKeplerBackHandler).mockImplementation(
+      () =>
+        ({
+          addEventListener: (_event: string, listener: () => boolean) => {
+            backListeners.push(listener);
+            return {remove: jest.fn()};
+          },
+          exitApp: jest.fn(),
+        } as never),
+    );
+    (View as unknown as Holder).prototype.requestTVFocus = function (this: {
+      props: {testID?: string};
+    }) {
+      focusRequests.push(this.props.testID ?? '');
+    };
+  });
+  afterAll(() => {
+    jest.mocked(useKeplerBackHandler).mockReset();
+    delete (View as unknown as Holder).prototype.requestTVFocus;
+  });
+  beforeEach(() => {
+    focusRequests.length = 0;
+    backListeners.length = 0;
+    jest.mocked(setPlayed).mockClear();
+  });
+
+  const albums: JellyfinLibrary[] = [{id: 'M1', name: 'Albums', type: 'music'}];
+  const renderMusicRow = async (
+    item: Record<string, unknown>,
+    extra: Partial<React.ComponentProps<typeof HomeScreen>> = {},
+  ) => {
+    jest.mocked(getRandomTitles).mockResolvedValue([]);
+    jest.mocked(getLatestItems).mockResolvedValue([item as never]);
+    const screen = render(
+      <HomeScreen
+        serverProfile={{...profile}}
+        libraries={albums}
+        preferences={{
+          ...defaultUserPreferences,
+          homeRows: [{id: 'latestMusic', visible: true}],
+        }}
+        {...extra}
+      />,
+    );
+    return {screen, card: await screen.findByTestId(`home-card-${item.id}`)};
+  };
+  const hold = (card: ReactTestInstance, reason = 'hold') =>
+    fireEvent(card, 'longPress', {nativeEvent: {reason}});
+
+  const film = {id: 'f1', name: 'Sample Film', type: 'Movie'};
+
+  it('holding a card opens its actions and does not open the item', async () => {
+    const onOpenItem = jest.fn();
+    const {screen, card} = await renderMusicRow(film, {onOpenItem});
+    hold(card);
+    expect(await screen.findByTestId('poster-action-menu')).toBeTruthy();
+    expect(screen.getByTestId('poster-action-play')).toBeTruthy();
+    expect(onOpenItem).not.toHaveBeenCalled();
+  });
+
+  it('Menu on a card opens its actions', async () => {
+    const {screen, card} = await renderMusicRow(film);
+    hold(card, 'menu');
+    expect(await screen.findByTestId('poster-action-menu')).toBeTruthy();
+  });
+
+  it("mark watched updates the card's check mark without reloading", async () => {
+    const {screen, card} = await renderMusicRow(film);
+    const loads = jest.mocked(getLatestItems).mock.calls.length;
+    expect(screen.UNSAFE_queryAllByProps({countPill: '✓'})).toHaveLength(0);
+    hold(card);
+    fireEvent.press(await screen.findByTestId('poster-action-markWatched'));
+    await waitFor(() =>
+      expect(
+        screen.UNSAFE_queryAllByProps({countPill: '✓'}).length,
+      ).toBeGreaterThan(0),
+    );
+    expect(setPlayed).toHaveBeenCalledWith(
+      profile.serverUrl,
+      profile.accessToken,
+      profile.userId,
+      'f1',
+      true,
+    );
+    expect(jest.mocked(getLatestItems).mock.calls).toHaveLength(loads);
+    expect(screen.queryByTestId('poster-action-menu')).toBeNull();
+  });
+
+  it('keeps the menu open and says so when the server refuses', async () => {
+    jest.mocked(setPlayed).mockRejectedValueOnce(new Error('refused'));
+    const {screen, card} = await renderMusicRow(film);
+    hold(card);
+    fireEvent.press(await screen.findByTestId('poster-action-markWatched'));
+    expect(await screen.findByText("Couldn't update. Try again.")).toBeTruthy();
+    expect(screen.getByTestId('poster-action-menu')).toBeTruthy();
+    expect(screen.UNSAFE_queryAllByProps({countPill: '✓'})).toHaveLength(0);
+  });
+
+  it('Back closes the menu and focus returns to the same card', async () => {
+    const {screen, card} = await renderMusicRow(film);
+    hold(card);
+    await screen.findByTestId('poster-action-menu');
+    focusRequests.length = 0;
+    act(() => {
+      backListeners.at(-1)?.();
+    });
+    expect(screen.queryByTestId('poster-action-menu')).toBeNull();
+    await waitFor(() => expect(focusRequests).toContain('home-card-f1'));
+  });
+
+  it("a show's menu offers its next episode", async () => {
+    jest.mocked(getSeriesNextUp).mockResolvedValueOnce({
+      id: 'e1',
+      name: 'Sample Episode',
+      type: 'Episode',
+      parentIndexNumber: 2,
+      indexNumber: 4,
+    } as never);
+    const onPlayItem = jest.fn();
+    const {screen, card} = await renderMusicRow(
+      {id: 's1', name: 'Sample Series', type: 'Series'},
+      {onPlayItem},
+    );
+    hold(card);
+    fireEvent.press(await screen.findByTestId('poster-action-resumeNext'));
+    expect(onPlayItem).toHaveBeenCalledWith(
+      expect.objectContaining({id: 'e1'}),
+      undefined,
+    );
+  });
+
+  it('plays the picked version after remembering it', async () => {
+    const onPlayItem = jest.fn();
+    const {screen, card} = await renderMusicRow(
+      {
+        ...film,
+        mediaSources: [
+          {Id: 'src-a', Name: 'First'},
+          {Id: 'src-b', Name: 'Second'},
+        ],
+      },
+      {onPlayItem},
+    );
+    hold(card);
+    fireEvent.press(await screen.findByTestId('poster-action-version'));
+    fireEvent.press(await screen.findByTestId('version-option-src-b'));
+    await waitFor(() => expect(onPlayItem).toHaveBeenCalled());
+    expect(writeVersionPick).toHaveBeenCalledWith('f1', 'src-b');
+    expect(onPlayItem).toHaveBeenCalledWith(
+      expect.objectContaining({id: 'f1'}),
+      {mediaSourceId: 'src-b'},
     );
   });
 });

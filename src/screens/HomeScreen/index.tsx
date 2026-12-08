@@ -36,9 +36,11 @@ import type {CardFocusTarget} from './HomeCard';
 import {HomeHero} from './HomeHero';
 import {homeBack, HomeState} from './homeFocus';
 import {HomeRow, ROW_PAD_BOTTOM, usesStrip} from './HomeRow';
+import {PosterMenuLayer} from './PosterMenuLayer';
 import type {HomeRowModel} from './rows';
 import type {SeeAllTarget} from './rowStrip';
 import {useHomeContent} from './useHomeContent';
+import {usePosterMenu} from './usePosterMenu';
 
 export interface HomeReadyParts {
   heroReady: 'drawn' | 'none';
@@ -54,7 +56,10 @@ interface HomeScreenProps {
   preferences?: UserPreferences;
   /** Libraries hidden in Astra; defaults to the preferences' list. */
   hiddenLibraryIds?: string[];
-  onPlayItem?: (item: JellyfinMediaItem) => void;
+  onPlayItem?: (
+    item: JellyfinMediaItem,
+    options?: {mediaSourceId?: string; fromStart?: boolean},
+  ) => void;
   onOpenItem?: (item: JellyfinMediaItem) => void;
   onPlayChannel?: (channel: LiveTvChannel, channels: LiveTvChannel[]) => void;
   onSeeAll?: (target: SeeAllTarget) => void;
@@ -89,7 +94,7 @@ export const HomeScreen = ({
 }: HomeScreenProps) => {
   const {focusRail, registerContentReturn} = useContext(ShellContext);
   const {
-    rows,
+    rows: loadedRows,
     programs,
     nextUpIds,
     launchReady,
@@ -170,6 +175,22 @@ export const HomeScreen = ({
   const remembered = useRef(new Map<HomeRowId, number>());
   const pending = useRef<(FocusedCard & {column: number}) | null>(null);
   const launched = useRef<ServerProfile | null>(null);
+
+  const posterMenu = usePosterMenu({
+    serverProfile,
+    rows: loadedRows,
+    play: (item, options) => onPlayItem?.(item, options),
+    openItem: (item) => onOpenItem?.(item),
+    focusCard: (rowId, itemId) =>
+      targets.current.get(rowId)?.get(itemId)?.requestTVFocus?.(),
+  });
+  const rows = posterMenu.rows;
+  const {openMenu} = posterMenu;
+  const openPosterMenu = useCallback(
+    (row: HomeRowModel, item: JellyfinMediaItem) =>
+      openMenu(row, item, targets.current.get(row.id)?.get(item.id) ?? null),
+    [openMenu],
+  );
 
   const requestPendingFocus = useCallback(() => {
     const next = pending.current;
@@ -512,6 +533,7 @@ export const HomeScreen = ({
         onCardBlur={handleCardBlur}
         onActivate={activate}
         onOpenItem={openItem}
+        onPosterMenu={openPosterMenu}
         onSeeAll={seeAll}
         onEdgeLeft={edgeLeft}
         registerCard={registerCard}
@@ -592,6 +614,7 @@ export const HomeScreen = ({
           )}
         </View>
       </Animated.View>
+      <PosterMenuLayer accent={accent} {...posterMenu.layer} />
     </View>
   );
 };
