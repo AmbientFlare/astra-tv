@@ -1,10 +1,10 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 
 /** How long each hero title stays before the next. */
-export const HERO_INTERVAL_MS = 8000;
+export const HERO_INTERVAL_MS = 10_000;
 
 /**
- * Which hero title is showing. Moves on every 8 s while `active`, but only to
+ * Which hero title is showing. Moves on every 10 s while `active`, but only to
  * a title whose art is ready: otherwise it waits on the current one and moves
  * as soon as `markReady` reports the next. A key press (`touch`) restarts the
  * count; going inactive stops it, and coming back resumes on the same title.

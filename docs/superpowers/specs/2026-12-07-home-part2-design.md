@@ -141,8 +141,8 @@ Requests are sized: backdrops at `maxWidth=1280`, `quality=80`; the blurred fill
 
 **Behaviour**
 
-- Advances to the next movie every **8 s** with a ~500 ms crossfade. The next movie's art is prefetched before the switch, so a slow image never shows a blank frame; if it isn't ready, the hero waits on the current movie.
-- Any key press on the hero restarts the 8 s count, so the movie never changes while the user is deciding.
+- Advances to the next movie every **10 s** with a ~500 ms crossfade. The next movie's art is prefetched before the switch, so a slow image never shows a blank frame; if it isn't ready, the hero waits on the current movie.
+- Any key press on the hero restarts the 10 s count, so the movie never changes while the user is deciding.
 - Rotation pauses whenever the hero is not on screen (rows state, another screen, the player, the app in the background) and resumes on the same movie when the hero comes back.
 - After the 10th movie it wraps to the first. The set is not re-picked until the next launch.
 
@@ -309,7 +309,7 @@ Record before-and-after numbers in the PR.
 - **Jest:**
   - hero picking: only visible `movies` and `tvshows` libraries, both types mixed, at most 10, no duplicates, items without art skipped, empty case;
   - hero art choice: backdrop, then Thumb, then wide Primary (aspect ≥ 1.3), then poster-with-fill;
-  - the rotation hook: 8 s advance, restart on key press, pause when hidden, resume on the same movie, wrap after 10, waits when the next art isn't ready;
+  - the rotation hook: 10 s advance, restart on key press, pause when hidden, resume on the same movie, wrap after 10, waits when the next art isn't ready;
   - the row focus model: index clamping, sliver item (none at column 0), See all tile placement and targets, remembered column per row;
   - `library` route `initialSort` and `initialFilters` override restored state for one visit;
   - menu item list: order, Live TV gating, Music present only with a visible music library, Watch Together present, libraries as children (hidden ones excluded, music and playlist libraries not repeated), no Tailscale item;
@@ -338,7 +338,7 @@ Record before-and-after numbers in the PR.
 - Hidden libraries are also left out of Search, not only Home and the menu.
 - Recently Added Music shows albums, on square cards, after the TV row.
 - Poster-only hero art uses a blurred copy of the poster for the fill, not a blurhash (no new dependency).
-- Right on the hero steps to the next title; any key press restarts the 8 s count.
+- Right on the hero steps to the next title; any key press restarts the 10 s count.
 - Back from any row returns to the hero.
 - Rows use a plain background (no backdrop following focus), so the details under the card do the work.
 - Episodes use their series poster in the narrow cases.
