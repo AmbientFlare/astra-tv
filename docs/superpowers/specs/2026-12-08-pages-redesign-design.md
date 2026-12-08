@@ -140,10 +140,11 @@ focused.
 - Season pills show an unplayed count, or a check mark when fully watched.
 - Episode thumbnail row: watched episodes get a check mark and faded
   picture; the one in progress gets a progress bar.
-- Focusing an episode shows, right under it, one info line (S2 · E6,
-  length, air date, star rating, "Ends at") and a 2-line synopsis. This
-  replaces the separate episode page. The top of the page stays on the
-  series (builder's call; Levi asked for the synopsis under the episode).
+- Focusing an episode swaps the top of the page to that episode: the show's
+  logo kept small, "SEASON 2 · EPISODE 6", the episode name, one info line
+  (length, air date, star rating, "Ends at"), quality badges and a 3-line
+  synopsis. Moving up to the buttons brings back the series description.
+  This replaces the separate episode page (Levi, 2026-12-08).
 - Select on an episode: one version plays at once; several open the version
   picker. Long press / Menu opens the poster pop-up.
 - Cast & Crew follows focus: on an episode it shows that episode's directors
