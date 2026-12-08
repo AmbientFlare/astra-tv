@@ -131,6 +131,8 @@ const USER_PREFERENCES_KEY = 'astra.userPreferences.v1';
 const PLAYBACK_PREFS_KEY = 'astra.playbackPrefs.v1';
 const SERIES_TRACK_PICKS_KEY = 'astra.seriesTrackPicks.v1';
 const SERIES_TRACK_PICKS_LIMIT = 200;
+const VERSION_PICKS_KEY = 'astra.versionPicks.v1';
+const VERSION_PICKS_LIMIT = 200;
 
 const emptyConfig: ServerProfilesConfig = {
   version: 1,
@@ -751,6 +753,44 @@ export const rememberSeriesTrackPick = async (
     .slice(0, SERIES_TRACK_PICKS_LIMIT);
   await AsyncStorage.setItem(
     SERIES_TRACK_PICKS_KEY,
+    JSON.stringify(Object.fromEntries(kept)),
+  );
+};
+
+type StoredVersionPicks = Record<
+  string,
+  {mediaSourceId: string; updatedAt: number}
+>;
+
+const readVersionPicks = async (): Promise<StoredVersionPicks> => {
+  try {
+    const parsed = JSON.parse(
+      (await AsyncStorage.getItem(VERSION_PICKS_KEY)) ?? '{}',
+    );
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+/** The media source last chosen for a title, if any. */
+export const readVersionPick = async (
+  itemId: string,
+): Promise<string | undefined> =>
+  (await readVersionPicks())[itemId]?.mediaSourceId || undefined;
+
+/** Remembers which version of a title was picked. Only the newest titles are kept. */
+export const writeVersionPick = async (
+  itemId: string,
+  mediaSourceId: string,
+): Promise<void> => {
+  const picks = await readVersionPicks();
+  picks[itemId] = {mediaSourceId, updatedAt: Date.now()};
+  const kept = Object.entries(picks)
+    .sort(([, a], [, b]) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+    .slice(0, VERSION_PICKS_LIMIT);
+  await AsyncStorage.setItem(
+    VERSION_PICKS_KEY,
     JSON.stringify(Object.fromEntries(kept)),
   );
 };
