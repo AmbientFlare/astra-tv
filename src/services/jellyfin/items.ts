@@ -384,8 +384,10 @@ export const getItemsByPerson = (
   accessToken: string,
   userId: string,
   personId: string,
+  parentId?: string,
 ) =>
   getItemCollection(serverUrl, accessToken, `/Users/${userId}/Items`, {
+    ParentId: parentId,
     PersonIds: personId,
     Recursive: true,
     IncludeItemTypes: 'Movie,Series,Episode',
