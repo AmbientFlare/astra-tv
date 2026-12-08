@@ -768,4 +768,14 @@ export const it: Messages = {
   'player.sleepResume':
     'Il punto è salvato. Premi Play o Seleziona per continuare a guardare, o Indietro per uscire.',
   'version.fallbackName': 'Versione {n}',
+  'poster.resume': 'Resume · {time} left',
+  'poster.play': 'Play',
+  'poster.restart': 'Play from beginning',
+  'poster.markWatched': 'Mark as watched',
+  'poster.markUnwatched': 'Mark as unwatched',
+  'poster.favorite': 'Add to Favorites',
+  'poster.unfavorite': 'Remove from Favorites',
+  'poster.details': 'Details',
+  'poster.version': 'Play another version…',
+  'poster.resumeNext': 'Resume S{season} · E{episode}',
 };

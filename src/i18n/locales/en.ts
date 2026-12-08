@@ -752,6 +752,16 @@ export const en = {
   'player.sleepResume':
     'Your place is saved. Press Play or Select to keep watching, or Back to leave.',
   'version.fallbackName': 'Version {n}',
+  'poster.resume': 'Resume · {time} left',
+  'poster.play': 'Play',
+  'poster.restart': 'Play from beginning',
+  'poster.markWatched': 'Mark as watched',
+  'poster.markUnwatched': 'Mark as unwatched',
+  'poster.favorite': 'Add to Favorites',
+  'poster.unfavorite': 'Remove from Favorites',
+  'poster.details': 'Details',
+  'poster.version': 'Play another version…',
+  'poster.resumeNext': 'Resume S{season} · E{episode}',
   // @@END
 } as const;
 

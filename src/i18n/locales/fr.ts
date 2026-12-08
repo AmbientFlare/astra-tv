@@ -775,4 +775,14 @@ export const fr: Messages = {
   'player.sleepResume':
     'Votre position est enregistrée. Appuyez sur Lecture ou Sélection pour continuer, ou sur Retour pour quitter.',
   'version.fallbackName': 'Version {n}',
+  'poster.resume': 'Resume · {time} left',
+  'poster.play': 'Play',
+  'poster.restart': 'Play from beginning',
+  'poster.markWatched': 'Mark as watched',
+  'poster.markUnwatched': 'Mark as unwatched',
+  'poster.favorite': 'Add to Favorites',
+  'poster.unfavorite': 'Remove from Favorites',
+  'poster.details': 'Details',
+  'poster.version': 'Play another version…',
+  'poster.resumeNext': 'Resume S{season} · E{episode}',
 };
