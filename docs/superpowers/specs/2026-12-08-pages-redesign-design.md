@@ -139,8 +139,11 @@ focused.
   Trailer.
 - Season pills show an unplayed count, or a check mark when fully watched.
 - Episode thumbnail row: watched episodes get a check mark and faded
-  picture; the one in progress gets a progress bar. Focusing an episode
-  swaps the top of the page to that episode's details.
+  picture; the one in progress gets a progress bar.
+- Focusing an episode shows, right under it, one info line (S2 · E6,
+  length, air date, star rating, "Ends at") and a 2-line synopsis. This
+  replaces the separate episode page. The top of the page stays on the
+  series (builder's call; Levi asked for the synopsis under the episode).
 - Select on an episode: one version plays at once; several open the version
   picker. Long press / Menu opens the poster pop-up.
 - Cast & Crew follows focus: on an episode it shows that episode's directors
@@ -180,15 +183,18 @@ into `use*.ts` hooks, layout pieces into components, and pure logic into
 `ItemDetailScreen/index.tsx` (823) and `EpisodeDetailScreen/index.tsx` (641)
 are broken up this way as each page is redone.
 
-## Calls made in writing this up (Levi to check)
+## Calls made in writing this up
 
+Confirmed by Levi:
 - Episode "Details" (from the pop-up, Home or search) opens the series page
   with that episode focused. The separate episode page is retired.
 - Random episode picks from the whole series; Shuffle plays the series in
   random order.
-- The A–Z bar shows only when sorting by Name.
-- No minimum-star-rating filter for now (offered, never answered).
 - Trailer keeps today's behaviour (local trailer first, else remote).
+
+Standing unless Levi objects:
+- The A–Z bar shows only when sorting by Name.
+- No minimum-star-rating filter for now.
 - Select on a library or search poster opens its page, as today.
 
 ## Left to the builder
