@@ -82,8 +82,6 @@ reconsider for a page only if it stutters on the stick.
 - Menu while focused emits `onLongPress`.
 - It emits focus/blur so JS can scale the poster, and passes through every
   other key.
-- A JS fallback (`Pressable` with press only) is used when the native view
-  is unavailable, as the other native views do.
 
 **Poster action pop-up** (`src/components/posterActions/`): a small glass
 panel beside the poster. The rest of the page dims and the poster stays
