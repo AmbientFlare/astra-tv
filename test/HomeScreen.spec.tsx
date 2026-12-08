@@ -1,5 +1,5 @@
 import React, {useEffect, useRef} from 'react';
-import {Animated, Dimensions, FlatList, View} from 'react-native';
+import {Animated, View} from 'react-native';
 import {act, fireEvent, render, waitFor} from '@testing-library/react-native';
 import {useTVEventHandler} from '@amazon-devices/react-native-kepler';
 import {HomeScreen} from '../src/screens/HomeScreen';
@@ -225,38 +225,68 @@ describe('the hero and the rows', () => {
     timing.mockRestore();
   });
 
-  it('keeps the focused row at the top after the row above it shrinks', async () => {
-    const scrolls = jest.spyOn(FlatList.prototype, 'scrollToIndex');
-    const {screen} = renderHome([film('h1')]);
+  // Down from the hero to Row 1, then on to each row after it in turn.
+  const walkDown = async (screen: ReturnType<typeof render>, ids: string[]) => {
     const pill = await screen.findByTestId('home-hero-more-info');
     fireEvent(pill, 'focus');
-    press('down');
-    fireEvent(pill, 'blur');
-    const row1 = screen.getByTestId('row-wide-continue');
-    fireEvent(row1, 'focus');
-    press('down');
-    fireEvent(row1, 'blur');
-    fireEvent(await screen.findByTestId('row-wide-latestMovies'), 'focus');
-    scrolls.mockClear();
-    // Row 1 drops its details once focus leaves it, after the list has
-    // already scrolled: Row 2 has to be put back at the top.
-    fireEvent(screen.getByTestId('home-row-slot-continue'), 'layout', {
-      nativeEvent: {layout: {x: 0, y: 0, width: 800, height: 180}},
+    let from = pill;
+    for (const id of ids) {
+      press('down');
+      fireEvent(from, 'blur');
+      const card = await screen.findByTestId(`row-wide-${id}`);
+      fireEvent(card, 'focus');
+      from = card;
+    }
+  };
+  const threeRows = {
+    libraries: [
+      ...films,
+      {id: 'L2', name: 'Shows', type: 'tvshows'},
+    ] as JellyfinLibrary[],
+    preferences: {
+      ...defaultUserPreferences,
+      homeRows: [...homeRows, {id: 'latestShows' as const, visible: true}],
+    },
+  };
+  // The rows the screen lays out, top to bottom, and which sit above it.
+  const slots = (screen: ReturnType<typeof render>) =>
+    screen.UNSAFE_root.findAll(
+      (node) =>
+        typeof node.type === 'string' &&
+        /^home-row-slot-/.test(node.props.testID ?? ''),
+    ).map((node) => {
+      const style = Object.assign({}, ...[node.props.style].flat());
+      const id = node.props.testID.replace('home-row-slot-', '');
+      return style.bottom === '100%' ? `above:${id}` : id;
     });
-    expect(scrolls).toHaveBeenCalledWith(
-      expect.objectContaining({index: 1, viewPosition: 0}),
+
+  it('puts the focused row at the top with only the next row below it', async () => {
+    const {screen} = renderHome([film('h1')], threeRows);
+    await screen.findByTestId('row-wide-latestMovies');
+    // Under the hero: Row 1 and the row below it, nothing more.
+    expect(slots(screen)).toEqual(['continue', 'latestMovies']);
+    await walkDown(screen, ['continue', 'latestMovies']);
+    // Row 2 takes Row 1's place; Row 1 waits just above, off screen.
+    await waitFor(() =>
+      expect(slots(screen)).toEqual([
+        'above:continue',
+        'latestMovies',
+        'latestShows',
+      ]),
     );
-    scrolls.mockRestore();
   });
 
-  it('leaves room below the last row so it can sit at the top too', async () => {
-    const {screen} = renderHome([film('h1')]);
-    await screen.findByTestId('row-wide-latestMovies');
-    const footer = screen.getByTestId('home-list-footer');
-    // A full list height: whatever row is focused can scroll to the top.
-    expect([footer.props.style].flat()).toContainEqual({
-      height: Dimensions.get('window').height - 48,
-    });
+  it('keeps the last row at the top with empty space below it', async () => {
+    const {screen} = renderHome([film('h1')], threeRows);
+    await walkDown(screen, ['continue', 'latestMovies', 'latestShows']);
+    await waitFor(() =>
+      expect(slots(screen)).toEqual(['above:latestMovies', 'latestShows']),
+    );
+    // Down from the last row goes nowhere.
+    focusRequests.length = 0;
+    press('down');
+    expect(focusRequests).toEqual([]);
+    expect(slots(screen)).toEqual(['above:latestMovies', 'latestShows']);
   });
 
   it('goes back to the hero from Row 2, and asks to exit from the hero', async () => {
@@ -294,8 +324,6 @@ describe('the hero and the rows', () => {
     );
     const pill = await screen.findByTestId('home-hero-more-info');
     const row2 = await screen.findByTestId('row-wide-latestMovies');
-    const row3 = await screen.findByTestId('row-wide-latestShows');
-    const row3Label = row3.props.accessibilityLabel;
     fireEvent(pill, 'blur');
     fireEvent(row2, 'focus');
     // Right across the 20 cards onto the See all tile.
@@ -314,11 +342,7 @@ describe('the hero and the rows', () => {
     // Key handlers run in no set order on the device: Home itself must not
     // also act on the Down, which would move Row 3 to the stale column.
     expect(focusRequests).not.toContain('row-wide-latestShows');
-    // The wide spot's label trails a column change by DETAILS_DELAY_MS.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
-    expect(
-      screen.getByTestId('row-wide-latestShows').props.accessibilityLabel,
-    ).toBe(row3Label);
+    expect(focusRequests).not.toContain('row-wide-latestMovies');
   });
 
   it('starts on Row 1 card 1 and reports no hero when there are no titles', async () => {

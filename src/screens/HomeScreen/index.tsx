@@ -8,7 +8,6 @@ import React, {
 } from 'react';
 import {Animated, StyleSheet, View, useWindowDimensions} from 'react-native';
 import {useTVEventHandler} from '@amazon-devices/react-native-kepler';
-import {FlashList, FlashListRef, ListRenderItem} from '@shopify/flash-list';
 import {HERO_HEIGHT, RAIL_COLLAPSED} from '@astra/home-native';
 import {LoadingOrError} from '../../components/LoadingOrError';
 import {NOTICE_ENABLED} from '../../config/app';
@@ -70,7 +69,6 @@ interface FocusedCard {
 }
 
 const NO_LIBRARIES: JellyfinLibrary[] = [];
-const keyExtractor = (row: HomeRowModel) => row.id;
 /** The focused row's top sits this far below the safe top. */
 const ROW_TOP_GAP = 16;
 const SHIFT_MS = 250;
@@ -159,11 +157,13 @@ export const HomeScreen = ({
   );
 
   const pill = useRef<View | null>(null);
-  const list = useRef<FlashListRef<HomeRowModel>>(null);
   const targets = useRef(new Map<HomeRowId, Map<string, CardFocusTarget>>());
   const rowScrolls = useRef(new Map<HomeRowId, (column: number) => void>());
   const focused = useRef<FocusedCard | null>(null);
+  // Home shows two rows at a time: the focused one at the top and the one
+  // below it. The row above waits just off screen for Up.
   const anchoredRow = useRef(-1);
+  const [topRow, setTopRow] = useState(0);
   const contentFocused = useRef(false);
   const remembered = useRef(new Map<HomeRowId, number>());
   const pending = useRef<(FocusedCard & {column: number}) | null>(null);
@@ -219,21 +219,8 @@ export const HomeScreen = ({
   );
 
   const scrollToRow = useCallback((index: number) => {
-    // The list's top is the focused row's anchor.
-    list.current?.scrollToIndex({index, animated: false, viewPosition: 0});
     anchoredRow.current = index;
-  }, []);
-
-  // Only the focused row shows details, so a row changes height as focus
-  // leaves it, after the list scrolled on the old layout. Re-anchor then.
-  const reanchor = useCallback(() => {
-    if (modeRef.current === 'rows' && anchoredRow.current >= 0) {
-      list.current?.scrollToIndex({
-        index: anchoredRow.current,
-        animated: false,
-        viewPosition: 0,
-      });
-    }
+    setTopRow(index);
   }, []);
 
   useEffect(() => {
@@ -268,8 +255,8 @@ export const HomeScreen = ({
   const focusHero = useCallback(() => {
     setMode('hero');
     pending.current = null;
-    list.current?.scrollToOffset({offset: 0, animated: false});
     anchoredRow.current = -1;
+    setTopRow(0);
     requestAnimationFrame(() =>
       (pill.current as CardFocusTarget | null)?.requestTVFocus?.(),
     );
@@ -494,8 +481,11 @@ export const HomeScreen = ({
     [byChannelId, onPlayChannel, onPlayItem, openItem, programs],
   );
 
-  const renderRow: ListRenderItem<HomeRowModel> = ({item, index}) => (
-    <View testID={`home-row-slot-${item.id}`} onLayout={reanchor}>
+  const renderRow = (item: HomeRowModel, index: number) => (
+    <View
+      key={item.id}
+      testID={`home-row-slot-${item.id}`}
+      style={index < topRow ? styles.rowAbove : null}>
       <HomeRow
         row={item}
         preferredItemId={
@@ -569,33 +559,28 @@ export const HomeScreen = ({
         ) : null}
         <View
           style={[
+            styles.rows,
             {height: listHeight},
             hasHero ? null : styles.listWithoutHero,
           ]}>
-          <FlashList
-            ref={list}
-            data={rows}
-            renderItem={renderRow}
-            keyExtractor={keyExtractor}
-            drawDistance={340}
-            showsVerticalScrollIndicator={false}
-            maintainVisibleContentPosition={{disabled: true}}
-            ListFooterComponent={
-              <View testID="home-list-footer" style={{height: listHeight}} />
-            }
-            ListEmptyComponent={
-              <LoadingOrError
-                emptyText={t('home.noLibraries')}
-                errorText={error}
-                hasTVPreferredFocus={Boolean(error)}
-                isEmpty={!isLoading && !error}
-                isLoading={isLoading}
-                loadingText={t('app.loading')}
-                onRetry={retry}
-                testID="home-libraries"
-              />
-            }
-          />
+          {rows.length ? (
+            rows
+              .slice(Math.max(0, topRow - 1), topRow + 2)
+              .map((row, offset) =>
+                renderRow(row, Math.max(0, topRow - 1) + offset),
+              )
+          ) : (
+            <LoadingOrError
+              emptyText={t('home.noLibraries')}
+              errorText={error}
+              hasTVPreferredFocus={Boolean(error)}
+              isEmpty={!isLoading && !error}
+              isLoading={isLoading}
+              loadingText={t('app.loading')}
+              onRetry={retry}
+              testID="home-libraries"
+            />
+          )}
         </View>
       </Animated.View>
     </View>
@@ -604,5 +589,8 @@ export const HomeScreen = ({
 
 const styles = StyleSheet.create({
   screen: {flex: 1, backgroundColor: colors.surface.screen},
+  rows: {overflow: 'hidden'},
   listWithoutHero: {marginTop: ROW_TOP_GAP},
+  // Just above the top of the rows, clipped, ready for Up.
+  rowAbove: {position: 'absolute', left: 0, right: 0, bottom: '100%'},
 });
