@@ -161,6 +161,15 @@ describe('token placement on JSON requests', () => {
     expect(url.searchParams.get('SortBy')).toBe('Random');
   });
 
+  it('sends no 4K filter while the 4K button is off, so nothing is hidden', async () => {
+    // Is4K=false asks Jellyfin to leave 4K out, and a real server answered it
+    // with an empty Movies library.
+    await getItemsPage(session.serverUrl, session.accessToken, 'lib', 'user', {
+      is4K: false,
+    });
+    expect(requests()[0].url.searchParams.has('Is4K')).toBe(false);
+  });
+
   it('still carries both spellings on artwork URLs, which have no headers', async () => {
     fetchMock.mockImplementationOnce(async () => ({
       ok: true,

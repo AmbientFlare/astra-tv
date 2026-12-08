@@ -169,7 +169,9 @@ export const getItemsPage = async (
       ImageTypeLimit: 1,
       EnableImageTypes: `${options.imageType ?? 'Primary'},Backdrop`,
       Filters: options.filters?.join(','),
-      Is4K: options.is4K,
+      // Off means "no filter", not "not 4K". Is4K=false asks the server to
+      // leave 4K out, and a real server answered it with an empty library.
+      Is4K: options.is4K ? true : undefined,
       NameLessThan: options.nameLessThan,
       GenreIds: options.genreIds?.length
         ? options.genreIds.join(',')
