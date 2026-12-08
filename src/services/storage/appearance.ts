@@ -58,8 +58,8 @@ const defaultRows = (): HomeRowSetting[] =>
       'onNow',
       'latestMovies',
       'latestShows',
-      'latestMusic',
       'favorites',
+      'latestMusic',
     ] as const
   ).map((id) => ({id, visible: true}));
 
@@ -110,24 +110,11 @@ const validRows = (value: unknown): HomeRowSetting[] => {
   return rows.some(({id}) => id === 'latestMusic') ? rows : withMusic(rows);
 };
 
-/**
- * A list saved before Recently Added Music existed gets it, visible, after
- * its last Recently Added row, or at the end when it has none.
- */
-const withMusic = (rows: HomeRowSetting[]): HomeRowSetting[] => {
-  let last = -1;
-  rows.forEach(({id}, index) => {
-    if (id.startsWith('latest')) {
-      last = index;
-    }
-  });
-  const at = last < 0 ? rows.length : last + 1;
-  return [
-    ...rows.slice(0, at),
-    {id: 'latestMusic', visible: true},
-    ...rows.slice(at),
-  ];
-};
+/** A list saved before Recently Added Music existed gets it, visible, last. */
+const withMusic = (rows: HomeRowSetting[]): HomeRowSetting[] => [
+  ...rows,
+  {id: 'latestMusic', visible: true},
+];
 
 const fromLegacy = (stored: LegacyHomePrefs): Partial<AppearancePrefs> => {
   const s = stored.homeSections ?? {};

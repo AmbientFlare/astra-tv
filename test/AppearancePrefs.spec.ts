@@ -32,12 +32,12 @@ describe('migrateAppearance', () => {
       'onNow',
       'latestMovies',
       'latestShows',
-      'latestMusic',
       'favorites',
+      'latestMusic',
     ]);
   });
 
-  it('adds Recently Added Music after the last latest row of a saved list', () => {
+  it('adds Recently Added Music at the end of a saved list', () => {
     const p = migrateAppearance({
       appearanceMigrated: true,
       homeRows: [
@@ -51,8 +51,8 @@ describe('migrateAppearance', () => {
       {id: 'continue', visible: true},
       {id: 'favorites', visible: false},
       {id: 'latestShows', visible: true},
-      {id: 'latestMusic', visible: true},
       {id: 'pin:x', visible: true},
+      {id: 'latestMusic', visible: true},
     ]);
   });
 
