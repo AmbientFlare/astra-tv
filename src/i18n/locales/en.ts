@@ -506,6 +506,8 @@ export const en = {
   'search.placeholder': 'Movie, show, or episode',
   'search.searching': 'Searching...',
   'search.noResults': 'No results.',
+  'search.space': 'Space',
+  'search.clear': 'Clear',
   'search.category.movies': 'Movies',
   'search.category.shows': 'TV Shows',
   'search.category.episodes': 'Episodes',

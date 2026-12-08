@@ -514,6 +514,8 @@ export const es: Messages = {
   'search.placeholder': 'Película, serie o episodio',
   'search.searching': 'Buscando...',
   'search.noResults': 'Sin resultados.',
+  'search.space': 'Espacio',
+  'search.clear': 'Borrar',
   'search.category.movies': 'Películas',
   'search.category.shows': 'Series',
   'search.category.episodes': 'Episodios',
