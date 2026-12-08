@@ -1,8 +1,9 @@
 import React, {useEffect, useRef} from 'react';
-import {Animated, View} from 'react-native';
+import {Animated, Dimensions, View} from 'react-native';
 import {act, fireEvent, render, waitFor} from '@testing-library/react-native';
 import {useTVEventHandler} from '@amazon-devices/react-native-kepler';
 import {HomeScreen} from '../src/screens/HomeScreen';
+import {ROW_PAD_BOTTOM} from '../src/screens/HomeScreen/HomeRow';
 import {getRandomTitles} from '../src/services/jellyfin/itemCollections';
 import {
   getLatestItems,
@@ -257,23 +258,44 @@ describe('the hero and the rows', () => {
     ).map((node) => {
       const style = Object.assign({}, ...[node.props.style].flat());
       const id = node.props.testID.replace('home-row-slot-', '');
-      return style.bottom === '100%' ? `above:${id}` : id;
+      if (style.bottom === '100%') {
+        return `above:${id}`;
+      }
+      // The row below hangs its empty bottom padding past the screen's
+      // edge, so its cards end on the edge itself.
+      return style.position === 'absolute' && style.bottom === -ROW_PAD_BOTTOM
+        ? `bottom:${id}`
+        : id;
     });
 
   it('puts the focused row at the top with only the next row below it', async () => {
     const {screen} = renderHome([film('h1')], threeRows);
     await screen.findByTestId('row-wide-latestMovies');
     // Under the hero: Row 1 and the row below it, nothing more.
-    expect(slots(screen)).toEqual(['continue', 'latestMovies']);
+    expect(slots(screen)).toEqual(['continue', 'bottom:latestMovies']);
     await walkDown(screen, ['continue', 'latestMovies']);
-    // Row 2 takes Row 1's place; Row 1 waits just above, off screen.
+    // Row 2 takes Row 1's place; Row 1 waits just above, off screen. The
+    // next row sits on the screen's bottom edge, leaving the middle to the
+    // details.
     await waitFor(() =>
       expect(slots(screen)).toEqual([
         'above:continue',
         'latestMovies',
-        'latestShows',
+        'bottom:latestShows',
       ]),
     );
+  });
+
+  it('runs the rows down to the bottom edge of the screen', async () => {
+    const {screen} = renderHome([film('h1')], threeRows);
+    await screen.findByTestId('row-wide-latestMovies');
+    const style = Object.assign(
+      {},
+      ...[screen.getByTestId('home-rows').props.style].flat(),
+    );
+    // The rows start SAFE_Y + ROW_TOP_GAP (32 dp) from the top once the
+    // hero lifts away, and end at the screen's edge rather than its margin.
+    expect(style.height).toBe(Dimensions.get('window').height - 32);
   });
 
   it('keeps the last row at the top with empty space below it', async () => {

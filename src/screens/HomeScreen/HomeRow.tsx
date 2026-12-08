@@ -277,8 +277,11 @@ const CardRow = function CardRow({
   );
 };
 
+/** The empty space under a row's cards. */
+export const ROW_PAD_BOTTOM = 5;
+
 const styles = StyleSheet.create({
-  row: {paddingTop: 4, paddingBottom: 5},
+  row: {paddingTop: 4, paddingBottom: ROW_PAD_BOTTOM},
   heading: {
     color: colors.text.primary,
     fontSize: 17,

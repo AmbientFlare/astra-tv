@@ -53,8 +53,9 @@ export interface AstraStageProps {
   style?: StyleProp<ViewStyle>;
 }
 
-/** Full-bleed from the top, about half the screen; Row 1 fills the rest. */
-export const HERO_HEIGHT = 300;
+/** Full-bleed from the top, about two thirds of the screen: Row 1 fills the
+ * rest, and the row after it stays out of sight below. */
+export const HERO_HEIGHT = 356;
 /** The More Info pill's distance from the hero's bottom edge; the native text
  * block ends 14 dp above the 40 dp pill. */
 export const HERO_PILL_BOTTOM = 24;

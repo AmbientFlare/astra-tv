@@ -35,7 +35,7 @@ import {HomePosition, launchFocus, verticalTarget} from './focus';
 import type {CardFocusTarget} from './HomeCard';
 import {HomeHero} from './HomeHero';
 import {homeBack, HomeState} from './homeFocus';
-import {HomeRow, usesStrip} from './HomeRow';
+import {HomeRow, ROW_PAD_BOTTOM, usesStrip} from './HomeRow';
 import type {HomeRowModel} from './rows';
 import type {SeeAllTarget} from './rowStrip';
 import {useHomeContent} from './useHomeContent';
@@ -127,7 +127,9 @@ export const HomeScreen = ({
   const heroTop = -SAFE_Y;
   const rowsShift = ROW_TOP_GAP - (heroTop + HERO_HEIGHT);
   const {height: windowHeight} = useWindowDimensions();
-  const listHeight = windowHeight - SAFE_Y * 2 - ROW_TOP_GAP;
+  // The rows run to the screen's bottom edge, where the row after the focused
+  // one sits, leaving the middle to the details.
+  const listHeight = windowHeight - SAFE_Y - ROW_TOP_GAP;
 
   const [mode, setModeState] = useState<HomeState>('hero');
   const modeRef = useRef<HomeState>('hero');
@@ -485,7 +487,13 @@ export const HomeScreen = ({
     <View
       key={item.id}
       testID={`home-row-slot-${item.id}`}
-      style={index < topRow ? styles.rowAbove : null}>
+      style={
+        index < topRow
+          ? styles.rowAbove
+          : index > topRow
+          ? styles.rowBelow
+          : null
+      }>
       <HomeRow
         row={item}
         preferredItemId={
@@ -558,6 +566,7 @@ export const HomeScreen = ({
           </Animated.View>
         ) : null}
         <View
+          testID="home-rows"
           style={[
             styles.rows,
             {height: listHeight},
@@ -593,4 +602,12 @@ const styles = StyleSheet.create({
   listWithoutHero: {marginTop: ROW_TOP_GAP},
   // Just above the top of the rows, clipped, ready for Up.
   rowAbove: {position: 'absolute', left: 0, right: 0, bottom: '100%'},
+  // On the screen's bottom edge; under the hero it is out of sight.
+  // Its empty bottom padding hangs past the edge: the cards end on it.
+  rowBelow: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: -ROW_PAD_BOTTOM,
+  },
 });

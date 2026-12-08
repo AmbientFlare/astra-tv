@@ -77,7 +77,7 @@ constexpr float kNoticeBodyFont = 8.5f;
 constexpr int kFadeMs = 220;
 // Hero (§5.2). The More Info pill is React Native: it sits kHeroPillBottom
 // above the hero's bottom edge, and the text block ends kHeroPillGap above it.
-constexpr float kHeroHeight = 300.0f;
+constexpr float kHeroHeight = 356.0f;
 constexpr float kHeroPillBottom = 24.0f;
 constexpr float kHeroPillH = 40.0f;
 constexpr float kHeroPillGap = 14.0f;

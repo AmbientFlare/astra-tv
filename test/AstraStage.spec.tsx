@@ -53,10 +53,10 @@ describe('stageHeight', () => {
     expect(stageHeight('strip')).toBe(40);
   });
 
-  it('gives the hero 300 dp, about half the screen, less any notice band above it', () => {
-    expect(stageHeight('hero')).toBe(300);
-    expect(stageHeight('hero', 60)).toBe(240);
-    expect(HERO_HEIGHT).toBe(300);
+  it('gives the hero 356 dp, tall enough that only Row 1 fits below it, less any notice band above it', () => {
+    expect(stageHeight('hero')).toBe(356);
+    expect(stageHeight('hero', 60)).toBe(296);
+    expect(HERO_HEIGHT).toBe(356);
   });
 
   it('keeps the More Info pill 24 dp above the hero bottom, where the native text block ends above it', () => {
