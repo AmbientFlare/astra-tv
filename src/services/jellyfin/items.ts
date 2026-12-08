@@ -327,29 +327,56 @@ export const getPerson = async (
   const baseUrl = normalizeServerUrl(serverUrl);
   const personKey = personName || personId;
   const person = await getJson<{
-    DateCreated?: string;
+    EndDate?: string;
     Id?: string;
+    ImageTags?: {Primary?: string};
     Name?: string;
     Overview?: string;
     PremiereDate?: string;
+    ProductionLocations?: string[];
     UserData?: {IsFavorite?: boolean};
-  }>(buildUrl(baseUrl, `/Persons/${personKey}`), {
-    headers: getAuthHeaders(accessToken),
-  });
+  }>(
+    buildUrl(baseUrl, `/Persons/${personKey}`, {
+      Fields: 'ProductionLocations,EndDate,ImageTags',
+    }),
+    {headers: getAuthHeaders(accessToken)},
+  );
   const resolvedId = person.Id ?? personId;
+  const hasImage = Boolean(person.ImageTags?.Primary);
 
   return {
-    birthDate: person.PremiereDate ?? person.DateCreated,
+    birthDate: person.PremiereDate,
+    birthPlace: person.ProductionLocations?.[0],
+    deathDate: person.EndDate,
+    hasImage,
     id: resolvedId,
-    imageUrl: buildUrl(baseUrl, `/Items/${resolvedId}/Images/Primary`, {
-      fillWidth: 420,
-      quality: 90,
-      ...tokenQuery(accessToken),
-    }),
+    imageUrl: hasImage
+      ? buildUrl(baseUrl, `/Items/${resolvedId}/Images/Primary`, {
+          fillWidth: 420,
+          quality: 90,
+          ...tokenQuery(accessToken),
+        })
+      : undefined,
     isFavorite: person.UserData?.IsFavorite,
     name: person.Name ?? personName ?? 'Unknown',
     overview: person.Overview,
   };
+};
+
+export const refreshPerson = async (
+  serverUrl: string,
+  accessToken: string,
+  personId: string,
+) => {
+  const baseUrl = normalizeServerUrl(serverUrl);
+  await getJson(
+    buildUrl(baseUrl, `/Items/${personId}/Refresh`, {
+      MetadataRefreshMode: 'FullRefresh',
+      ImageRefreshMode: 'FullRefresh',
+      ReplaceAllMetadata: false,
+    }),
+    {method: 'POST', headers: getAuthHeaders(accessToken)},
+  );
 };
 
 export const getItemsByPerson = (

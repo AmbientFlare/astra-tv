@@ -36,6 +36,7 @@ export const searchPeople = async (
     .map((person) => ({
       id: person.Id ?? '',
       name: person.Name ?? '',
+      hasImage: Boolean(person.ImageTags?.Primary),
       overview: person.Overview,
       imageUrl:
         person.Id && person.ImageTags?.Primary

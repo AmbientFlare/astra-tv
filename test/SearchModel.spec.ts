@@ -7,7 +7,7 @@ import {
 } from '../src/screens/SearchScreen/searchModel';
 
 const media = (id: string, type: string) => ({id, name: id, type});
-const person = {id: 'p', name: 'Person'};
+const person = {id: 'p', name: 'Person', hasImage: false};
 const channel = {id: 'c', name: 'Channel', isFavorite: false};
 
 describe('searchModel', () => {

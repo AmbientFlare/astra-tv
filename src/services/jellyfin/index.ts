@@ -64,6 +64,7 @@ export {getMediaSegments} from './items';
 export {getLatestItems} from './itemCollections';
 export {getSimilarItems} from './itemCollections';
 export {getPerson} from './items';
+export {refreshPerson} from './items';
 export {getItemsByPerson} from './items';
 export {searchItems} from './items';
 export {getItemDetails} from './items';

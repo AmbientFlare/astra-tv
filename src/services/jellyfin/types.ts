@@ -29,6 +29,9 @@ export interface JellyfinLibrary {
 
 export interface JellyfinPerson {
   birthDate?: string;
+  birthPlace?: string;
+  deathDate?: string;
+  hasImage: boolean;
   id: string;
   imageUrl?: string;
   isFavorite?: boolean;
