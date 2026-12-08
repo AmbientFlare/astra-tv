@@ -171,6 +171,21 @@ describe('the hero and the rows', () => {
     expect(pill.props.accessibilityLabel).toContain(opened.name);
   });
 
+  it('keeps Left and Right on the pill so the hero handles them itself', async () => {
+    const {screen} = renderHome([film('h1'), film('h2')]);
+    const pill = await screen.findByTestId('home-hero-more-info');
+    // Without a trap the TV's own focus search also moves focus sideways,
+    // off the hero and into a row, while the hero turns its page.
+    let guide = pill.parent;
+    while (guide && guide.props.trapFocusRight === undefined) {
+      guide = guide.parent;
+    }
+    expect(guide?.props).toMatchObject({
+      trapFocusLeft: true,
+      trapFocusRight: true,
+    });
+  });
+
   it('moves Down to Row 1 and Up from Row 1 back to the pill', async () => {
     const {screen} = renderHome([film('h1')]);
     const pill = await screen.findByTestId('home-hero-more-info');

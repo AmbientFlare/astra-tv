@@ -6,7 +6,10 @@
  */
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {AppState, Image, Pressable, StyleSheet, Text, View} from 'react-native';
-import {useTVEventHandler} from '@amazon-devices/react-native-kepler';
+import {
+  TVFocusGuideView,
+  useTVEventHandler,
+} from '@amazon-devices/react-native-kepler';
 import {
   AstraStage,
   HERO_HEIGHT,
@@ -158,46 +161,52 @@ export const HomeHero = React.memo(function HomeHero({
         textInset={textInset}
         onFullyDrawn={onFullyDrawn}
       />
-      <Pressable
-        ref={pillRef}
-        testID="home-hero-more-info"
-        focusable={shown}
-        hasTVPreferredFocus={preferredFocus}
-        accessibilityRole="button"
-        accessibilityLabel={
-          item ? `${t('home.moreInfo')}, ${item.name}` : t('home.moreInfo')
-        }
-        onFocus={() => {
-          hasFocus.current = true;
-          setFocused(true);
-          onFocus();
-        }}
-        onBlur={() => {
-          hasFocus.current = false;
-          setFocused(false);
-          onBlur();
-        }}
-        onPress={() => {
-          audioIdleGate.consumeInput();
-          if (item) {
-            onOpen(item);
+      {/* Left and Right belong to the hero (menu, next title): the trap keeps
+          the TV's own focus search from also moving focus into a row. */}
+      <TVFocusGuideView style={styles.guide} trapFocusLeft trapFocusRight>
+        <Pressable
+          ref={pillRef}
+          testID="home-hero-more-info"
+          focusable={shown}
+          hasTVPreferredFocus={preferredFocus}
+          accessibilityRole="button"
+          accessibilityLabel={
+            item ? `${t('home.moreInfo')}, ${item.name}` : t('home.moreInfo')
           }
-        }}
-        style={[
-          styles.pill,
-          {left: TEXT_PAD + textInset},
-          focused ? styles.pillFocused : null,
-        ]}>
-        <Text style={[styles.pillText, focused ? styles.pillTextFocused : null]}>
-          {`ⓘ  ${t('home.moreInfo')}`}
-        </Text>
-      </Pressable>
+          onFocus={() => {
+            hasFocus.current = true;
+            setFocused(true);
+            onFocus();
+          }}
+          onBlur={() => {
+            hasFocus.current = false;
+            setFocused(false);
+            onBlur();
+          }}
+          onPress={() => {
+            audioIdleGate.consumeInput();
+            if (item) {
+              onOpen(item);
+            }
+          }}
+          style={[
+            styles.pill,
+            {left: TEXT_PAD + textInset},
+            focused ? styles.pillFocused : null,
+          ]}>
+          <Text
+            style={[styles.pillText, focused ? styles.pillTextFocused : null]}>
+            {`ⓘ  ${t('home.moreInfo')}`}
+          </Text>
+        </Pressable>
+      </TVFocusGuideView>
     </View>
   );
 });
 
 const styles = StyleSheet.create({
   hero: {height: HERO_HEIGHT},
+  guide: StyleSheet.absoluteFillObject,
   pill: {
     position: 'absolute',
     bottom: HERO_PILL_BOTTOM,
