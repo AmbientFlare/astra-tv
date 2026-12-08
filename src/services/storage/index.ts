@@ -794,3 +794,13 @@ export const writeVersionPick = async (
     JSON.stringify(Object.fromEntries(kept)),
   );
 };
+
+/** Forgets the remembered version of a title, so the server's default plays. */
+export const clearVersionPick = async (itemId: string): Promise<void> => {
+  const picks = await readVersionPicks();
+  if (!(itemId in picks)) {
+    return;
+  }
+  delete picks[itemId];
+  await AsyncStorage.setItem(VERSION_PICKS_KEY, JSON.stringify(picks));
+};

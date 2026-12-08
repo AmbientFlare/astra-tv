@@ -1,0 +1,99 @@
+import React, {useState} from 'react';
+import {StyleSheet, View} from 'react-native';
+import {t} from '../../i18n';
+import type {JellyfinMediaItem} from '../../services/jellyfin/types';
+import {ResumePill} from '../../components/detail/ResumePill';
+import {hasVersions} from '../../components/versionPicker/versions';
+import {RoundButton} from '../../components/RoundButton';
+
+interface MovieActionsProps {
+  item: JellyfinMediaItem;
+  pillRef: React.Ref<View>;
+  onPlay(): void;
+  onPlayFromStart(): void;
+  onToggleWatched(): void;
+  onToggleFavorite(): void;
+  onTrailer(url: string): void;
+  onVersion(): void;
+}
+
+type ButtonId = 'restart' | 'watched' | 'favorite' | 'trailer' | 'version';
+
+/** The Resume pill, then the round buttons beside the movie's other actions. */
+export const MovieActions = ({
+  item,
+  pillRef,
+  onPlay,
+  onPlayFromStart,
+  onToggleWatched,
+  onToggleFavorite,
+  onTrailer,
+  onVersion,
+}: MovieActionsProps) => {
+  const [focused, setFocused] = useState<ButtonId | null>(null);
+  const trailer = item.remoteTrailers?.[0];
+  const track = (id: ButtonId) => ({
+    focused: focused === id,
+    onFocus: () => setFocused(id),
+    onBlur: () => setFocused((now) => (now === id ? null : now)),
+  });
+
+  return (
+    <View style={styles.block}>
+      <ResumePill item={item} focusRef={pillRef} onPress={onPlay} />
+      <View style={styles.buttons}>
+        {(item.resumePositionTicks ?? 0) > 0 ? (
+          <RoundButton
+            icon="↺"
+            label={t('poster.restart')}
+            onPress={onPlayFromStart}
+            testID="movie-restart-button"
+            {...track('restart')}
+          />
+        ) : null}
+        <RoundButton
+          icon="✓"
+          label={
+            item.isPlayed ? t('poster.markUnwatched') : t('poster.markWatched')
+          }
+          onPress={onToggleWatched}
+          testID="movie-watched-button"
+          {...track('watched')}
+        />
+        <RoundButton
+          icon={item.isFavorite ? '♥' : '♡'}
+          label={
+            item.isFavorite ? t('poster.unfavorite') : t('poster.favorite')
+          }
+          onPress={onToggleFavorite}
+          testID="movie-favorite-button"
+          {...track('favorite')}
+        />
+        {trailer ? (
+          <RoundButton
+            icon="▶"
+            label={t('detail.trailer')}
+            onPress={() => onTrailer(trailer.url)}
+            testID="movie-trailer-button"
+            {...track('trailer')}
+          />
+        ) : null}
+        {hasVersions(item) ? (
+          <RoundButton
+            icon="☰"
+            label={t('poster.version')}
+            onPress={onVersion}
+            testID="movie-version-button"
+            {...track('version')}
+          />
+        ) : null}
+      </View>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  // Room under the buttons for the focused one's label.
+  block: {gap: 20, paddingBottom: 40},
+  buttons: {flexDirection: 'row', gap: 24},
+});

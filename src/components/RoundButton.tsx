@@ -9,6 +9,8 @@ interface RoundButtonProps {
   label: string;
   focused?: boolean;
   onPress: () => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
   testID?: string;
 }
 
@@ -18,6 +20,8 @@ export const RoundButton = ({
   focused = false,
   icon,
   label,
+  onBlur,
+  onFocus,
   onPress,
   testID,
 }: RoundButtonProps) => (
@@ -26,6 +30,8 @@ export const RoundButton = ({
       accessibilityLabel={label}
       accessibilityRole="button"
       activeOpacity={1}
+      onBlur={onBlur}
+      onFocus={onFocus}
       onPress={onPress}
       style={[styles.circle, focused && styles.circleFocused]}
       testID={testID}>

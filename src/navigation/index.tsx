@@ -23,6 +23,7 @@ import {readAppState, writeAppState} from '../services/storage';
 import {nextAutoAdvanceCount} from '../services/episodePlayback';
 import {HomeReadyParts, HomeScreen} from '../screens/HomeScreen';
 import {ItemDetailScreen} from '../screens/ItemDetailScreen';
+import {MovieScreen} from '../screens/MovieScreen';
 import {EpisodeDetailScreen} from '../screens/EpisodeDetailScreen';
 import {LibraryScreen} from '../screens/LibraryScreen';
 import {
@@ -1120,6 +1121,25 @@ export const RootNavigator = () => {
         serverProfile={serverProfile}
       />,
       true,
+    );
+  }
+
+  if (
+    current.route === 'detail' &&
+    serverProfile &&
+    current.item.type === 'Movie'
+  ) {
+    return withExitPrompt(
+      <MovieScreen
+        item={current.item}
+        onBack={pop}
+        onPlay={playItem}
+        onSelectItem={openItem}
+        onSelectPerson={(personId, personName) =>
+          push({route: 'personDetail', personId, personName})
+        }
+        serverProfile={serverProfile}
+      />,
     );
   }
 
