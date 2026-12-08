@@ -96,6 +96,10 @@ export interface JellyfinMediaItem {
   }>;
   productionYear?: number;
   premiereDate?: string;
+  /** A series' last air date, ISO 8601. */
+  endDate?: string;
+  /** A series' run state: 'Continuing' or 'Ended'. */
+  status?: string;
   /** When the server added it, ISO 8601. Orders merged "latest" lists. */
   dateCreated?: string;
   recursiveItemCount?: number | null;

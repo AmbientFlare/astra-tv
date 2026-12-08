@@ -120,6 +120,8 @@ export const mapItem = (
     }>;
     ProductionYear?: number;
     PremiereDate?: string;
+    EndDate?: string;
+    Status?: string;
     DateCreated?: string;
     ImageTags?: {
       Banner?: string;
@@ -194,6 +196,8 @@ export const mapItem = (
   })),
   productionYear: item.ProductionYear,
   premiereDate: item.PremiereDate,
+  endDate: item.EndDate,
+  status: item.Status,
   dateCreated: item.DateCreated,
   chapters: item.Chapters?.map((chapter, index) => ({
     name: chapter.Name ?? `Chapter ${index + 1}`,
