@@ -274,4 +274,15 @@ describe('MovieScreen', () => {
 
     expect(screen.getByText('boom')).toBeTruthy();
   });
+
+  it('hides Watched for a live plugin stream, keeps it for a clip', async () => {
+    const live = await open(
+      movie({id: 'live-1', type: 'Video', tags: ['LiveStream']}),
+    );
+    expect(live.screen.queryByTestId('movie-watched-button')).toBeNull();
+    live.screen.unmount();
+
+    const clip = await open(movie({id: 'clip-1', type: 'Video'}));
+    expect(clip.screen.getByTestId('movie-watched-button')).toBeTruthy();
+  });
 });

@@ -130,6 +130,7 @@ export const fr: Messages = {
   'media.fileSize': 'Taille du fichier',
   'media.director': 'Réalisation',
   'media.writer': 'Scénariste',
+  'media.guestStar': 'Invité spécial',
   'media.cast': 'Distribution',
   'media.seasonCount.one': '{count} saison',
   'media.seasonCount.other': '{count} saisons',

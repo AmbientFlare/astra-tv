@@ -17,7 +17,7 @@ import {setPlayed} from '../../services/jellyfin';
 import type {JellyfinMediaItem} from '../../services/jellyfin/types';
 import {ServerProfile} from '../../services/storage';
 import {colors} from '../../theme';
-import {EpisodeRow} from './EpisodeRow';
+import {EpisodeRow, EpisodeTarget} from './EpisodeRow';
 import {SeasonPills} from './SeasonPills';
 import {castForEpisode} from './seriesModel';
 import {SeriesActions} from './SeriesActions';
@@ -58,6 +58,7 @@ export const SeriesScreen = ({
   const [actionError, setActionError] = useState<string | null>(null);
   const pillRef = useRef<any>(null);
   const cards = useRef(new Map<string, any>());
+  const episodeCards = useRef(new Map<string, EpisodeTarget>());
 
   // The page behind still holds focus when it opens, and
   // hasTVPreferredFocus alone does not take it.
@@ -77,7 +78,11 @@ export const SeriesScreen = ({
     allEpisodes,
     data.selectSeason,
   );
-  const startEpisode = useStartEpisode(data.nextUp, allEpisodes);
+  const startEpisode = useStartEpisode(
+    data.nextUp,
+    data.nextUpSettled,
+    allEpisodes,
+  );
 
   const showFailure = useCallback(
     () => setActionError(t('series.episodesError')),
@@ -104,9 +109,9 @@ export const SeriesScreen = ({
     play: (item, options) => onPlay?.(item, options),
     openItem: (item) => onSelectItem?.(item),
     focusCard: (key, itemId) =>
-      key === 'similar'
-        ? cards.current.get(itemId)?.requestTVFocus?.()
-        : pillRef.current?.requestTVFocus?.(),
+      (key === 'similar' ? cards : episodeCards).current
+        .get(itemId)
+        ?.requestTVFocus?.(),
   });
 
   const shown = series ? {...series, ...seriesPatch} : null;
@@ -206,6 +211,7 @@ export const SeriesScreen = ({
         />
         <EpisodeRow
           episodes={episodesShown}
+          cards={episodeCards}
           state={data.episodesState}
           initialFocusId={focus.initialFocusId}
           onFocusEpisode={focus.focusEpisode}

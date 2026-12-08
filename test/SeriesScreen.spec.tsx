@@ -43,6 +43,33 @@ jest.mock('../src/services/jellyfin/reporting', () => ({
   setPlayed: jest.fn(async () => undefined),
 }));
 
+// Records which card a focus request reached.
+const mockFocusIds: string[] = [];
+
+jest.mock('@astra/home-native', () => {
+  const MockReact = require('react');
+  const actual = jest.requireActual('@astra/home-native');
+  return {
+    ...actual,
+    AstraPressTarget: MockReact.forwardRef((props: any, ref: any) =>
+      MockReact.createElement(actual.AstraPressTarget, {
+        ...props,
+        ref: (node: any) => {
+          if (node) {
+            node.requestTVFocus = () => mockFocusIds.push(props.testID);
+            node.measureInWindow = (done: any) => done(0, 0, 100, 100);
+          }
+          if (typeof ref === 'function') {
+            ref(node);
+          } else if (ref) {
+            ref.current = node;
+          }
+        },
+      }),
+    ),
+  };
+});
+
 const profile: ServerProfile = {
   accessToken: 'token-123',
   id: 'server:user',
@@ -118,6 +145,7 @@ const settle = async () => {
 const open = async (
   props: Partial<React.ComponentProps<typeof SeriesScreen>> = {},
   episodes = catalog(),
+  beforeSettle?: () => void,
 ) => {
   (getItemDetails as jest.Mock).mockResolvedValue(series());
   (getSeasons as jest.Mock).mockResolvedValue([season(1), season(2)]);
@@ -128,6 +156,7 @@ const open = async (
         : episodes,
   );
   const onPlay = jest.fn();
+  beforeSettle?.();
   const screen = render(
     <SeriesScreen
       seriesId="series-1"
@@ -156,6 +185,7 @@ beforeEach(() => {
   (getSimilarItems as jest.Mock).mockResolvedValue([]);
   (setPlayed as jest.Mock).mockResolvedValue(undefined);
   mockPicks.clear();
+  mockFocusIds.length = 0;
 });
 
 describe('SeriesScreen', () => {
@@ -249,7 +279,7 @@ describe('SeriesScreen', () => {
   it('cast follows the focused episode', async () => {
     const {screen} = await open(
       {},
-      catalog({e11: {people: [person('guest', 'Director')]}}),
+      catalog({e11: {people: [person('guest', 'GuestStar')]}}),
     );
     expect(screen.getByTestId('cast-card-regular')).toBeTruthy();
     expect(screen.queryByTestId('cast-card-guest')).toBeNull();
@@ -259,6 +289,53 @@ describe('SeriesScreen', () => {
 
     fireEvent(screen.getByTestId('series-shuffle-button'), 'focus');
     expect(screen.queryByTestId('cast-card-guest')).toBeNull();
+  });
+
+  it('shows no pill until next up has settled, then falls back', async () => {
+    let release: (value: null) => void = () => undefined;
+    const pending = new Promise<null>((resolve) => {
+      release = resolve;
+    });
+    const {screen} = await open({}, catalog(), () =>
+      (getSeriesNextUp as jest.Mock).mockReturnValue(pending),
+    );
+    expect(screen.queryByText(/Play S1/)).toBeNull();
+    expect(screen.queryByTestId('resume-pill')).toBeNull();
+    expect(screen.getByTestId('series-pill-space')).toBeTruthy();
+
+    await act(async () => {
+      release(null);
+    });
+    await settle();
+    expect(screen.getByText('Play S1 · E1')).toBeTruthy();
+  });
+
+  it('after the poster menu closes, focus returns to the episode card', async () => {
+    const {screen} = await open();
+    const backHandlers: Array<() => boolean> = [];
+    (useKeplerBackHandler as jest.Mock).mockReturnValue({
+      addEventListener: jest.fn((_event, handler) => {
+        backHandlers.push(handler);
+        return {remove: jest.fn()};
+      }),
+    });
+    mockFocusIds.length = 0;
+
+    await act(async () => {
+      fireEvent(screen.getByTestId('episode-card-e12'), 'onLongPress', {
+        nativeEvent: {reason: 'hold'},
+      });
+    });
+    await settle();
+    await act(async () => {
+      backHandlers[backHandlers.length - 1]();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    expect(mockFocusIds).toContain('episode-card-e12');
+    expect(mockFocusIds).not.toContain('resume-pill');
   });
 
   it('a Season opens on that season', async () => {

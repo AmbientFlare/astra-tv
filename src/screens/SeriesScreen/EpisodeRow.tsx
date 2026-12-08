@@ -1,4 +1,4 @@
-import React, {useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {
   Image,
   ScrollView,
@@ -20,6 +20,7 @@ const CARD_HEIGHT = 216;
 
 /** What the pop-up needs of a card: where it is on screen. */
 export type EpisodeTarget = {
+  requestTVFocus?(): void;
   measureInWindow?(
     callback: (x: number, y: number, width: number, height: number) => void,
   ): void;
@@ -37,6 +38,11 @@ interface EpisodeRowProps {
   ): void;
   onRetry(): void;
   initialFocusId?: string;
+  /**
+   * The cards by episode id, filled in as they mount. The page's poster menu
+   * hands focus back through it.
+   */
+  cards?: React.MutableRefObject<Map<string, EpisodeTarget>>;
 }
 
 const EpisodeCard = ({
@@ -45,15 +51,24 @@ const EpisodeCard = ({
   onFocusEpisode,
   onSelectEpisode,
   onMenuEpisode,
+  cards,
 }: {
   episode: JellyfinMediaItem;
   preferredFocus: boolean;
+  cards?: EpisodeRowProps['cards'];
 } & Pick<
   EpisodeRowProps,
   'onFocusEpisode' | 'onSelectEpisode' | 'onMenuEpisode'
 >) => {
   const [focused, setFocused] = useState(false);
   const ref = useRef<any>(null);
+  useEffect(() => {
+    const map = cards?.current;
+    map?.set(episode.id, ref.current);
+    return () => {
+      map?.delete(episode.id);
+    };
+  }, [cards, episode.id]);
   const art = episode.imageUrl ?? episode.thumbUrl;
   const runTicks = episode.runTimeTicks ?? 0;
   const resumeTicks = episode.resumePositionTicks ?? 0;
@@ -152,6 +167,7 @@ export const EpisodeRow = ({
   onMenuEpisode,
   onRetry,
   initialFocusId,
+  cards,
 }: EpisodeRowProps) => {
   if (state === 'empty' || state === 'error') {
     return (
@@ -179,6 +195,7 @@ export const EpisodeRow = ({
           onFocusEpisode={onFocusEpisode}
           onSelectEpisode={onSelectEpisode}
           onMenuEpisode={onMenuEpisode}
+          cards={cards}
         />
       ))}
     </ScrollView>

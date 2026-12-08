@@ -35,6 +35,22 @@ describe('CastRow', () => {
     expect(view.getByText('Lead')).toBeTruthy();
   });
 
+  it('guest stars are shown, after the actors, with role or a Guest star label', () => {
+    const view = render(
+      <CastRow
+        people={[
+          person('Gus Example', 'GuestStar', {role: 'A Visitor'}),
+          person('Gwen Example', 'GuestStar'),
+          person('Ada Example', 'Actor'),
+        ]}
+        onSelectPerson={jest.fn()}
+      />,
+    );
+    expect(view.getByTestId('cast-card-p-Gus Example')).toBeTruthy();
+    expect(view.getByText('A Visitor')).toBeTruthy();
+    expect(view.getByText('Guest star')).toBeTruthy();
+  });
+
   it('shows the photo when there is one', () => {
     const view = render(
       <CastRow

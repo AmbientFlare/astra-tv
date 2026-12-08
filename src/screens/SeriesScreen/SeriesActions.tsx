@@ -80,7 +80,9 @@ export const SeriesActions = ({
           )}
           onPress={onResume}
         />
-      ) : null}
+      ) : (
+        <View style={styles.pillSpace} testID="series-pill-space" />
+      )}
       <View style={styles.buttons}>
         <RoundButton
           icon="⚄"
@@ -145,5 +147,7 @@ export const SeriesActions = ({
 const styles = StyleSheet.create({
   // Room under the buttons for the focused one's label.
   block: {gap: 20, paddingBottom: 40},
+  // The pill's height, held until there is a pill so nothing jumps.
+  pillSpace: {height: 56},
   buttons: {flexDirection: 'row', gap: 24},
 });

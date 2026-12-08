@@ -74,16 +74,18 @@ export const useFocusSeason = (
 
 /**
  * What the pill plays: the next episode up, else the series' first so the
- * pill is never hidden. Specials (season 0) are skipped when there is
+ * pill is never hidden once next up has settled (no pill before, so it does
+ * not flip from Play to Resume). Specials (season 0) are skipped when there is
  * anything else.
  */
 export const useStartEpisode = (
   nextUp: JellyfinMediaItem | null,
+  nextUpSettled: boolean,
   allEpisodes: () => Promise<JellyfinMediaItem[]>,
 ) => {
   const [first, setFirst] = useState<JellyfinMediaItem | null>(null);
   useEffect(() => {
-    if (nextUp) {
+    if (nextUp || !nextUpSettled) {
       return undefined;
     }
     let active = true;
@@ -101,6 +103,6 @@ export const useStartEpisode = (
     return () => {
       active = false;
     };
-  }, [allEpisodes, nextUp]);
-  return nextUp ?? first;
+  }, [allEpisodes, nextUp, nextUpSettled]);
+  return nextUp ?? (nextUpSettled ? first : null);
 };

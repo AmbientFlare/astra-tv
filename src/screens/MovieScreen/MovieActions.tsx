@@ -5,6 +5,7 @@ import type {JellyfinMediaItem} from '../../services/jellyfin/types';
 import {ResumePill} from '../../components/detail/ResumePill';
 import {hasVersions} from '../../components/versionPicker/versions';
 import {RoundButton} from '../../components/RoundButton';
+import {isLiveItem} from '../../services/jellyfin/liveTv';
 
 interface MovieActionsProps {
   item: JellyfinMediaItem;
@@ -51,15 +52,20 @@ export const MovieActions = ({
             {...track('restart')}
           />
         ) : null}
-        <RoundButton
-          icon="✓"
-          label={
-            item.isPlayed ? t('poster.markUnwatched') : t('poster.markWatched')
-          }
-          onPress={onToggleWatched}
-          testID="movie-watched-button"
-          {...track('watched')}
-        />
+        {/* A live stream never finishes, so it cannot be marked watched. */}
+        {isLiveItem(item) ? null : (
+          <RoundButton
+            icon="✓"
+            label={
+              item.isPlayed
+                ? t('poster.markUnwatched')
+                : t('poster.markWatched')
+            }
+            onPress={onToggleWatched}
+            testID="movie-watched-button"
+            {...track('watched')}
+          />
+        )}
         <RoundButton
           icon={item.isFavorite ? '♥' : '♡'}
           label={

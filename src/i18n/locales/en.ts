@@ -128,6 +128,7 @@ export const en = {
   'media.fileSize': 'File Size',
   'media.director': 'Director',
   'media.writer': 'Writer',
+  'media.guestStar': 'Guest star',
   'media.cast': 'Cast',
   'media.seasonCount.one': '{count} Season',
   'media.seasonCount.other': '{count} Seasons',

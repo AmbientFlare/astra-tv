@@ -16,14 +16,15 @@ const typeOf = (person: CastPerson) =>
 const nameOf = (person: CastPerson) => person.name ?? person.Name ?? '';
 const keyOf = (person: CastPerson) => person.id ?? person.Id ?? nameOf(person);
 
-/** Directors and writers first, then the actors; no one else, 20 at most. */
+/** Directors and writers first, then the actors and guest stars; 20 at most. */
 export const castPeople = (people: CastPerson[]): CastPerson[] => {
   const ofType = (...types: string[]) =>
     people.filter((person) => types.includes(typeOf(person)));
-  return [...ofType('director'), ...ofType('writer'), ...ofType('actor')].slice(
-    0,
-    MAX_PEOPLE,
-  );
+  return [
+    ...ofType('director'),
+    ...ofType('writer'),
+    ...ofType('actor', 'gueststar'),
+  ].slice(0, MAX_PEOPLE);
 };
 
 const roleOf = (person: CastPerson) => {
@@ -32,6 +33,8 @@ const roleOf = (person: CastPerson) => {
       return t('media.director');
     case 'writer':
       return t('media.writer');
+    case 'gueststar':
+      return person.role ?? person.Role ?? t('media.guestStar');
     default:
       return person.role ?? person.Role ?? '';
   }

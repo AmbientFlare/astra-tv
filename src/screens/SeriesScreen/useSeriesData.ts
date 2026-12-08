@@ -40,6 +40,7 @@ export const useSeriesData = ({
   const [episodes, setEpisodes] = useState<JellyfinMediaItem[]>([]);
   const [episodesState, setEpisodesState] = useState<EpisodesState>('loading');
   const [seriesError, setSeriesError] = useState<string | null>(null);
+  const [nextUpSettled, setNextUpSettled] = useState(false);
   const [nextUp, setNextUp] = useState<JellyfinMediaItem | null>(null);
   const [similar, setSimilar] = useState<JellyfinMediaItem[]>([]);
   const [reloadToken, setReloadToken] = useState(0);
@@ -84,7 +85,8 @@ export const useSeriesData = ({
       seriesId,
     )
       .then((result) => active && setNextUp(result))
-      .catch(() => active && setNextUp(null));
+      .catch(() => active && setNextUp(null))
+      .then(() => active && setNextUpSettled(true));
     getSimilarItems(
       serverProfile.serverUrl,
       serverProfile.accessToken,
@@ -235,6 +237,7 @@ export const useSeriesData = ({
     episodesState,
     retry,
     nextUp,
+    nextUpSettled,
     similar,
     allEpisodes,
     patchEpisode,

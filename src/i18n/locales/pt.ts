@@ -128,6 +128,7 @@ export const pt: Messages = {
   'media.fileSize': 'Tamanho do arquivo',
   'media.director': 'Direção',
   'media.writer': 'Roteirista',
+  'media.guestStar': 'Participação especial',
   'media.cast': 'Elenco',
   'media.seasonCount.one': '{count} temporada',
   'media.seasonCount.other': '{count} temporadas',
