@@ -63,6 +63,7 @@ export interface JellyfinMediaItem {
   genres?: string[];
   /** Jellyfin tags every live item from a channel plugin `livestream`. */
   tags?: string[];
+  taglines?: string[];
   indexNumber?: number;
   isFavorite?: boolean;
   isPlayed?: boolean;

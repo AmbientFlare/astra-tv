@@ -31,7 +31,7 @@ const resolveRuntime = (item: {
  * listed here — asking for them by name is what breaks the request.
  */
 export const itemFields =
-  'Overview,Genres,People,MediaSources,ProviderIds,RecursiveItemCount,ChildCount,MediaStreams,Chapters,PrimaryImageAspectRatio,RemoteTrailers,Tags,DateCreated';
+  'Overview,Genres,People,MediaSources,ProviderIds,RecursiveItemCount,ChildCount,MediaStreams,Chapters,PrimaryImageAspectRatio,RemoteTrailers,Tags,Taglines,DateCreated';
 
 /**
  * An episode with no poster of its own (common for ones a plugin adds before
@@ -149,6 +149,7 @@ export const mapItem = (
     Overview?: string;
     Genres?: string[];
     Tags?: string[];
+    Taglines?: string[];
     People?: Array<{Id?: string; Name?: string; Role?: string; Type?: string}>;
     CommunityRating?: number;
     CriticRating?: number;
@@ -250,6 +251,7 @@ export const mapItem = (
   overview: item.Overview ?? null,
   genres: item.Genres ?? [],
   tags: item.Tags,
+  taglines: item.Taglines,
   people: (item.People ?? []).map((person) => ({
     Id: person.Id,
     Name: person.Name ?? 'Unknown',
