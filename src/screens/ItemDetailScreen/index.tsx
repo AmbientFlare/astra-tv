@@ -5,13 +5,9 @@ import {FocusableItem} from '../../components/FocusableItem';
 import {LoadingOrError} from '../../components/LoadingOrError';
 import {MediaCard} from '../../components/MediaCard';
 import {
-  CHILD_ITEMS_MAX_RETRIES,
-  CHILD_ITEMS_RETRY_MS,
   getEpisodes,
   getItemDetails,
-  getSeasons,
   getSimilarItems,
-  isIncompleteSeasonList,
   isMissingItemError,
   JellyfinMediaItem,
   setFavorite,
@@ -20,6 +16,7 @@ import {
 import {isLiveItem} from '../../services/jellyfin/liveTv';
 import {ServerProfile} from '../../services/storage';
 import {t} from '../../i18n';
+import {loadSeriesChildren} from '../SeriesScreen/seriesChildren';
 import {colors} from '../../theme';
 import {formatRuntimeShort} from '../../utils/duration';
 
@@ -78,73 +75,31 @@ export const ItemDetailScreen = ({
     };
   }, []);
 
-  /**
-   * A server may build a series' season and episode tree while a client is
-   * browsing it, so an empty or single stub season is not necessarily the
-   * final answer. Ask again a moment later before calling it empty, and fall
-   * back to the series' full episode list when no season ever appears.
-   */
-  const loadSeriesChildren = useCallback(
-    async (seriesId: string, attempt = 0) => {
-      clearRetryTimer();
-      setLoadingChildren(true);
-
-      try {
-        const seasonResults = await getSeasons(
-          serverProfile.serverUrl,
-          serverProfile.accessToken,
-          serverProfile.userId,
-          seriesId,
-        );
-
-        if (!mountedRef.current) {
-          return;
-        }
-
-        setSeasons(seasonResults);
-        setSelectedSeason(seasonResults[0] ?? null);
-
-        if (
-          isIncompleteSeasonList(seasonResults) &&
-          attempt < CHILD_ITEMS_MAX_RETRIES
-        ) {
-          setAwaitingServerTree(true);
+  const loadChildren = useCallback(
+    (seriesId: string) =>
+      loadSeriesChildren(serverProfile, seriesId, {
+        isActive: () => mountedRef.current,
+        clearRetry: clearRetryTimer,
+        scheduleRetry: (run, delayMs) => {
           retryTimer.current = setTimeout(() => {
             retryTimer.current = null;
-            loadSeriesChildren(seriesId, attempt + 1);
-          }, CHILD_ITEMS_RETRY_MS);
-          return;
-        }
-
-        setLoadingChildren(false);
-        setAwaitingServerTree(false);
-
-        if (!seasonResults.length) {
-          // No season list at all: the episodes may still be reachable
-          // directly, so show them flat rather than a dead end.
-          const allEpisodes = await getEpisodes(
-            serverProfile.serverUrl,
-            serverProfile.accessToken,
-            serverProfile.userId,
-            seriesId,
-          );
-
-          if (mountedRef.current) {
-            setEpisodes(allEpisodes);
-          }
-        }
-      } catch (error) {
-        if (mountedRef.current) {
-          setLoadingChildren(false);
-          setAwaitingServerTree(false);
+            run();
+          }, delayMs);
+        },
+        onLoading: setLoadingChildren,
+        onAwaiting: setAwaitingServerTree,
+        onSeasons: (seasonResults) => {
+          setSeasons(seasonResults);
+          setSelectedSeason(seasonResults[0] ?? null);
+        },
+        onFlatEpisodes: setEpisodes,
+        onError: (error) =>
           setEpisodesError(
             error instanceof Error
               ? error.message
               : t('detail.loadShowEpisodesFailed'),
-          );
-        }
-      }
-    },
+          ),
+      }),
     [clearRetryTimer, serverProfile],
   );
 
@@ -152,14 +107,14 @@ export const ItemDetailScreen = ({
     setEpisodesError(null);
 
     if (detail.type === 'Series') {
-      loadSeriesChildren(detail.id);
+      loadChildren(detail.id);
       return;
     }
 
     // A Season reloads through its own episode list, which the reload token
     // re-triggers.
     setReloadToken((token) => token + 1);
-  }, [detail.id, detail.type, loadSeriesChildren]);
+  }, [detail.id, detail.type, loadChildren]);
 
   const loadDetail = useCallback(async () => {
     setLoading(true);
@@ -180,7 +135,7 @@ export const ItemDetailScreen = ({
       setDetail(result);
 
       if (result.type === 'Series') {
-        await loadSeriesChildren(result.id);
+        await loadChildren(result.id);
       }
     } catch (error) {
       if (mountedRef.current) {
@@ -200,7 +155,7 @@ export const ItemDetailScreen = ({
         setLoading(false);
       }
     }
-  }, [item.id, loadSeriesChildren, serverProfile]);
+  }, [item.id, loadChildren, serverProfile]);
 
   useEffect(() => {
     loadDetail();
