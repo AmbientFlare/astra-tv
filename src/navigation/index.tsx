@@ -1327,8 +1327,9 @@ export const RootNavigator = () => {
   if (current.route === 'personDetail' && serverProfile) {
     return withExitPrompt(
       <PersonDetailScreen
-        onBack={pop}
-        onSelectEpisode={openItem}
+        hiddenLibraryIds={preferences.hiddenRailLibraryIds}
+        libraries={libraries}
+        onPlay={playItem}
         onSelectItem={openItem}
         personId={current.personId}
         personName={current.personName}

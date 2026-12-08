@@ -1,286 +1,116 @@
-import React, {useCallback, useEffect, useState} from 'react';
-import {Image, ScrollView, StyleSheet, Text, View} from 'react-native';
-import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
-import {FocusableItem} from '../../components/FocusableItem';
-import {MediaCard} from '../../components/MediaCard';
+import React, {useEffect, useRef} from 'react';
+import {ScrollView, StyleSheet, Text, View} from 'react-native';
 import {
-  getItemsByPerson,
-  getPerson,
+  SimilarRow,
+  SIMILAR_CARD_SIZE,
+} from '../../components/detail/SimilarRow';
+import {LoadingOrError} from '../../components/LoadingOrError';
+import {PosterMenuLayer} from '../../components/posterActions/PosterMenuLayer';
+import {usePosterMenu} from '../../components/posterActions/usePosterMenu';
+import {t} from '../../i18n';
+import type {
+  JellyfinLibrary,
   JellyfinMediaItem,
-  JellyfinPerson,
-  setFavorite,
-} from '../../services/jellyfin';
+} from '../../services/jellyfin/types';
 import {ServerProfile} from '../../services/storage';
-import {getLocaleTag, t} from '../../i18n';
 import {colors} from '../../theme';
+import {PersonHeader} from './PersonHeader';
+import {usePerson} from './usePerson';
 
 interface PersonDetailScreenProps {
-  onBack?: () => void;
-  onSelectEpisode?: (item: JellyfinMediaItem) => void;
+  hiddenLibraryIds: readonly string[];
+  libraries: JellyfinLibrary[];
+  onPlay?: (
+    item: JellyfinMediaItem,
+    options?: {mediaSourceId?: string; fromStart?: boolean},
+  ) => void;
+  /** Episodes arrive as their series, so one handler opens every title. */
   onSelectItem?: (item: JellyfinMediaItem) => void;
   personId: string;
   personName?: string;
   serverProfile: ServerProfile;
 }
 
-const formatBorn = (birthDate?: string) => {
-  if (!birthDate) {
-    return null;
-  }
-
-  const date = new Date(birthDate);
-
-  if (Number.isNaN(date.getTime())) {
-    return null;
-  }
-
-  const now = new Date();
-  let age = now.getFullYear() - date.getFullYear();
-  const birthdayPassed =
-    now.getMonth() > date.getMonth() ||
-    (now.getMonth() === date.getMonth() && now.getDate() >= date.getDate());
-
-  if (!birthdayPassed) {
-    age -= 1;
-  }
-
-  return t('person.born', {
-    date: date.toLocaleDateString(getLocaleTag()),
-    age,
-  });
-};
-
 export const PersonDetailScreen = ({
-  onBack,
-  onSelectEpisode,
+  hiddenLibraryIds,
+  libraries,
+  onPlay,
   onSelectItem,
   personId,
   personName,
   serverProfile,
 }: PersonDetailScreenProps) => {
-  const [person, setPerson] = useState<JellyfinPerson | null>(null);
-  const [appearances, setAppearances] = useState<JellyfinMediaItem[]>([]);
-  const [errorText, setErrorText] = useState<string | null>(null);
-  const [isUpdatingFavorite, setUpdatingFavorite] = useState(false);
+  const {person, titles, state, retry} = usePerson({
+    hiddenLibraryIds,
+    libraries,
+    personId,
+    personName,
+    serverProfile,
+  });
+  const bioRef = useRef<any>(null);
+  const cards = useRef(new Map<string, any>());
 
-  const load = useCallback(
-    async (mounted = true) => {
-      setErrorText(null);
+  const posterMenu = usePosterMenu({
+    serverProfile,
+    play: (item, options) => onPlay?.(item, options),
+    openItem: (item) => onSelectItem?.(item),
+    focusCard: (_key, itemId) => cards.current.get(itemId)?.requestTVFocus?.(),
+  });
+  const titlesShown = posterMenu.patchItems(titles);
 
-      try {
-        const [personResult, appearanceResults] = await Promise.all([
-          getPerson(
-            serverProfile.serverUrl,
-            serverProfile.accessToken,
-            personId,
-            personName,
-          ),
-          getItemsByPerson(
-            serverProfile.serverUrl,
-            serverProfile.accessToken,
-            serverProfile.userId,
-            personId,
-          ),
-        ]);
-
-        if (mounted) {
-          setPerson(personResult);
-          setAppearances(appearanceResults);
-        }
-      } catch (error) {
-        if (mounted) {
-          setErrorText(
-            error instanceof Error ? error.message : t('person.loadFailed'),
-          );
-        }
-      }
-    },
-    [personId, personName, serverProfile],
-  );
-
+  // The page behind still holds focus when it opens, and
+  // hasTVPreferredFocus alone does not take it. The biography comes first,
+  // the first poster when there is none.
+  const firstTitleId = titlesShown[0]?.id;
   useEffect(() => {
-    let mounted = true;
-
-    load(mounted);
-
-    return () => {
-      mounted = false;
-    };
-  }, [load]);
-
-  const updateFavorite = async () => {
-    if (!person) {
-      return;
+    if (state !== 'ready') {
+      return undefined;
     }
-
-    const nextValue = !person.isFavorite;
-    setUpdatingFavorite(true);
-    setPerson((current) =>
-      current ? {...current, isFavorite: nextValue} : current,
-    );
-
-    try {
-      await setFavorite(
-        serverProfile.serverUrl,
-        serverProfile.accessToken,
-        serverProfile.userId,
-        person.id,
-        nextValue,
-      );
-    } catch {
-      setPerson((current) =>
-        current ? {...current, isFavorite: !nextValue} : current,
-      );
-    } finally {
-      setUpdatingFavorite(false);
-    }
-  };
+    const timer = setTimeout(() => {
+      const target =
+        bioRef.current ?? (firstTitleId && cards.current.get(firstTitleId));
+      target?.requestTVFocus?.();
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [state, firstTitleId]);
 
   return (
-    <ScrollView style={styles.screen} testID="person-detail-screen">
-      <View style={styles.hero}>
-        {person?.imageUrl ? (
-          <Image source={{uri: person.imageUrl}} style={styles.portrait} />
-        ) : null}
-        <View style={styles.copy}>
-          <Text style={styles.title}>{person?.name ?? t('person.person')}</Text>
-          {formatBorn(person?.birthDate) ? (
-            <Text style={styles.meta}>{formatBorn(person?.birthDate)}</Text>
-          ) : null}
-          <Text numberOfLines={6} style={styles.overview}>
-            {person?.overview ?? t('person.noBiography')}
+    <View style={styles.screen} testID="person-detail-screen">
+      <ScrollView contentContainerStyle={styles.content}>
+        <PersonHeader fallbackName={personName} person={person} ref={bioRef} />
+        <LoadingOrError
+          errorText={state === 'error' ? t('person.loadFailed') : null}
+          hasTVPreferredFocus={true}
+          isLoading={state === 'loading' && !person}
+          onRetry={retry}
+          testID="person-status"
+        />
+        {state === 'ready' && titlesShown.length === 0 ? (
+          <Text style={styles.empty} testID="person-empty">
+            {t('person.noTitles')}
           </Text>
-          {errorText ? <Text style={styles.error}>{errorText}</Text> : null}
-          <TVFocusGuideView style={styles.actions}>
-            <FocusableItem
-              disabled={!person || isUpdatingFavorite}
-              hasTVPreferredFocus={true}
-              onPress={updateFavorite}
-              style={styles.actionButton}
-              testID="person-favorite-button">
-              <Text style={styles.actionText}>
-                {person?.isFavorite
-                  ? t('media.unfavorite')
-                  : t('media.favorite')}
-              </Text>
-            </FocusableItem>
-            <FocusableItem
-              onPress={onBack}
-              style={styles.actionButton}
-              testID="person-back-button">
-              <Text style={styles.actionText}>{t('common.back')}</Text>
-            </FocusableItem>
-          </TVFocusGuideView>
-        </View>
-      </View>
-
-      {appearances.length ? (
-        <>
-          <Text style={styles.sectionTitle}>{t('person.appearances')}</Text>
-          <ScrollView horizontal={true} style={styles.rowScroller}>
-            <TVFocusGuideView style={styles.row}>
-              {appearances.map((item) => (
-                <MediaCard
-                  imageUrl={item.imageUrl}
-                  key={item.id}
-                  onPress={() =>
-                    item.type === 'Episode'
-                      ? onSelectEpisode?.(item)
-                      : onSelectItem?.(item)
-                  }
-                  subtitle={
-                    item.seriesName ??
-                    (item.productionYear
-                      ? String(item.productionYear)
-                      : item.type)
-                  }
-                  title={item.name}
-                />
-              ))}
-            </TVFocusGuideView>
-          </ScrollView>
-        </>
-      ) : null}
-    </ScrollView>
+        ) : null}
+        <SimilarRow
+          cards={cards}
+          heading={t('person.inLibrary')}
+          items={titlesShown}
+          onMenuItem={(item, target) =>
+            posterMenu.openMenu('titles', item, target)
+          }
+          onSelectItem={(item) => onSelectItem?.(item)}
+        />
+      </ScrollView>
+      <PosterMenuLayer
+        accent={colors.fill.accent}
+        size={SIMILAR_CARD_SIZE}
+        {...posterMenu.layer}
+      />
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.surface.screen,
-  },
-  hero: {
-    flexDirection: 'row',
-    gap: 18,
-    padding: 36,
-  },
-  portrait: {
-    width: 130,
-    height: 195,
-    borderRadius: 4,
-    backgroundColor: colors.surface.card,
-  },
-  copy: {
-    flex: 1,
-    paddingTop: 4,
-  },
-  title: {
-    color: colors.text.primary,
-    fontSize: 29,
-    fontWeight: '800',
-  },
-  meta: {
-    color: colors.text.secondary,
-    fontSize: 12,
-    marginTop: 6,
-  },
-  overview: {
-    color: colors.text.body,
-    fontSize: 12.5,
-    lineHeight: 17,
-    marginTop: 11,
-    maxWidth: 490,
-  },
-  error: {
-    color: colors.text.error,
-    fontSize: 11,
-    marginTop: 8,
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 14,
-  },
-  actionButton: {
-    minWidth: 69,
-    height: 29,
-    borderRadius: 4,
-    backgroundColor: colors.surface.control,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 9,
-  },
-  actionText: {
-    color: colors.text.primary,
-    fontSize: 10.5,
-    fontWeight: '800',
-  },
-  sectionTitle: {
-    color: colors.text.primary,
-    fontSize: 16,
-    fontWeight: '800',
-    marginBottom: 7,
-    marginHorizontal: 36,
-  },
-  // Vertical room for a focused card, which grows past its row.
-  rowScroller: {
-    marginBottom: 12,
-    paddingHorizontal: 36,
-    paddingVertical: 6,
-  },
-  row: {
-    flexDirection: 'row',
-    gap: 13,
-  },
+  screen: {flex: 1, backgroundColor: colors.surface.screen},
+  content: {gap: 32, paddingBottom: 48, paddingHorizontal: 64, paddingTop: 64},
+  empty: {color: colors.text.muted, fontSize: 20},
 });

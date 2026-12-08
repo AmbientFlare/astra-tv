@@ -17,6 +17,8 @@ const CARD_GAP = 16;
 
 interface SimilarRowProps {
   items: JellyfinMediaItem[];
+  /** The row's title; "More Like This" when a page does not name its own. */
+  heading?: string;
   /**
    * The cards by item id, filled in as they mount. The page's poster menu
    * hands focus back through it, and anchors on the card that was held.
@@ -33,6 +35,7 @@ const separator = () => <View style={styles.gap} />;
 /** Posters of similar titles; the page owns the poster menu (key 'similar'). */
 export const SimilarRow = ({
   items,
+  heading,
   cards,
   onSelectItem,
   onMenuItem,
@@ -42,7 +45,7 @@ export const SimilarRow = ({
   }
   return (
     <View style={styles.row} testID="similar-row">
-      <Text style={styles.heading}>{t('detail.moreLikeThis')}</Text>
+      <Text style={styles.heading}>{heading ?? t('detail.moreLikeThis')}</Text>
       <FlatList
         contentContainerStyle={styles.list}
         data={items}
