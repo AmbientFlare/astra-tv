@@ -5,7 +5,7 @@
  * handles Left and Right itself and moves the poster strip with one native
  * transform, so a key press never re-lays out the row.
  */
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Animated, Pressable, StyleSheet, Text, View} from 'react-native';
 import {
   TVFocusGuideView,
@@ -182,15 +182,21 @@ export const RowStrip = React.memo(function RowStrip({
     !!item &&
     row.id === 'continue' &&
     isSpoilerMasked(item, {spoiler, isNextUp});
-  const details =
-    item &&
-    toRowDetailsItem(item, {
-      spoiler,
-      badges,
-      isNextUp,
-      position: shownColumn + 1,
-      total: row.items.length,
-    });
+  // Built only when the shown item changes, so the memoized details skip
+  // the strip's immediate render on each key press.
+  const total = row.items.length;
+  const details = useMemo(
+    () =>
+      item &&
+      toRowDetailsItem(item, {
+        spoiler,
+        badges,
+        isNextUp,
+        position: shownColumn + 1,
+        total,
+      }),
+    [item, spoiler, badges, isNextUp, shownColumn, total],
+  );
   const sliver = sliverIndex(column);
   const sliverItem = focused && sliver !== null ? row.items[sliver] : undefined;
   const wide = item ? wideArtOf(item) : undefined;
