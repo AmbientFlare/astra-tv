@@ -129,6 +129,7 @@ export const de: Messages = {
   'media.bitrate': 'Bitrate',
   'media.fileSize': 'Dateigröße',
   'media.director': 'Regie',
+  'media.writer': 'Autor',
   'media.cast': 'Besetzung',
   'media.seasonCount.one': '{count} Staffel',
   'media.seasonCount.other': '{count} Staffeln',

@@ -127,6 +127,7 @@ export const pt: Messages = {
   'media.bitrate': 'Taxa de bits',
   'media.fileSize': 'Tamanho do arquivo',
   'media.director': 'Direção',
+  'media.writer': 'Roteirista',
   'media.cast': 'Elenco',
   'media.seasonCount.one': '{count} temporada',
   'media.seasonCount.other': '{count} temporadas',

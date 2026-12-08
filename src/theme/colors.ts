@@ -36,6 +36,8 @@ const midnight = {
     dangerFocus: '#7a3843',
     success: '#1f5133',
     subtitlePreview: '#46565e',
+    /** The circle behind a person's initials when there is no photo. */
+    initials: '#2a2f38',
     black: '#000000',
     /** The dark glass behind pop-up panels, seen through at about 88%. */
     glass: 'rgba(30,33,40,0.88)',

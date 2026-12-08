@@ -127,6 +127,7 @@ export const en = {
   'media.bitrate': 'Bitrate',
   'media.fileSize': 'File Size',
   'media.director': 'Director',
+  'media.writer': 'Writer',
   'media.cast': 'Cast',
   'media.seasonCount.one': '{count} Season',
   'media.seasonCount.other': '{count} Seasons',
