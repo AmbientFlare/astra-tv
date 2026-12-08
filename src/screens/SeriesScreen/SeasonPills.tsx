@@ -10,16 +10,19 @@ interface SeasonPillsProps {
   seasons: JellyfinMediaItem[];
   selectedId: string | null;
   onSelect(season: JellyfinMediaItem): void;
+  onFocusPill?(): void;
 }
 
 const Pill = ({
   season,
   selected,
   onSelect,
+  onFocusPill,
 }: {
   season: JellyfinMediaItem;
   selected: boolean;
   onSelect(season: JellyfinMediaItem): void;
+  onFocusPill?(): void;
 }) => {
   const [focused, setFocused] = useState(false);
   const badge = seasonBadge(season);
@@ -31,7 +34,10 @@ const Pill = ({
     <AstraPressTarget
       accessibilityRole="button"
       onBlur={() => setFocused(false)}
-      onFocus={() => setFocused(true)}
+      onFocus={() => {
+        setFocused(true);
+        onFocusPill?.();
+      }}
       onPress={() => onSelect(season)}
       style={[
         styles.pill,
@@ -56,6 +62,7 @@ export const SeasonPills = ({
   seasons,
   selectedId,
   onSelect,
+  onFocusPill,
 }: SeasonPillsProps) => (
   <ScrollView
     contentContainerStyle={styles.list}
@@ -68,6 +75,7 @@ export const SeasonPills = ({
         season={season}
         selected={season.id === selectedId}
         onSelect={onSelect}
+        onFocusPill={onFocusPill}
       />
     ))}
   </ScrollView>

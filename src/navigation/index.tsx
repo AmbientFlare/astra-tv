@@ -22,9 +22,8 @@ import {
 import {readAppState, writeAppState} from '../services/storage';
 import {nextAutoAdvanceCount} from '../services/episodePlayback';
 import {HomeReadyParts, HomeScreen} from '../screens/HomeScreen';
-import {ItemDetailScreen} from '../screens/ItemDetailScreen';
 import {MovieScreen} from '../screens/MovieScreen';
-import {EpisodeDetailScreen} from '../screens/EpisodeDetailScreen';
+import {SeriesScreen} from '../screens/SeriesScreen';
 import {LibraryScreen} from '../screens/LibraryScreen';
 import {
   isLibraryScope,
@@ -49,7 +48,7 @@ import {
   MusicCollectionKind,
   MusicCollectionScreen,
 } from '../screens/MusicCollectionScreen';
-import {detailRouteForItem} from './itemRoute';
+import {detailRouteForItem, seriesTargetForItem} from './itemRoute';
 import {audioPlayback} from '../services/audioPlayer';
 import {serverSocket} from '../services/serverSocket';
 import {syncPlay} from '../services/syncPlay';
@@ -114,7 +113,14 @@ type RouteEntry =
       initialFilters?: Partial<LibraryFilters>;
     }
   | {route: 'detail'; item: JellyfinMediaItem}
-  | {route: 'episodeDetail'; item: JellyfinMediaItem}
+  | {
+      route: 'series';
+      seriesId: string;
+      /** Opens this season; without it, the first (or the focused episode's). */
+      initialSeasonId?: string;
+      /** Opens focused on this episode. */
+      focusEpisodeId?: string;
+    }
   | {
       route: 'player';
       item: JellyfinMediaItem;
@@ -410,7 +416,15 @@ export const RootNavigator = () => {
         return;
       }
 
-      push({route: target, item});
+      if (target === 'series') {
+        const series = seriesTargetForItem(item);
+        if (series) {
+          push({route: 'series', ...series});
+          return;
+        }
+      }
+
+      push({route: 'detail', item});
     },
     [push],
   );
@@ -1132,11 +1146,8 @@ export const RootNavigator = () => {
     );
   }
 
-  if (
-    current.route === 'detail' &&
-    serverProfile &&
-    current.item.type === 'Movie'
-  ) {
+  // Every single playable item (a movie, a video, a trailer) shares one page.
+  if (current.route === 'detail' && serverProfile) {
     return withExitPrompt(
       <MovieScreen
         item={current.item}
@@ -1151,13 +1162,14 @@ export const RootNavigator = () => {
     );
   }
 
-  if (current.route === 'detail' && serverProfile) {
+  if (current.route === 'series' && serverProfile) {
     return withExitPrompt(
-      <ItemDetailScreen
-        item={current.item}
+      <SeriesScreen
+        seriesId={current.seriesId}
+        initialSeasonId={current.initialSeasonId}
+        focusEpisodeId={current.focusEpisodeId}
         onBack={pop}
         onPlay={playItem}
-        onSelectEpisode={(item) => push({route: 'episodeDetail', item})}
         onSelectItem={openItem}
         onSelectPerson={(personId, personName) =>
           push({route: 'personDetail', personId, personName})
@@ -1293,22 +1305,6 @@ export const RootNavigator = () => {
     );
   }
 
-  if (current.route === 'episodeDetail' && serverProfile) {
-    return withExitPrompt(
-      <EpisodeDetailScreen
-        item={current.item}
-        onBack={pop}
-        onGoToSeries={(item) => push({route: 'detail', item})}
-        onPlay={playItem}
-        onSelectEpisode={(item) => push({route: 'episodeDetail', item})}
-        onSelectPerson={(personId, personName) =>
-          push({route: 'personDetail', personId, personName})
-        }
-        serverProfile={serverProfile}
-      />,
-    );
-  }
-
   if (current.route === 'search' && serverProfile) {
     return withExitPrompt(
       <SearchScreen
@@ -1331,7 +1327,7 @@ export const RootNavigator = () => {
     return withExitPrompt(
       <PersonDetailScreen
         onBack={pop}
-        onSelectEpisode={(item) => push({route: 'episodeDetail', item})}
+        onSelectEpisode={openItem}
         onSelectItem={openItem}
         personId={current.personId}
         personName={current.personName}

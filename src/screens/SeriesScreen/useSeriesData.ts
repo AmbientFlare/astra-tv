@@ -1,9 +1,11 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
+import {t} from '../../i18n';
 import {
   getEpisodes,
   getItemDetails,
   getSeriesNextUp,
   getSimilarItems,
+  isMissingItemError,
 } from '../../services/jellyfin';
 import type {JellyfinMediaItem} from '../../services/jellyfin/types';
 import {ServerProfile} from '../../services/storage';
@@ -13,11 +15,8 @@ export type EpisodesState = 'loading' | 'ready' | 'empty' | 'error';
 
 type ItemPatch = Partial<JellyfinMediaItem>;
 
-const applyPatch = (
-  items: JellyfinMediaItem[],
-  id: string,
-  patch: ItemPatch,
-) => items.map((entry) => (entry.id === id ? {...entry, ...patch} : entry));
+const applyPatch = (items: JellyfinMediaItem[], id: string, patch: ItemPatch) =>
+  items.map((entry) => (entry.id === id ? {...entry, ...patch} : entry));
 
 interface SeriesDataOptions {
   seriesId: string;
@@ -39,11 +38,14 @@ export const useSeriesData = ({
   const [seasons, setSeasons] = useState<JellyfinMediaItem[]>([]);
   const [seasonId, setSeasonId] = useState<string | null>(null);
   const [episodes, setEpisodes] = useState<JellyfinMediaItem[]>([]);
-  const [episodesState, setEpisodesState] =
-    useState<EpisodesState>('loading');
+  const [episodesState, setEpisodesState] = useState<EpisodesState>('loading');
+  const [seriesError, setSeriesError] = useState<string | null>(null);
   const [nextUp, setNextUp] = useState<JellyfinMediaItem | null>(null);
   const [similar, setSimilar] = useState<JellyfinMediaItem[]>([]);
   const [reloadToken, setReloadToken] = useState(0);
+  // Counts distinct season lists the server sent.
+  const [seasonsToken, setSeasonsToken] = useState(0);
+  const seasonsKey = useRef('');
   const allEpisodesCache = useRef<Promise<JellyfinMediaItem[]> | null>(null);
   const initialSeasonRef = useRef(initialSeasonId);
   initialSeasonRef.current = initialSeasonId;
@@ -56,8 +58,25 @@ export const useSeriesData = ({
       serverProfile.userId,
       seriesId,
     )
-      .then((result) => active && setSeries(result))
-      .catch(() => undefined);
+      .then((result) => {
+        if (active) {
+          setSeries(result);
+          setSeriesError(null);
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          // A server can drop an item between listing it and being asked for
+          // it; say so plainly rather than showing the raw request failure.
+          setSeriesError(
+            isMissingItemError(error)
+              ? t('detail.itemGone')
+              : error instanceof Error
+              ? error.message
+              : t('detail.loadItemFailed'),
+          );
+        }
+      });
     getSeriesNextUp(
       serverProfile.serverUrl,
       serverProfile.accessToken,
@@ -77,7 +96,7 @@ export const useSeriesData = ({
     return () => {
       active = false;
     };
-  }, [seriesId, serverProfile]);
+  }, [seriesId, serverProfile, reloadToken]);
 
   // Seasons, and the flat episode list when a series never gets any.
   useEffect(() => {
@@ -102,6 +121,12 @@ export const useSeriesData = ({
       onAwaiting: () => undefined,
       onSeasons: (results) => {
         setSeasons(results);
+        // The same list asked for again, or a patched season, is not new.
+        const key = results.map((entry) => `${entry.id}:${entry.childCount}`);
+        if (key.join() !== seasonsKey.current) {
+          seasonsKey.current = key.join();
+          setSeasonsToken((token) => token + 1);
+        }
         // Keep the viewer's pick across a retry; otherwise the season asked
         // for, otherwise the first.
         setSeasonId((current) => {
@@ -133,7 +158,7 @@ export const useSeriesData = ({
 
   // The selected season's episodes, fetched by id: a season card can be
   // chosen while the season object is still a stub. Re-runs when the season
-  // list is replaced so a retry that fills in a stub season shows its
+  // list is sent again so a retry that fills in a stub season shows its
   // episodes.
   useEffect(() => {
     if (!seasonId) {
@@ -158,7 +183,7 @@ export const useSeriesData = ({
     return () => {
       active = false;
     };
-  }, [seriesId, seasonId, seasons, reloadToken, serverProfile]);
+  }, [seriesId, seasonId, seasonsToken, reloadToken, serverProfile]);
 
   useEffect(() => {
     allEpisodesCache.current = null;
@@ -202,6 +227,7 @@ export const useSeriesData = ({
 
   return {
     series,
+    seriesError,
     seasons,
     seasonId,
     selectSeason: setSeasonId,

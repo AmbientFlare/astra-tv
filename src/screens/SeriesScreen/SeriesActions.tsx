@@ -15,6 +15,8 @@ interface SeriesActionsProps {
   isFavorite: boolean;
   trailerUrl?: string;
   pillRef?: React.Ref<View>;
+  /** Focus landed on the pill or any button. */
+  onFocusArea?(): void;
   onResume(): void;
   onRandom(): void;
   onShuffle(): void;
@@ -34,6 +36,7 @@ export const SeriesActions = ({
   isFavorite,
   trailerUrl,
   pillRef,
+  onFocusArea,
   onResume,
   onRandom,
   onShuffle,
@@ -46,7 +49,10 @@ export const SeriesActions = ({
   const seasonButton = useRef<any>(null);
   const track = (id: ButtonId) => ({
     focused: focused === id,
-    onFocus: () => setFocused(id),
+    onFocus: () => {
+      setFocused(id);
+      onFocusArea?.();
+    },
     onBlur: () => setFocused((now) => (now === id ? null : now)),
   });
   const labelArgs = {
@@ -67,6 +73,7 @@ export const SeriesActions = ({
         <ResumePill
           item={nextUp}
           focusRef={pillRef}
+          onFocus={onFocusArea}
           label={t(
             resuming ? 'series.resumeLabel' : 'series.playLabel',
             labelArgs,

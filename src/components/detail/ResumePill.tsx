@@ -13,6 +13,7 @@ interface ResumePillProps {
   preferredFocus?: boolean;
   /** Replaces the "Resume" / "Play" word, e.g. "Resume S2 · E5". */
   label?: string;
+  onFocus?(): void;
 }
 
 /** Play, or Resume with the time left and a bar showing how far in it is. */
@@ -22,6 +23,7 @@ export const ResumePill = ({
   focusRef,
   preferredFocus,
   label,
+  onFocus,
 }: ResumePillProps) => {
   const [focused, setFocused] = useState(false);
   const resumeTicks = item.resumePositionTicks ?? 0;
@@ -39,7 +41,10 @@ export const ResumePill = ({
       accessibilityRole="button"
       hasTVPreferredFocus={preferredFocus}
       onBlur={() => setFocused(false)}
-      onFocus={() => setFocused(true)}
+      onFocus={() => {
+        setFocused(true);
+        onFocus?.();
+      }}
       onPress={() => {
         if (!audioIdleGate.consumeInput()) {
           onPress();

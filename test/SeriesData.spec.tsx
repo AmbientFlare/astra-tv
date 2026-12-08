@@ -39,8 +39,13 @@ const profile: ServerProfile = {
 };
 
 const item = (id: string, type: string, extra = {}) =>
-  ({id, name: `Item ${id}`, type, seriesId: 'series-1', ...extra} as
-    JellyfinMediaItem);
+  ({
+    id,
+    name: `Item ${id}`,
+    type,
+    seriesId: 'series-1',
+    ...extra,
+  } as JellyfinMediaItem);
 const season = (id: string, childCount: number | null) =>
   item(id, 'Season', {childCount});
 const episode = (id: string) => item(id, 'Episode');
@@ -225,6 +230,61 @@ describe('useSeriesData', () => {
     });
     expect(hook.result.current.episodes[0].isPlayed).toBe(true);
     expect(hook.result.current.seasons[0].isFavorite).toBe(true);
+  });
+
+  it('treats a lone empty season as not yet built', async () => {
+    mockedSeasons
+      .mockResolvedValueOnce([season('s1', 0)])
+      .mockResolvedValueOnce([season('s1', 10)]);
+
+    render();
+    await settle();
+    await tick();
+
+    expect(mockedSeasons).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not schedule a retry before a slow first answer arrives', async () => {
+    let releaseFirst: (value: JellyfinMediaItem[]) => void = () => undefined;
+    mockedSeasons.mockImplementationOnce(
+      () =>
+        new Promise<JellyfinMediaItem[]>((resolve) => {
+          releaseFirst = resolve;
+        }),
+    );
+
+    render();
+    await settle();
+    await act(async () => {
+      jest.advanceTimersByTime(RETRY_MS * 5);
+    });
+    await settle();
+    expect(mockedSeasons).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      releaseFirst([season('s1', 4)]);
+    });
+    await settle();
+    await act(async () => {
+      jest.advanceTimersByTime(RETRY_MS * 5);
+    });
+    await settle();
+
+    // A complete answer ends it; no retry follows.
+    expect(mockedSeasons).toHaveBeenCalledTimes(1);
+  });
+
+  it('never schedules a retry for a complete series', async () => {
+    mockedSeasons.mockResolvedValue([season('s1', 8), season('s2', 8)]);
+
+    render();
+    await settle();
+    await act(async () => {
+      jest.advanceTimersByTime(RETRY_MS * 5);
+    });
+    await settle();
+
+    expect(mockedSeasons).toHaveBeenCalledTimes(1);
   });
 
   it('does not update state after unmount', async () => {
