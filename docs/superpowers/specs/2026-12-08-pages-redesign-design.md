@@ -191,7 +191,7 @@ Confirmed by Levi:
   with that episode focused. The separate episode page is retired.
 - Random episode picks from the whole series; Shuffle plays the series in
   random order.
-- Trailer keeps today's behaviour (local trailer first, else remote).
+- Trailer keeps today's behaviour (the first remote trailer, opened outside the app).
 
 Standing unless Levi objects:
 - The A–Z bar shows only when sorting by Name.
