@@ -769,7 +769,6 @@ void AstraStageViewManager::drawScrim(IView* key, View<ICanvas> canvas) {
   float const w = s->size.width;
   float const h = s->size.height - s->band;
   if (w <= 0 || h <= 0) return;
-  Rect const all{0, 0, w, h};
 
   // Across the left 55%: dark behind the metadata, clear by the middle.
   std::array<Color, 3> const across{base(0.94f), base(0.72f), base(0)};
@@ -778,7 +777,8 @@ void AstraStageViewManager::drawScrim(IView* key, View<ICanvas> canvas) {
       nullptr);
   auto const acrossPaint = graphicsModule_->makePaint();
   acrossPaint->setShader(acrossShader);
-  canvas->drawRect(all, acrossPaint);
+  // Past its end stop the gradient is clear; painting there only costs fill.
+  canvas->drawRect(Rect{0, 0, w * kBlockShare, h}, acrossPaint);
 
   // Along the bottom: the backdrop melts into the page under the rows.
   std::array<Color, 3> const up{base(1), base(0.55f), base(0)};
@@ -786,7 +786,7 @@ void AstraStageViewManager::drawScrim(IView* key, View<ICanvas> canvas) {
       Point{0, h}, Point{0, h * 0.45f}, up, TileMode::CLAMP, nullptr, nullptr);
   auto const upPaint = graphicsModule_->makePaint();
   upPaint->setShader(upShader);
-  canvas->drawRect(all, upPaint);
+  canvas->drawRect(Rect{0, h * 0.45f, w, h}, upPaint);
 }
 
 // ---- Images ---------------------------------------------------------------
