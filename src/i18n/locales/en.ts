@@ -587,6 +587,7 @@ export const en = {
   'library.switchOn': 'On',
   'library.switchOff': 'Off',
   'library.clearAll': 'Clear all',
+  'library.display': 'Display',
   'library.displayPosters': 'Display: Posters',
   'library.displayBackdrops': 'Display: Backdrops',
   'library.filterCount': 'Filter {count}',

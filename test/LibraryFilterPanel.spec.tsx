@@ -35,7 +35,7 @@ jest.mock(
       __esModule: true,
       default: MockReact.forwardRef((props: any, ref: any) => {
         MockReact.useImperativeHandle(ref, () => ({
-          requestTVFocus: mockRequestFocus,
+          requestTVFocus: () => mockRequestFocus(props.testID),
         }));
         return MockReact.createElement(
           View,
@@ -152,6 +152,26 @@ describe('FilterPanel', () => {
       jest.advanceTimersByTime(120);
     });
     expect(mockRequestFocus).toHaveBeenCalledTimes(2);
+    jest.useRealTimers();
+  });
+
+  it('Back from a drill-in focuses the row you came from', () => {
+    jest.useFakeTimers();
+    const {getByTestId} = setup();
+    act(() => {
+      jest.advanceTimersByTime(120);
+    });
+    expect(mockRequestFocus).toHaveBeenLastCalledWith('filter-row-watched');
+    fireEvent.press(getByTestId('filter-row-quality'));
+    act(() => {
+      jest.advanceTimersByTime(120);
+    });
+    expect(mockRequestFocus).toHaveBeenLastCalledWith('filter-back');
+    pressBack();
+    act(() => {
+      jest.advanceTimersByTime(120);
+    });
+    expect(mockRequestFocus).toHaveBeenLastCalledWith('filter-row-quality');
     jest.useRealTimers();
   });
 

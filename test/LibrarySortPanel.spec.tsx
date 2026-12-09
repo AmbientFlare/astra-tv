@@ -90,6 +90,11 @@ describe('SortPanel', () => {
     });
   });
 
+  it('the Display rows sit under a Display heading', () => {
+    const {getByText} = setup();
+    expect(getByText('Display')).toBeTruthy();
+  });
+
   it('Back closes the panel', () => {
     const onClose = jest.fn();
     render(

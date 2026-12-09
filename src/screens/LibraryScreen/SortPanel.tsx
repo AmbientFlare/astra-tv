@@ -1,6 +1,6 @@
 import React from 'react';
 
-import {GlassPanel, GlassRow} from '../../components/GlassPanel';
+import {GlassHeading, GlassPanel, GlassRow} from '../../components/GlassPanel';
 import {t} from '../../i18n';
 import type {LibrarySort, LibraryView} from './libraryQuery';
 
@@ -63,6 +63,7 @@ export const SortPanel = ({
             value={tick(ascending === value)}
           />
         ))}
+      <GlassHeading label={t('library.display')} />
       {views.map((option) => (
         <GlassRow
           accessibilityRole="radio"

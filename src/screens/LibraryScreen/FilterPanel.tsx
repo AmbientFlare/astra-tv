@@ -66,6 +66,8 @@ export const FilterPanel = ({
   const [drill, setDrill] = useState<Drill | null>(null);
   // Clearing removes the row that held focus, so focus goes back to the top.
   const [clears, setClears] = useState(0);
+  // Back lands on the row that was drilled into.
+  const [cameFrom, setCameFrom] = useState<Drill | null>(null);
   const set = (patch: Partial<LibraryFilters>) =>
     onChange({...filters, ...patch});
 
@@ -186,17 +188,24 @@ export const FilterPanel = ({
     },
   ];
 
+  const landing = rows.some((row) => row.id === cameFrom)
+    ? cameFrom
+    : rows[0].id;
+
   return (
     <GlassPanel
       focusKey={`top${clears}`}
       title={t('library.filter')}
       onClose={onClose}>
-      {rows.map((row, index) => (
+      {rows.map((row) => (
         <GlassRow
-          first={index === 0}
+          first={row.id === landing}
           key={row.id}
           label={row.label}
-          onPress={() => setDrill(row.id)}
+          onPress={() => {
+            setCameFrom(row.id);
+            setDrill(row.id);
+          }}
           testID={`filter-row-${row.id}`}
           value={row.value}
         />
@@ -226,6 +235,7 @@ export const FilterPanel = ({
           label={t('library.clearAll')}
           onPress={() => {
             onChange(EMPTY_FILTERS);
+            setCameFrom(null);
             setClears((n) => n + 1);
           }}
           testID="filter-clear"

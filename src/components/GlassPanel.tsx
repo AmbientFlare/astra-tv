@@ -131,6 +131,13 @@ export const GlassRow = ({
   );
 };
 
+/** A small label over a group of rows. */
+export const GlassHeading = ({label}: {label: string}) => (
+  <Text numberOfLines={1} style={styles.heading}>
+    {label}
+  </Text>
+);
+
 const styles = StyleSheet.create({
   scrim: {
     ...StyleSheet.absoluteFillObject,
@@ -151,6 +158,14 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginBottom: 12,
     paddingHorizontal: 24,
+  },
+  heading: {
+    color: colors.text.secondary,
+    fontSize: 20,
+    fontWeight: '700',
+    marginTop: 12,
+    paddingHorizontal: 24,
+    paddingVertical: 8,
   },
   row: {
     alignItems: 'center',

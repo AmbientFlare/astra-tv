@@ -594,6 +594,7 @@ export const pt: Messages = {
   'library.switchOn': 'On',
   'library.switchOff': 'Off',
   'library.clearAll': 'Clear all',
+  'library.display': 'Exibição',
   'library.displayPosters': 'Display: Posters',
   'library.displayBackdrops': 'Display: Backdrops',
   'library.filterCount': 'Filter {count}',

@@ -603,6 +603,7 @@ export const fr: Messages = {
   'library.switchOn': 'On',
   'library.switchOff': 'Off',
   'library.clearAll': 'Clear all',
+  'library.display': 'Affichage',
   'library.displayPosters': 'Display: Posters',
   'library.displayBackdrops': 'Display: Backdrops',
   'library.filterCount': 'Filter {count}',
