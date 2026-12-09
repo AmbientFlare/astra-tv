@@ -51,15 +51,16 @@ export const MovieScreen = ({
     useMovieDetail(item, serverProfile);
   const [pickerOpen, setPickerOpen] = useState(false);
   const pillRef = useRef<any>(null);
+  const versionRef = useRef<any>(null);
   const cards = useRef(new Map<string, any>());
 
   // The page behind still holds focus when it opens, and
   // hasTVPreferredFocus alone does not take it.
-  const focusPill = useCallback(() => {
-    const timer = setTimeout(() => pillRef.current?.requestTVFocus?.(), 120);
+  const focusAfterOpen = useCallback((target: React.RefObject<any>) => {
+    const timer = setTimeout(() => target.current?.requestTVFocus?.(), 120);
     return () => clearTimeout(timer);
   }, []);
-  useEffect(() => focusPill(), [focusPill]);
+  useEffect(() => focusAfterOpen(pillRef), [focusAfterOpen]);
 
   const {run} = usePosterActions(
     {
@@ -91,15 +92,16 @@ export const MovieScreen = ({
       // Written first, so Watch Together plays the pick as well.
       await writeVersionPick(detail.id, mediaSourceId);
       setPickerOpen(false);
+      focusAfterOpen(versionRef);
       onPlay?.(detail, {mediaSourceId});
     },
-    [detail, onPlay],
+    [detail, focusAfterOpen, onPlay],
   );
 
   const closePicker = useCallback(() => {
     setPickerOpen(false);
-    focusPill();
-  }, [focusPill]);
+    focusAfterOpen(versionRef);
+  }, [focusAfterOpen]);
 
   const posterMenu = usePosterMenu({
     serverProfile,
@@ -140,6 +142,7 @@ export const MovieScreen = ({
         <MovieActions
           item={detail}
           pillRef={pillRef}
+          versionRef={versionRef}
           onPlay={() => play(false)}
           onPlayFromStart={() => play(true)}
           onToggleWatched={() =>

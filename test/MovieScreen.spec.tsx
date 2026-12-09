@@ -1,5 +1,5 @@
 import React from 'react';
-import {Linking} from 'react-native';
+import {Linking, View} from 'react-native';
 import {act, fireEvent, render} from '@testing-library/react-native';
 
 import {useKeplerBackHandler} from '@amazon-devices/react-native-kepler';
@@ -188,6 +188,50 @@ describe('MovieScreen', () => {
     expect(onPlay).toHaveBeenCalledWith(expect.objectContaining({id: 'm1'}), {
       mediaSourceId: 'v2',
     });
+  });
+
+  it('focus returns to the Version button after the picker, chosen or cancelled', async () => {
+    jest.useFakeTimers();
+    type Holder = {prototype: {requestTVFocus?: () => void}};
+    const requests: string[] = [];
+    (View as unknown as Holder).prototype.requestTVFocus = function (this: {
+      props: {testID?: string};
+    }) {
+      requests.push(this.props.testID ?? '');
+    };
+    try {
+      const {screen} = await open(
+        movie({mediaSources: [source('v1'), source('v2')]}),
+      );
+      act(() => {
+        jest.advanceTimersByTime(130);
+      });
+      mockRequestFocus.mockClear();
+
+      fireEvent.press(screen.getByLabelText('Play another version…'));
+      const handler = (useKeplerBackHandler as jest.Mock).mock.results[0]
+        .value.addEventListener.mock.calls.slice(-1)[0][1];
+      act(() => {
+        handler();
+        jest.advanceTimersByTime(130);
+      });
+      expect(requests).toContain('movie-version-button');
+      expect(mockRequestFocus).not.toHaveBeenCalled();
+
+      requests.length = 0;
+      fireEvent.press(screen.getByLabelText('Play another version…'));
+      await act(async () => {
+        fireEvent.press(screen.getByTestId('version-option-v2'));
+      });
+      act(() => {
+        jest.advanceTimersByTime(130);
+      });
+      expect(requests).toContain('movie-version-button');
+      expect(mockRequestFocus).not.toHaveBeenCalled();
+    } finally {
+      delete (View as unknown as Holder).prototype.requestTVFocus;
+      jest.useRealTimers();
+    }
   });
 
   it('failed Mark watched reverts the button', async () => {

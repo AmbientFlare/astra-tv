@@ -10,6 +10,7 @@ import {isLiveItem} from '../../services/jellyfin/liveTv';
 interface MovieActionsProps {
   item: JellyfinMediaItem;
   pillRef: React.Ref<View>;
+  versionRef?: React.Ref<any>;
   onPlay(): void;
   onPlayFromStart(): void;
   onToggleWatched(): void;
@@ -24,6 +25,7 @@ type ButtonId = 'restart' | 'watched' | 'favorite' | 'trailer' | 'version';
 export const MovieActions = ({
   item,
   pillRef,
+  versionRef,
   onPlay,
   onPlayFromStart,
   onToggleWatched,
@@ -89,6 +91,7 @@ export const MovieActions = ({
             icon="☰"
             label={t('poster.version')}
             onPress={onVersion}
+            ref={versionRef}
             testID="movie-version-button"
             {...track('version')}
           />
