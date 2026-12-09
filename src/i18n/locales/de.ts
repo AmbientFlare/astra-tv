@@ -821,6 +821,7 @@ export const de: Messages = {
   'version.fallbackName': 'Version {n}',
   'version.pickerTitle': 'Play which version?',
   'poster.resume': 'Resume · {time} left',
+  'poster.resumePlain': 'Resume',
   'poster.play': 'Play',
   'poster.restart': 'Play from beginning',
   'poster.markWatched': 'Mark as watched',

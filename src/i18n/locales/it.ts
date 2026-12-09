@@ -818,6 +818,7 @@ export const it: Messages = {
   'version.fallbackName': 'Versione {n}',
   'version.pickerTitle': 'Play which version?',
   'poster.resume': 'Resume · {time} left',
+  'poster.resumePlain': 'Resume',
   'poster.play': 'Play',
   'poster.restart': 'Play from beginning',
   'poster.markWatched': 'Mark as watched',

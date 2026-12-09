@@ -36,6 +36,18 @@ const episode = (o: {season: number; episode: number}) =>
   } as JellyfinMediaItem);
 
 describe('posterActions', () => {
+  it('offers a plain Resume for a part-watched item with no known length', () => {
+    const actions = posterActions(movie({resume: 1800}));
+    expect(actions.map((a) => a.id)).toEqual([
+      'resume',
+      'restart',
+      'markWatched',
+      'favorite',
+      'details',
+    ]);
+    expect(actions[0].label).toBe('Resume');
+  });
+
   it('offers resume with time left, restart, watched, favorite, details for a part-watched movie', () => {
     expect(
       posterActions(movie({resume: 30 * 60, runtime: 120 * 60})).map(

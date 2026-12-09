@@ -72,7 +72,9 @@ export const posterActions = (
     inProgress
       ? action(
           'resume',
-          timeLeft ? t('poster.resume', {time: timeLeft}) : t('poster.play'),
+          timeLeft
+            ? t('poster.resume', {time: timeLeft})
+            : t('poster.resumePlain'),
         )
       : action('play', t('poster.play')),
     ...(inProgress ? [action('restart', t('poster.restart'))] : []),
