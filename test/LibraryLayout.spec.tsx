@@ -103,6 +103,7 @@ afterAll(() => {
 });
 
 beforeEach(() => {
+  jest.useFakeTimers();
   jest.clearAllMocks();
   resetLibrarySessions();
   focusRequests.length = 0;
@@ -111,6 +112,10 @@ beforeEach(() => {
       ? {items: [], totalRecordCount: 0}
       : {items: titles, totalRecordCount: TOTAL},
   );
+});
+
+afterEach(() => {
+  jest.useRealTimers();
 });
 
 const settle = async () => {
@@ -123,7 +128,7 @@ const settle = async () => {
 
 const wait = async (ms: number) => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, ms));
+    jest.advanceTimersByTime(ms);
   });
   await settle();
 };
