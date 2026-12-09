@@ -215,11 +215,22 @@ export const useSeriesData = ({
     return allEpisodesCache.current;
   }, [seriesId, serverProfile]);
 
-  const patchEpisode = useCallback(
-    (id: string, patch: ItemPatch) =>
-      setEpisodes((current) => applyPatch(current, id, patch)),
-    [],
-  );
+  // Patches also reach the whole-series list, so a later Random or Shuffle
+  // sees the new watched and favorite state. A list not asked for yet is
+  // fetched fresh, so it needs none.
+  const patchEpisode = useCallback((id: string, patch: ItemPatch) => {
+    setEpisodes((current) => applyPatch(current, id, patch));
+    const cached = allEpisodesCache.current;
+    if (cached) {
+      const patched = cached.then((list) => applyPatch(list, id, patch));
+      allEpisodesCache.current = patched;
+      patched.catch(() => {
+        if (allEpisodesCache.current === patched) {
+          allEpisodesCache.current = null;
+        }
+      });
+    }
+  }, []);
 
   const patchSeason = useCallback(
     (id: string, patch: ItemPatch) =>

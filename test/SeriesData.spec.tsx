@@ -194,6 +194,50 @@ describe('useSeriesData', () => {
     );
   });
 
+  it('patches reach the cached whole-series list', async () => {
+    mockedSeasons.mockResolvedValue([season('s1', 8)]);
+    const hook = render();
+    await settle();
+    mockedEpisodes.mockClear();
+    mockedEpisodes.mockResolvedValue([episode('e1'), episode('e2')]);
+
+    await act(async () => {
+      await hook.result.current.allEpisodes();
+    });
+    // Marking a season patches its episodes one by one.
+    act(() => {
+      hook.result.current.patchEpisode('e1', {isPlayed: true});
+      hook.result.current.patchEpisode('e2', {isFavorite: true});
+    });
+    let later: JellyfinMediaItem[] = [];
+    await act(async () => {
+      later = await hook.result.current.allEpisodes();
+    });
+
+    expect(later.map((e) => [e.id, e.isPlayed, e.isFavorite])).toEqual([
+      ['e1', true, undefined],
+      ['e2', undefined, true],
+    ]);
+    expect(mockedEpisodes).toHaveBeenCalledTimes(1);
+  });
+
+  it('a patch before the list is asked for leaves it to be fetched fresh', async () => {
+    mockedSeasons.mockResolvedValue([season('s1', 8)]);
+    const hook = render();
+    await settle();
+    act(() => {
+      hook.result.current.patchEpisode('e1', {isPlayed: true});
+    });
+    mockedEpisodes.mockClear();
+    mockedEpisodes.mockResolvedValue([episode('e1')]);
+
+    await act(async () => {
+      await hook.result.current.allEpisodes();
+    });
+
+    expect(mockedEpisodes).toHaveBeenCalledTimes(1);
+  });
+
   it('failed episode load reports error and retry reloads', async () => {
     mockedSeasons.mockResolvedValue([season('s1', 8)]);
     mockedEpisodes
