@@ -1,3 +1,4 @@
+import {isPlausibleRuntime} from '../../utils/duration';
 import type {JellyfinMediaItem} from './types';
 import {
   buildUrl,
@@ -6,6 +7,19 @@ import {
   getAuthHeaders,
   tokenQuery,
 } from './http';
+
+const resolveRuntime = (item: {
+  RunTimeTicks?: number;
+  MediaSources?: Array<{RunTimeTicks?: number}>;
+}) => {
+  if (isPlausibleRuntime(item.RunTimeTicks)) {
+    return item.RunTimeTicks;
+  }
+  return (
+    item.MediaSources?.find((source) => isPlausibleRuntime(source.RunTimeTicks))
+      ?.RunTimeTicks ?? item.RunTimeTicks
+  );
+};
 
 /**
  * Extra data to ask for alongside an item.
@@ -87,6 +101,7 @@ export const mapItem = (
     Type?: string;
     MediaType?: string;
     MediaSources?: Array<{
+      RunTimeTicks?: number;
       MediaStreams?: Array<{
         BitRate?: number;
         Channels?: number;
@@ -226,7 +241,7 @@ export const mapItem = (
           },
         )
       : undefined,
-  runTimeTicks: item.RunTimeTicks,
+  runTimeTicks: resolveRuntime(item),
   lastPlayedDate: item.UserData?.LastPlayedDate,
   resumePositionTicks: item.UserData?.PlaybackPositionTicks,
   isFavorite: item.UserData?.IsFavorite,
