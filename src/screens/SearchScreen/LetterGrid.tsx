@@ -8,7 +8,8 @@ import {CHARACTER_KEYS} from './searchModel';
 
 const COLUMNS = 6;
 const KEY_WIDTH = 64;
-const KEY_HEIGHT = 56;
+// Seven rows must fit under the search box on a 540-tall screen.
+const KEY_HEIGHT = 48;
 const KEY_GAP = 6;
 
 const CHARACTERS = CHARACTER_KEYS.filter((key) => key.length === 1);

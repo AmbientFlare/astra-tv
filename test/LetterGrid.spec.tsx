@@ -1,4 +1,5 @@
 import React from 'react';
+import {StyleSheet} from 'react-native';
 import {fireEvent, render} from '@testing-library/react-native';
 
 import {LetterGrid} from '../src/screens/SearchScreen/LetterGrid';
@@ -29,6 +30,19 @@ describe('LetterGrid', () => {
     );
     expect(rows).toHaveLength(7);
     expect(getAllByTestId(/^search-key-/)).toHaveLength(41);
+  });
+
+  // The screen is 540 tall; the page puts 48 above the search box, the box
+  // is 64 and a 24 gap follows, so the last row (Space … Done) must end by
+  // 388 to stay on screen with a little room below.
+  it('all seven rows fit under the search box on the screen', () => {
+    const {getByTestId} = setup();
+    const keyHeight = StyleSheet.flatten(
+      getByTestId('search-key-A').props.style,
+    ).height as number;
+    const gap = StyleSheet.flatten(getByTestId('search-grid').props.style)
+      .gap as number;
+    expect(7 * keyHeight + 6 * gap).toBeLessThanOrEqual(388 - 16);
   });
 
   it('pressing B calls onKey with B', () => {
