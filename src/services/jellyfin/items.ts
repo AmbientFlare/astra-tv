@@ -161,6 +161,9 @@ export const getItemsPage = async (
     buildUrl(baseUrl, itemsPath, {
       ParentId: libraryId,
       Recursive: options.recursive ?? true,
+      // A list of movies shows the movies: the account's "group movies into
+      // collections" setting otherwise swaps them for their collections.
+      CollapseBoxSetItems: false,
       IncludeItemTypes:
         options.includeItemTypes === null
           ? undefined
