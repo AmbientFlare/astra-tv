@@ -18,6 +18,7 @@ import {
   ServerResponseError,
   tokenQuery,
 } from './http';
+import {imagePixels} from './imageSize';
 import {mapItem, getItemCollection, itemFields} from './shared';
 
 export const CHILD_ITEMS_RETRY_MS = 1200;
@@ -391,6 +392,9 @@ export const getMediaSegments = async (
   );
 };
 
+/** The person page's headshot is drawn 114 dp square (PersonHeader). */
+const HEADSHOT = imagePixels(114);
+
 export const getPerson = async (
   serverUrl: string,
   accessToken: string,
@@ -425,7 +429,8 @@ export const getPerson = async (
     id: resolvedId,
     imageUrl: hasImage
       ? buildUrl(baseUrl, `/Items/${resolvedId}/Images/Primary`, {
-          fillWidth: 420,
+          fillWidth: HEADSHOT,
+          fillHeight: HEADSHOT,
           quality: 90,
           ...tokenQuery(accessToken),
         })

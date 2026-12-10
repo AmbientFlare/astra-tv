@@ -7,6 +7,7 @@ import {
   getAuthHeaders,
   tokenQuery,
 } from './http';
+import {imagePixels} from './imageSize';
 
 const resolveRuntime = (item: {
   RunTimeTicks?: number;
@@ -30,6 +31,9 @@ const resolveRuntime = (item: {
  * are plain item properties that come back on their own and must NOT be
  * listed here — asking for them by name is what breaks the request.
  */
+/** Cast photos are drawn 52 dp round (CastRow). */
+const CAST_PHOTO = imagePixels(52);
+
 export const itemFields =
   'Overview,Genres,People,MediaSources,ProviderIds,RecursiveItemCount,ChildCount,MediaStreams,Chapters,PrimaryImageAspectRatio,RemoteTrailers,Tags,Taglines,DateCreated';
 
@@ -266,7 +270,8 @@ export const mapItem = (
     id: person.Id,
     imageUrl: person.Id
       ? buildUrl(baseUrl, `/Items/${person.Id}/Images/Primary`, {
-          fillWidth: 260,
+          fillWidth: CAST_PHOTO,
+          fillHeight: CAST_PHOTO,
           quality: 85,
           ...tokenQuery(accessToken),
         })

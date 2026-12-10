@@ -13,6 +13,7 @@
 import React, {useEffect, useState} from 'react';
 import {Image, StyleSheet, Text, View} from 'react-native';
 import {audioPlayback, PlaybackStatus} from '../../services/audioPlayer';
+import {sizedImageUrl} from '../../services/jellyfin/imageSize';
 import {formatSeconds} from '../../utils/duration';
 import {FocusableItem} from '../FocusableItem';
 import {t} from '../../i18n';
@@ -23,6 +24,8 @@ interface NowPlayingBarProps {
   showDiagnostics?: boolean;
   onOpen?: () => void;
 }
+
+const ART_SIZE = 27;
 
 const READY_STATE_LABEL: Record<number, string> = {
   0: 'NOTHING',
@@ -69,7 +72,10 @@ export const NowPlayingBar = ({
 
       <View style={styles.row}>
         {status.track?.imageUrl ? (
-          <Image source={{uri: status.track.imageUrl}} style={styles.art} />
+          <Image
+            source={{uri: sizedImageUrl(status.track.imageUrl, ART_SIZE)}}
+            style={styles.art}
+          />
         ) : (
           <View style={[styles.art, styles.artPlaceholder]} />
         )}
@@ -134,8 +140,8 @@ const styles = StyleSheet.create({
   art: {
     backgroundColor: colors.surface.raised,
     borderRadius: 3,
-    height: 27,
-    width: 27,
+    height: ART_SIZE,
+    width: ART_SIZE,
   },
   artPlaceholder: {opacity: 0.6},
   text: {flex: 1, paddingHorizontal: 7},
