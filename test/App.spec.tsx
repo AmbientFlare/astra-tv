@@ -307,6 +307,8 @@ jest.mock('../src/services/storage', () => ({
     subtitleMode: 'default',
   })),
   incrementLaunchCount: jest.fn(async () => 1),
+  lastUsedServerProfile: jest.requireActual('../src/services/storage')
+    .lastUsedServerProfile,
   readPlaybackPreferences: jest.fn(async () => ({
     hlsSegmentLengthSeconds: 0,
     maxAudioChannels: 6,
@@ -453,6 +455,40 @@ describe('App', () => {
       expect(screen.getByTestId('setup-screen')).toBeTruthy(),
     );
     expect(readServerProfiles).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for the saved servers, language and settings together at launch', async () => {
+    let release!: (profiles: never[]) => void;
+    (readServerProfiles as jest.Mock).mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    const screen = render(<App />);
+    // The language and settings are requested while the servers are still
+    // being read, not after.
+    await waitFor(() => expect(readStoredLocale).toHaveBeenCalledTimes(1));
+    expect(getUserPreferences).toHaveBeenCalled();
+    await act(async () => release([]));
+    await waitFor(() =>
+      expect(screen.getByTestId('setup-screen')).toBeTruthy(),
+    );
+  });
+
+  it('reads the saved servers once to sign in the last used profile', async () => {
+    const serverProfile = {
+      accessToken: 'test-token',
+      id: 'test-server',
+      lastUsed: 1,
+      name: 'Test Server',
+      serverUrl: 'http://server.local',
+      userId: 'user-1',
+    };
+    (readServerProfiles as jest.Mock).mockResolvedValueOnce([serverProfile]);
+    const screen = render(<App />);
+    await waitFor(() => expect(screen.getByTestId('home-screen')).toBeTruthy());
+    expect(readServerProfiles).toHaveBeenCalledTimes(1);
+    expect(getLastUsedServerProfile).not.toHaveBeenCalled();
   });
 
   it('asks for a language on first run and then shows setup in it', async () => {

@@ -65,9 +65,7 @@ import {
 } from '../services/jellyfin';
 import {
   defaultUserPreferences,
-  getLastUsedServerProfile,
-  getUserPreferences,
-  readServerProfiles,
+  lastUsedServerProfile,
   ServerProfile,
   shouldShowSupportCard,
   upsertServerProfile,
@@ -81,13 +79,8 @@ import {
 } from '../services/serverCapabilities';
 import {defaultServerCapabilities} from '../services/serverCapabilities/defaults';
 import type {ServerCapabilities} from '../services/serverCapabilities/types';
-import {
-  getLocale,
-  readStoredLocale,
-  setActiveLocale,
-  t,
-  useChangeLanguage,
-} from '../i18n';
+import {getLocale, setActiveLocale, t, useChangeLanguage} from '../i18n';
+import {takeLaunchReads} from '../services/startup/launchReads';
 import {ConnectionNotice} from '../components/ConnectionNotice';
 import {useConnectionLoss} from '../services/network/connection';
 import {accentHex, colors} from '../theme';
@@ -834,14 +827,17 @@ export const RootNavigator = () => {
     let mounted = true;
 
     const bootstrap = async () => {
-      const profiles = await readServerProfiles();
-      const storedLocale = await readStoredLocale();
-      const savedPreferences = await getUserPreferences().catch(
-        () => defaultUserPreferences,
-      );
+      // Read together, usually already started by Boot; the last-used profile
+      // comes from the same read of the saved servers.
+      const reads = takeLaunchReads();
+      const [profiles, storedLocale, savedPreferences] = await Promise.all([
+        reads.profiles,
+        reads.storedLocale,
+        reads.preferences.catch(() => defaultUserPreferences),
+      ]);
       const lastUsedProfile =
         savedPreferences.autoSignIn === 'mostRecent'
-          ? await getLastUsedServerProfile()
+          ? lastUsedServerProfile(profiles)
           : null;
       if (!mounted) {
         return;

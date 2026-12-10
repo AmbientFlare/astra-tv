@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {getUserPreferences} from './services/storage';
+import {startLaunchReads} from './services/startup/launchReads';
 import {applyAccent} from './theme/accent';
 import {loadTheme} from './theme/themes';
 
@@ -15,9 +15,12 @@ export const Boot = () => {
 
   useEffect(() => {
     let mounted = true;
+    // The navigator's launch reads start now too, so they are answered while
+    // the app's modules load rather than after.
+    const reads = startLaunchReads();
     Promise.all([
       loadTheme().catch(() => undefined),
-      getUserPreferences()
+      reads.preferences
         .then((prefs) => applyAccent(prefs.accentColor))
         .catch(() => undefined),
     ]).then(() => {
