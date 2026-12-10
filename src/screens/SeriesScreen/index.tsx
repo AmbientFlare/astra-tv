@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Linking, ScrollView, StyleSheet, View} from 'react-native';
 import {useKeepInView} from '../../components/detail/useKeepInView';
 import {
@@ -18,6 +18,7 @@ import {usePosterActions} from '../../components/posterActions/usePosterActions'
 import {usePosterMenu} from '../../components/posterActions/usePosterMenu';
 import {VersionPicker} from '../../components/versionPicker/VersionPicker';
 import {versionOptions} from '../../components/versionPicker/versions';
+import {useLatestCallbacks} from '../../hooks/useLatestCallbacks';
 import {t} from '../../i18n';
 import {setPlayed} from '../../services/jellyfin';
 import type {JellyfinMediaItem} from '../../services/jellyfin/types';
@@ -199,6 +200,38 @@ export const SeriesScreen = ({
   const favorite = () =>
     shown && run(shown.isFavorite ? 'unfavorite' : 'favorite', shown);
 
+  // The actions keep their handlers while episodes take focus, so they do
+  // not draw again on each move along the row.
+  const actions = useLatestCallbacks({
+    leaveEpisodes,
+    resume,
+    markSeason,
+    favorite,
+    trailer: (url: string) => Linking.openURL(url),
+  });
+  const {setOpen} = pickers;
+  const hasTracks = !!startDetail;
+  const trackButtons = useMemo(
+    () =>
+      hasTracks
+        ? {
+            showAudio: tracks.hasAudioChoice,
+            showSubtitles: tracks.hasSubtitles,
+            refs: pickers.refs,
+            onSource: () => setOpen('source'),
+            onAudio: () => setOpen('audio'),
+            onSubtitles: () => setOpen('subtitles'),
+          }
+        : undefined,
+    [
+      hasTracks,
+      tracks.hasAudioChoice,
+      tracks.hasSubtitles,
+      pickers.refs,
+      setOpen,
+    ],
+  );
+
   const people = (
     focus.focused && shown
       ? castForEpisode(focus.focused, shown)
@@ -243,26 +276,15 @@ export const SeriesScreen = ({
           seasonPlayed={seasonPlayed}
           isFavorite={!!shown.isFavorite}
           trailerUrl={shown.remoteTrailers?.[0]?.url}
-          trackButtons={
-            startDetail
-              ? {
-                  showAudio: tracks.hasAudioChoice,
-                  showSubtitles: tracks.hasSubtitles,
-                  refs: pickers.refs,
-                  onSource: () => pickers.setOpen('source'),
-                  onAudio: () => pickers.setOpen('audio'),
-                  onSubtitles: () => pickers.setOpen('subtitles'),
-                }
-              : undefined
-          }
+          trackButtons={trackButtons}
           pillRef={pillRef}
-          onFocusArea={leaveEpisodes}
-          onResume={resume}
+          onFocusArea={actions.leaveEpisodes}
+          onResume={actions.resume}
           onRandom={playback.playRandom}
           onShuffle={playback.playShuffled}
-          onMarkSeason={markSeason}
-          onFavorite={favorite}
-          onTrailer={(url) => Linking.openURL(url)}
+          onMarkSeason={actions.markSeason}
+          onFavorite={actions.favorite}
+          onTrailer={actions.trailer}
         />
         <SeasonPills
           seasons={seasons}

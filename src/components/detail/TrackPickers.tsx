@@ -1,4 +1,4 @@
-import React, {useCallback, useRef, useState} from 'react';
+import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {t} from '../../i18n';
 import {writeVersionPick} from '../../services/storage';
 import type {JellyfinMediaItem} from '../../services/jellyfin/types';
@@ -20,11 +20,14 @@ export const useTrackPickers = (
   focusAfterOpen: (target: React.RefObject<any>) => unknown,
 ) => {
   const [open, setOpen] = useState<TrackButtonId | null>(null);
-  const refs = {
-    source: useRef<any>(null),
-    audio: useRef<any>(null),
-    subtitles: useRef<any>(null),
-  };
+  const source = useRef<any>(null);
+  const audio = useRef<any>(null);
+  const subtitles = useRef<any>(null);
+  // One object for the page's life, so props built from it stay the same.
+  const refs = useMemo(
+    () => ({source, audio, subtitles}),
+    [source, audio, subtitles],
+  );
 
   const close = () => {
     if (open) {

@@ -50,6 +50,38 @@ jest.mock('@astra/home-native', () => {
   };
 });
 
+// The buttons, the pill and the backdrop, counted the same way.
+jest.mock('../src/components/RoundButton', () => {
+  const MockReact = require('react');
+  const actual = jest.requireActual('../src/components/RoundButton');
+  return {
+    RoundButton: MockReact.forwardRef((props: any, ref: any) => {
+      mockDraws.set(props.testID, (mockDraws.get(props.testID) ?? 0) + 1);
+      return MockReact.createElement(actual.RoundButton, {...props, ref});
+    }),
+  };
+});
+jest.mock('../src/components/detail/ResumePill', () => {
+  const MockReact = require('react');
+  const actual = jest.requireActual('../src/components/detail/ResumePill');
+  return {
+    ResumePill: (props: any) => {
+      mockDraws.set('resume-pill', (mockDraws.get('resume-pill') ?? 0) + 1);
+      return MockReact.createElement(actual.ResumePill, props);
+    },
+  };
+});
+jest.mock('../src/components/FocusedBackdrop', () => {
+  const MockReact = require('react');
+  const actual = jest.requireActual('../src/components/FocusedBackdrop');
+  return {
+    FocusedBackdrop: (props: any) => {
+      mockDraws.set('backdrop', (mockDraws.get('backdrop') ?? 0) + 1);
+      return MockReact.createElement(actual.FocusedBackdrop, props);
+    },
+  };
+});
+
 const profile: ServerProfile = {
   accessToken: 'token-123',
   id: 'server:user',
@@ -118,12 +150,31 @@ beforeEach(() => {
   (useKeplerBackHandler as jest.Mock).mockReturnValue({
     addEventListener: jest.fn(() => ({remove: jest.fn()})),
   });
-  (getItemDetails as jest.Mock).mockResolvedValue({
-    id: 'series-1',
-    name: 'Sample Show',
-    type: 'Series',
-    people: [person('a', 'Actor'), person('b', 'Actor')],
-  });
+  (getItemDetails as jest.Mock).mockImplementation(
+    async (_url, _token, _user, id: string) =>
+      id === 'series-1'
+        ? {
+            id: 'series-1',
+            name: 'Sample Show',
+            type: 'Series',
+            backdropUrl: 'http://media.invalid/backdrop.jpg',
+            remoteTrailers: [{url: 'http://media.invalid/trailer'}],
+            people: [person('a', 'Actor'), person('b', 'Actor')],
+          }
+        : {
+            ...episode(Number(id.slice(2))),
+            mediaSources: [
+              {
+                Id: 'v1',
+                MediaStreams: [
+                  {Type: 'Audio', Index: 1},
+                  {Type: 'Audio', Index: 2},
+                  {Type: 'Subtitle', Index: 3},
+                ],
+              },
+            ],
+          },
+  );
   (getSeasons as jest.Mock).mockResolvedValue([season(1), season(2)]);
   (getEpisodes as jest.Mock).mockResolvedValue(
     [1, 2, 3, 4].map((n) => episode(n)),
