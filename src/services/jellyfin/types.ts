@@ -53,6 +53,8 @@ export interface JellyfinMediaItem {
    * file-shaped detail (path, size, container) is unknown until then.
    */
   locationType?: string;
+  /** TMDB, IMDb, TVDB and other ids, as the server names them. */
+  providerIds?: Record<string, string>;
   imageUrl?: string;
   /** Width over height of the Primary image, when the server knows it. */
   primaryImageAspectRatio?: number;

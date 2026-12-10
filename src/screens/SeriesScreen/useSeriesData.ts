@@ -1,9 +1,10 @@
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {t} from '../../i18n';
 import {
   getEpisodes,
   getItemDetails,
   getSeriesNextUp,
+  dedupeItems,
   getSimilarItems,
   isMissingItemError,
 } from '../../services/jellyfin';
@@ -238,6 +239,12 @@ export const useSeriesData = ({
     [],
   );
 
+  // Copies of this show, and of each other, from another server stay out.
+  const shownSimilar = useMemo(
+    () => dedupeItems(similar, series ? [series] : []),
+    [similar, series],
+  );
+
   return {
     series,
     seriesError,
@@ -249,7 +256,7 @@ export const useSeriesData = ({
     retry,
     nextUp,
     nextUpSettled,
-    similar,
+    similar: shownSimilar,
     allEpisodes,
     patchEpisode,
     patchSeason,

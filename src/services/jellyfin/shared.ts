@@ -139,6 +139,7 @@ export const mapItem = (
     Chapters?: Array<{Name?: string; StartPositionTicks?: number}>;
     IsFolder?: boolean;
     LocationType?: string;
+    ProviderIds?: Record<string, string>;
     RunTimeTicks?: number;
     UserData?: {
       IsFavorite?: boolean;
@@ -175,6 +176,7 @@ export const mapItem = (
   childCount: item.ChildCount ?? null,
   isFolder: item.IsFolder,
   locationType: item.LocationType,
+  providerIds: item.ProviderIds,
   mediaSources: item.MediaSources ?? [],
   mediaType: item.MediaType,
   mediaStreams: item.MediaSources?.[0]?.MediaStreams?.map((stream) => ({

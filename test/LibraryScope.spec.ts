@@ -57,6 +57,23 @@ describe('acrossLibraries', () => {
     expect(fetch.mock.calls).toEqual([[undefined]]);
   });
 
+  it('keeps one copy of a title pulled in from another server', async () => {
+    const copy = (id: string, locationType?: string) => ({
+      ...item(id),
+      locationType,
+      providerIds: {Tmdb: '9'},
+    });
+    const one = await acrossLibraries(null, async () => [
+      copy('remote', 'Remote'),
+      copy('local'),
+    ]);
+    expect(one.map(({id}) => id)).toEqual(['local']);
+    const many = await acrossLibraries(['L1', 'L2'], async (parentId) =>
+      parentId === 'L1' ? [copy('local')] : [copy('remote', 'Remote')],
+    );
+    expect(many.map(({id}) => id)).toEqual(['local']);
+  });
+
   it('merges, dedupes, sorts newest first and caps', async () => {
     const fetch = jest.fn(async (parentId?: string) =>
       parentId === 'a'

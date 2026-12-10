@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
+  dedupeItems,
   JellyfinLibrary,
   JellyfinMediaItem,
   JellyfinSortBy,
@@ -261,10 +262,13 @@ export const useLibraryItems = ({
             keepsRememberedTail && results !== page.items
               ? restoredCursors
               : cursors;
-          setItems(results);
+          // Copies of a title from another server show once; the server's
+          // own offsets still count them, so paging reads on from there.
+          const shown = dedupeItems(results);
+          setItems(shown);
           setItemsStartIndex(startIndex);
           nextPageStartRef.current = startIndex + results.length;
-          setTotalCount(Math.max(page.totalRecordCount, results.length));
+          setTotalCount(Math.max(page.totalRecordCount, shown.length));
           setFocusedIndex(index);
           setFocusedItem(results[index] ?? null);
           ensureDetails(detailPrefetchIds(results, index));
@@ -342,20 +346,18 @@ export const useLibraryItems = ({
       cursorsRef.current = cursors;
       nextPageStartRef.current = startIndex + page.items.length;
 
-      setItems((current) => {
-        // Only extend the list this page was asked for. Ids already present
-        // are skipped: an item added on the server between pages shifts the
-        // next page by one, and a duplicate key would confuse the grid.
-        if (current.length !== loaded) {
-          return current;
-        }
-        const seen = new Set(current.map((item) => item.id));
-        return current.concat(page.items.filter((item) => !seen.has(item.id)));
-      });
+      // Items already shown are skipped: an item added on the server
+      // between pages shifts the next page by one, and a copy of a title
+      // from another server would show it twice.
+      const fresh = dedupeItems(page.items, itemsRef.current);
+      setItems((current) =>
+        // Only extend the list this page was asked for.
+        current.length !== loaded ? current : current.concat(fresh),
+      );
       // A short page means the library ended early; trust what came back.
       setTotalCount(
         page.items.length < LIBRARY_PAGE_SIZE
-          ? itemsStartIndex + loaded + page.items.length
+          ? itemsStartIndex + loaded + fresh.length
           : page.totalRecordCount,
       );
     } catch {

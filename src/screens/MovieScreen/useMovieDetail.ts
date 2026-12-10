@@ -1,6 +1,7 @@
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   getItemDetails,
+  dedupeItems,
   getSimilarItems,
   isMissingItemError,
 } from '../../services/jellyfin';
@@ -87,9 +88,15 @@ export const useMovieDetail = (
     [],
   );
 
+  // Copies of this movie, and of each other, from another server stay out.
+  const shownSimilar = useMemo(
+    () => dedupeItems(similar, [item]),
+    [similar, item],
+  );
+
   return {
     detail,
-    similar,
+    similar: shownSimilar,
     errorText,
     isLoading,
     reload: load,

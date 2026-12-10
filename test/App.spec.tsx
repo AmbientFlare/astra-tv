@@ -144,6 +144,8 @@ jest.mock('@amazon-devices/keplerscript-netmgr-lib', () => ({
 }));
 
 jest.mock('../src/services/jellyfin', () => ({
+  dedupeItems: jest.requireActual('../src/services/jellyfin/dedupe')
+    .dedupeItems,
   authenticate: jest.fn(async () => ({
     accessToken: 'test-token',
     userId: 'test-user',

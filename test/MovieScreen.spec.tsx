@@ -131,6 +131,22 @@ beforeEach(async () => {
 });
 
 describe('MovieScreen', () => {
+  it('More Like This leaves out copies of this movie and of each other', async () => {
+    const tmdb = (id: string, value: string, extra = {}) =>
+      movie({id, name: `Film ${value}`, providerIds: {Tmdb: value}, ...extra});
+    (getSimilarItems as jest.Mock).mockResolvedValue([
+      tmdb('copy-of-this', 'self'),
+      tmdb('s1', '1', {locationType: 'Remote'}),
+      tmdb('s1-local', '1'),
+      tmdb('s2', '2'),
+    ]);
+    const {screen} = await open(movie({providerIds: {Tmdb: 'self'}}));
+    expect(screen.queryByTestId('similar-card-copy-of-this')).toBeNull();
+    expect(screen.queryByTestId('similar-card-s1')).toBeNull();
+    expect(screen.getByTestId('similar-card-s1-local')).toBeTruthy();
+    expect(screen.getByTestId('similar-card-s2')).toBeTruthy();
+  });
+
   it('Resume plays with the remembered version', async () => {
     await writeVersionPick('m1', 'v2');
     const item = movie({

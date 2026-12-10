@@ -171,6 +171,30 @@ const renderLibrary = async (props: {onPlayItem?: () => void} = {}) => {
 };
 
 describe('LibraryScreen layout', () => {
+  it('a title copied in from another server shows once', async () => {
+    const copy = (id: string, locationType?: string) =>
+      ({
+        id,
+        name: 'Copied Film',
+        type: 'Movie',
+        locationType,
+        providerIds: {Tmdb: '5'},
+      } as JellyfinMediaItem);
+    mockedPage.mockResolvedValue({
+      items: [copy('remote', 'Remote'), titles[0], copy('local')],
+      totalRecordCount: 3,
+    });
+    const screen = await renderLibrary();
+    const ids = (
+      screen.UNSAFE_getByType(FlatList).props.data as Array<{
+        id?: string;
+      }>
+    ).map((item) => item?.id);
+    expect(ids).toContain('local');
+    expect(ids).not.toContain('remote');
+    expect(ids.filter((id) => id === titles[0].id)).toHaveLength(1);
+  });
+
   it('no toolbar text is on screen until a pill is pressed', async () => {
     const screen = await renderLibrary();
 

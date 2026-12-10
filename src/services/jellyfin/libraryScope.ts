@@ -6,6 +6,7 @@
  * always made.
  */
 import type {JellyfinLibrary, JellyfinMediaItem} from './types';
+import {dedupeItems} from './dedupe';
 
 export const visibleLibraries = (
   libraries: JellyfinLibrary[],
@@ -39,13 +40,13 @@ export const scopeParentIds = (
  * merges, drops repeats, sorts and caps. One library failing leaves the
  * others; only when every request fails does the whole thing fail.
  */
-export const acrossLibraries = async <T extends {id: string}>(
+export const acrossLibraries = async <T extends JellyfinMediaItem>(
   parentIds: string[] | null,
   fetch: (parentId?: string) => Promise<T[]>,
   opts: {compare?: (a: T, b: T) => number; limit?: number} = {},
 ): Promise<T[]> => {
   if (parentIds === null) {
-    return fetch(undefined);
+    return dedupeItems(await fetch(undefined)) as T[];
   }
   if (parentIds.length === 0) {
     return [];
@@ -57,14 +58,8 @@ export const acrossLibraries = async <T extends {id: string}>(
   if (fulfilled.length === 0) {
     throw (settled[0] as PromiseRejectedResult).reason;
   }
-  const seen = new Set<string>();
-  const merged = fulfilled.flat().filter(({id}) => {
-    if (seen.has(id)) {
-      return false;
-    }
-    seen.add(id);
-    return true;
-  });
+  // A title in two libraries, or copied in from another server, shows once.
+  const merged = dedupeItems(fulfilled.flat()) as T[];
   if (opts.compare) {
     merged.sort(opts.compare);
   }
