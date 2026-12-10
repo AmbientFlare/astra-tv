@@ -124,4 +124,25 @@ describe('getShuffleIds', () => {
       },
     ]);
   });
+  it("keeps an episode's show, so a read-through can tell whose it is", async () => {
+    mockFetch({
+      TotalRecordCount: 1,
+      Items: [
+        {
+          Id: 'e1',
+          Name: 'Sample Episode',
+          Type: 'Episode',
+          SeriesId: 's1',
+        },
+      ],
+    });
+    const page = await getShuffleIds(
+      'https://example.test',
+      'token',
+      'user',
+      'lib-1',
+      {includeItemTypes: 'Episode', limit: 500, random: false},
+    );
+    expect(page.items[0]).toMatchObject({id: 'e1', seriesId: 's1'});
+  });
 });

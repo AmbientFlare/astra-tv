@@ -16,6 +16,8 @@ export const SHUFFLE_FIRST_BATCH = 20;
 export const SHUFFLE_BATCH = 100;
 /** Page size when reading a library through for the titles left unplayed. */
 export const SHUFFLE_SWEEP_PAGE = 500;
+/** Shows read at once when a filtered view's shows are read through. */
+export const SHUFFLE_SWEEP_PARALLEL = 4;
 /** Shows asked for at most per round when shows are picked before episodes. */
 const SERIES_PER_ROUND = 10;
 /** About how many episodes each of those shows gives a round. */
@@ -72,8 +74,8 @@ const settle = async <T>(asks: Array<Promise<T[]> | T[]>): Promise<T[]> => {
  * only the ids played are ever fetched. Titles already handed out are
  * dropped from later batches, copies from other servers included. When a
  * random batch brings nothing new the library is read through by name, ids
- * only, for whatever is left; when nothing is left it has been played
- * through.
+ * only, for whatever is left -- shows picked by a filter included, through
+ * their episodes; when nothing is left it has been played through.
  */
 export const createShuffleSource = ({
   pools,
@@ -145,27 +147,78 @@ export const createShuffleSource = ({
     );
   };
 
-  // Shows are not read through: a series pool is left to its random rounds.
+  /** Everything an ask matches, by name, a page at a time. */
+  const readAll = async (
+    parentId: string | undefined,
+    query: ShuffleQuery,
+    from?: JellyfinItemsPage,
+  ) => {
+    const found = [...(from?.items ?? [])];
+    let total = from?.totalRecordCount ?? Infinity;
+    for (let start = found.length; start < total; ) {
+      const page = await ask(parentId, {
+        ...query,
+        limit: SHUFFLE_SWEEP_PAGE,
+        startIndex: start,
+        random: false,
+      });
+      found.push(...page.items);
+      total = page.totalRecordCount;
+      if (page.items.length === 0) {
+        break;
+      }
+      start += page.items.length;
+    }
+    return found;
+  };
+
+  // The episodes of every matching show, read the cheaper way: the view's
+  // episodes kept by show when that takes fewer pages than there are shows,
+  // otherwise each show's own, a few shows at a time.
+  const readShows = async (
+    pool: Extract<ShufflePool, {kind: 'series'}>,
+  ): Promise<JellyfinMediaItem[]> => {
+    const shows = await readAll(pool.parentId, pool.seriesQuery);
+    if (shows.length === 0) {
+      return [];
+    }
+    const first = await ask(pool.parentId, {
+      ...pool.episodeQuery,
+      limit: SHUFFLE_SWEEP_PAGE,
+      startIndex: 0,
+      random: false,
+    });
+    if (
+      Math.ceil(first.totalRecordCount / SHUFFLE_SWEEP_PAGE) <= shows.length
+    ) {
+      const ids = new Set(shows.map(({id}) => id));
+      return (await readAll(pool.parentId, pool.episodeQuery, first)).filter(
+        (episode) =>
+          episode.seriesId !== undefined && ids.has(episode.seriesId),
+      );
+    }
+    const unique = dedupeItems(shows);
+    const found: JellyfinMediaItem[] = [];
+    for (let at = 0; at < unique.length; at += SHUFFLE_SWEEP_PARALLEL) {
+      found.push(
+        ...(await settle(
+          unique
+            .slice(at, at + SHUFFLE_SWEEP_PARALLEL)
+            .map((show) => readAll(show.id, pool.episodeQuery)),
+        )),
+      );
+    }
+    return found;
+  };
+
   const sweep = async () => {
     const found: JellyfinMediaItem[] = [];
     for (const pool of pools) {
-      if (pool.kind !== 'titles') {
-        continue;
-      }
-      for (let start = 0, total = Infinity; start < total; ) {
-        const page = await ask(pool.parentId, {
-          ...pool.query,
-          limit: SHUFFLE_SWEEP_PAGE,
-          startIndex: start,
-          random: false,
-        });
-        found.push(...page.items);
-        total = page.totalRecordCount;
-        if (page.items.length === 0) {
-          break;
-        }
-        start += page.items.length;
-      }
+      found.push(
+        ...(pool.kind === 'titles'
+          ? await readAll(pool.parentId, pool.query)
+          : await readShows(pool)),
+      );
     }
     return found;
   };

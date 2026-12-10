@@ -27,7 +27,7 @@ export interface ShuffleIdsOptions extends ShuffleQuery {
 
 /**
  * Ids of a library's titles for a shuffle, a page at a time. Only the fields
- * dedupe reads come back -- no pictures, no watched state -- so a page of
+ * dedupe reads, and an episode's show, come back -- no pictures, no watched state -- so a page of
  * hundreds stays a few kilobytes. Missing (virtual) episodes are left out.
  */
 export const getShuffleIds = async (
@@ -47,6 +47,7 @@ export const getShuffleIds = async (
       ProductionYear?: number;
       LocationType?: string;
       ProviderIds?: Record<string, string>;
+      SeriesId?: string;
     }>;
   }>(
     buildUrl(baseUrl, `/Users/${userId}/Items`, {
@@ -85,6 +86,7 @@ export const getShuffleIds = async (
             productionYear: item.ProductionYear,
             locationType: item.LocationType,
             providerIds: item.ProviderIds,
+            seriesId: item.SeriesId,
           },
         ]
       : [],
