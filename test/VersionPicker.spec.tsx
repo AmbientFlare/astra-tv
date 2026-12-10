@@ -1,5 +1,6 @@
 import React from 'react';
 import {act, fireEvent, render} from '@testing-library/react-native';
+import {ScrollView, StyleSheet} from 'react-native';
 
 import {VersionPicker} from '../src/components/versionPicker/VersionPicker';
 import type {VersionOption} from '../src/components/versionPicker/versions';
@@ -121,5 +122,65 @@ describe('VersionPicker', () => {
 
     expect(mockRequestFocus).toHaveBeenCalledTimes(1);
     jest.useRealTimers();
+  });
+
+  it('is sized like the pages: 13 dp title, 12 dp names, rows about 34 tall', () => {
+    const screen = render(
+      <VersionPicker
+        onClose={jest.fn()}
+        onPick={jest.fn()}
+        options={options}
+        title="Play which version?"
+      />,
+    );
+    const size = (text: string) =>
+      StyleSheet.flatten(screen.getByText(text).props.style).fontSize;
+
+    expect(size('Play which version?')).toBeLessThanOrEqual(13);
+    expect(size('Theatrical cut')).toBeLessThanOrEqual(12);
+    expect(size('1080p · 4.2 GB')).toBeLessThanOrEqual(10);
+    expect(
+      StyleSheet.flatten(screen.getByTestId('version-option-a').props.style)
+        .minHeight,
+    ).toBeLessThanOrEqual(36);
+  });
+
+  it('a long list scrolls to keep the focused row on screen', () => {
+    const many: VersionOption[] = Array.from({length: 14}, (_, i) => ({
+      id: `s${i}`,
+      name: `Track ${i}`,
+      detail: '',
+    }));
+    const screen = render(
+      <VersionPicker
+        onClose={jest.fn()}
+        onPick={jest.fn()}
+        options={many}
+        title="Choose subtitles"
+      />,
+    );
+    const list = screen.UNSAFE_getByType(ScrollView);
+    const scroll = list.instance as {scrollTo: jest.Mock};
+    scroll.scrollTo = jest.fn();
+    fireEvent(list, 'layout', {
+      nativeEvent: {layout: {x: 0, y: 0, width: 360, height: 200}},
+    });
+    many.forEach((option, i) =>
+      fireEvent(screen.getByTestId(`version-option-${option.id}`), 'layout', {
+        nativeEvent: {layout: {x: 0, y: i * 36, width: 360, height: 36}},
+      }),
+    );
+
+    fireEvent(screen.getByTestId('version-option-s2'), 'focus');
+    expect(scroll.scrollTo).not.toHaveBeenCalled();
+
+    fireEvent(screen.getByTestId('version-option-s10'), 'focus');
+    expect(scroll.scrollTo).toHaveBeenCalledWith(
+      expect.objectContaining({y: expect.any(Number)}),
+    );
+    const {y} = scroll.scrollTo.mock.calls[0][0];
+    // Row 10 spans 360-396; it must sit inside the 200 dp window.
+    expect(y).toBeLessThanOrEqual(360);
+    expect(y + 200).toBeGreaterThanOrEqual(396);
   });
 });
