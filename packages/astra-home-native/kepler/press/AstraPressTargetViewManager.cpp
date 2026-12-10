@@ -8,6 +8,7 @@
 #include <apmf/iface/com/amazon/kepler/uitoolkit/react/IFrame.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/react/IJsObjectBuilder.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/react/IPayloadDelegate.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/view/IFocusDelegate.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/view/IAnimationValue.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/view/IAnimationValueBuilder.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/view/IAnimatorBuilder.h>
@@ -182,6 +183,22 @@ void AstraPressTargetViewManager::unmountChild(View<IView> parentView,
                                                View<IView> childView,
                                                std::int32_t) {
   parentView->removeChild(childView);
+}
+
+// A screen hands focus back to a card with requestTVFocus, which the
+// platform adds to <View> refs only; this target answers it as "focus".
+void AstraPressTargetViewManager::dispatchCommand(View<IView> view,
+                                                  apmf::StringView command,
+                                                  View<IJsArray>) {
+  PressState* s = find(view.get());
+  if (!s || std::string(command.data(), command.size()) != "focus") return;
+  auto const delegate = focusManager_->getFocusDelegate();
+  delegate->requestFocus(view, nullptr, nullptr, delegate);
+  // The focus listener is not reliable on every OS build, so the result of
+  // the request is reported too; a repeat report is ignored.
+  if (focusManager_->getFocusState()->isFocused(view)) {
+    onFocusChanged(view.get(), true);
+  }
 }
 
 PressState* AstraPressTargetViewManager::find(IView* key) {

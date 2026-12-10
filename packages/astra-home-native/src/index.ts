@@ -29,6 +29,7 @@ export type {
 } from './AstraGuideGrid';
 export {guideGridCommands} from './AstraGuideGridCommands';
 export {AstraPressTarget} from './AstraPressTarget';
+export {pressTargetCommands} from './AstraPressTargetCommands';
 export type {
   AstraPressTargetProps,
   AstraPressTargetRef,

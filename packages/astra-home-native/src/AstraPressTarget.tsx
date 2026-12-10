@@ -1,6 +1,7 @@
-import React, {forwardRef} from 'react';
+import React, {forwardRef, useCallback} from 'react';
 import type {AccessibilityRole, StyleProp, ViewStyle} from 'react-native';
 import AstraPressTargetNative from './AstraPressTargetSpec';
+import {pressTargetCommands} from './AstraPressTargetCommands';
 
 /** Why a long press fired: Select held, or the remote's menu key. */
 export type LongPressReason = 'hold' | 'menu';
@@ -50,9 +51,24 @@ export const AstraPressTarget = forwardRef<
   },
   ref,
 ) {
+  // The platform adds requestTVFocus to <View> refs only, so the target's
+  // own ref gets one that asks native code for focus, unless it has one.
+  const attach = useCallback(
+    (instance: AstraPressTargetRef | null) => {
+      if (instance && typeof instance.requestTVFocus !== 'function') {
+        instance.requestTVFocus = () => pressTargetCommands.focus(instance);
+      }
+      if (typeof ref === 'function') {
+        ref(instance);
+      } else if (ref) {
+        ref.current = instance;
+      }
+    },
+    [ref],
+  );
   return (
     <AstraPressTargetNative
-      ref={ref}
+      ref={attach}
       focusable
       hasTVPreferredFocus={hasTVPreferredFocus}
       accessibilityLabel={accessibilityLabel}

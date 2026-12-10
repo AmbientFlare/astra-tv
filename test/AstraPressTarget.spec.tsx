@@ -1,7 +1,11 @@
 import React from 'react';
 import {Text} from 'react-native';
 import {fireEvent, render} from '@testing-library/react-native';
-import {AstraPressTarget} from '@astra/home-native';
+import {
+  AstraPressTarget,
+  pressTargetCommands,
+  type AstraPressTargetRef,
+} from '@astra/home-native';
 
 const fs = jest.requireActual('fs');
 const path = jest.requireActual('path');
@@ -23,6 +27,20 @@ const handlers = () => ({
 });
 
 describe('AstraPressTarget', () => {
+  // The platform adds requestTVFocus only to <View> refs; a screen handing
+  // focus back to a card would otherwise call nothing on the device.
+  it('hands focus back through the native focus command', () => {
+    const focus = jest
+      .spyOn(pressTargetCommands, 'focus')
+      .mockImplementation(() => {});
+    const ref = React.createRef<AstraPressTargetRef>();
+    render(<AstraPressTarget ref={ref} onPress={jest.fn()} />);
+    ref.current?.requestTVFocus?.();
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(focus.mock.calls[0][0]).toBe(ref.current);
+    focus.mockRestore();
+  });
+
   it('holds for half a second before a long press', () => {
     expect(constant('kHoldMs')).toBe(500);
   });

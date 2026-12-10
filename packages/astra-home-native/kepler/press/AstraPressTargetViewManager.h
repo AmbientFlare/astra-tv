@@ -12,8 +12,10 @@
 #include <apmf/iface/com/amazon/kepler/input/events/KeyState.h>
 #include <apmf/iface/com/amazon/kepler/input/events/KeyStateEvent.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/IGraphicsModule.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/react/ICommandDispatchDelegate.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/react/IContext.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/react/IContextDelegate.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/react/IJsArray.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/react/IJsObject.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/react/ILayout.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/react/ILayoutDelegate.h>
@@ -31,6 +33,7 @@
 #include <apmf/iface/com/amazon/kepler/uitoolkit/view/IViewLifecycleListener.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/view/IViewModule.h>
 #include <apmf/ptr.h>
+#include <apmf/string_view.h>
 
 namespace astrahome {
 
@@ -70,7 +73,7 @@ struct PressState {
 struct AstraPressTargetViewManager
     : apmf::ApmfBase<AstraPressTargetViewManager, IViewManager,
                      IPropsDelegate, ILayoutDelegate, IContextDelegate,
-                     IMountDelegate> {
+                     IMountDelegate, ICommandDispatchDelegate> {
   AstraPressTargetViewManager(View<IViewModule> viewModule,
                               View<IGraphicsModule> graphicsModule);
 
@@ -83,6 +86,8 @@ struct AstraPressTargetViewManager
                   std::int32_t index);
   void unmountChild(View<IView> parentView, View<IView> childView,
                     std::int32_t index);
+  void dispatchCommand(View<IView> view, apmf::StringView command,
+                       View<IJsArray> args);
 
   // Called from the delegates and listeners this manager installs.
   bool onKey(IView* key, View<IUIKeyEvent> event);
