@@ -2,6 +2,7 @@ import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {AstraCardArt, cardImageUrl} from '@astra/home-native';
 import {t} from '../../i18n';
+import type {JellyfinMediaItem} from '../../services/jellyfin/types';
 import {CARD_SIZES} from '../../screens/HomeScreen/HomeCard';
 import {colors} from '../../theme';
 import {VersionPicker} from '../versionPicker/VersionPicker';
@@ -14,6 +15,8 @@ interface Props extends PosterMenuLayerProps {
   shape?: keyof typeof CARD_SIZES;
   /** The card's size on screen, when the screen scales its cards. */
   size?: {width: number; height: number};
+  /** The picture the held card shows, when the screen draws its own. */
+  artFor?(item: JellyfinMediaItem): string | undefined;
 }
 
 /** The pop-up over a screen: the actions beside the card, or the version picker. */
@@ -21,6 +24,7 @@ export const PosterMenuLayer = ({
   accent,
   shape = 'poster',
   size,
+  artFor,
   actions,
   failed,
   menu,
@@ -55,7 +59,9 @@ export const PosterMenuLayer = ({
   const wide =
     shape === 'landscape' ||
     (!size && measured !== undefined && measured.width > measured.height);
-  const art = wide ? item.backdropUrl ?? item.imageUrl : item.imageUrl;
+  const art =
+    artFor?.(item) ??
+    (wide ? item.backdropUrl ?? item.thumbUrl ?? item.imageUrl : item.imageUrl);
   return (
     <View style={styles.layer} pointerEvents="box-none">
       <PosterActionMenu

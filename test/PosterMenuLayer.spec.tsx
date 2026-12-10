@@ -77,6 +77,35 @@ describe('PosterMenuLayer', () => {
     expect(art(screen).imageUrl).toContain('poster.jpg');
   });
 
+  it('draws the picture the screen says the card shows', () => {
+    const episodeItem = {...(item as object), type: 'Episode'} as never;
+    const screen = render(
+      <PosterMenuLayer
+        accent="#7B61FF"
+        actions={[{id: 'details', label: 'Details'}]}
+        failed={false}
+        menu={
+          {
+            key: 'episode',
+            item: episodeItem,
+            anchor: {x: 0, y: 0, width: 256, height: 144},
+            nextUp: null,
+          } as never
+        }
+        onClose={jest.fn()}
+        onClosePicker={jest.fn()}
+        onPick={jest.fn()}
+        onSelect={jest.fn()}
+        options={[]}
+        picker={null}
+        artFor={(shown) => (shown as {imageUrl: string}).imageUrl}
+      />,
+    );
+
+    expect(art(screen).imageUrl).toContain('poster.jpg');
+    expect(art(screen).width).toBe(256);
+  });
+
   it('falls back to the shape size when the card was not measured', () => {
     const screen = renderLayer({x: 0, y: 0, width: 0, height: 0});
 
