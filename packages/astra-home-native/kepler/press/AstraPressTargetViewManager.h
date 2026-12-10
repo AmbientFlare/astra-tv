@@ -88,6 +88,7 @@ struct AstraPressTargetViewManager
   bool onKey(IView* key, View<IUIKeyEvent> event);
   void onFocusChanged(IView* key, bool gained);
   void onHoldElapsed(IView* key, std::uint32_t gen);
+  void onHoldFrame(IView* key, std::uint32_t gen);
   void onMounted(IView* key);
   void onUnmounted(IView* key);
 

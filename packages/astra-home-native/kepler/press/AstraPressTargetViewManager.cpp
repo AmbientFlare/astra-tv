@@ -70,7 +70,8 @@ struct PressFocusListener
   IView* key_;
 };
 
-// Reports the end of the hold timer; frames in between are ignored.
+// Reports the end of the hold timer. On the device the end report does not
+// arrive, so each frame also checks how long Select has been held.
 struct PressTimerListener
     : apmf::ApmfBase<PressTimerListener, IAnimatorListener> {
   PressTimerListener(AstraPressTargetViewManager* manager, IView* key,
@@ -82,7 +83,7 @@ struct PressTimerListener
   void onCancel(View<IAnimator>) {}
   void onPause(View<IAnimator>) {}
   void onResume(View<IAnimator>) {}
-  void onUpdate(View<IAnimator>) {}
+  void onUpdate(View<IAnimator>) { manager_->onHoldFrame(key_, gen_); }
 
   AstraPressTargetViewManager* manager_;
   IView* key_;
@@ -252,7 +253,8 @@ void AstraPressTargetViewManager::arm(PressState& s) {
     return b->build();
   };
   auto const builder = viewModule_->makeAnimatorBuilder();
-  builder->duration(MonotonicDuration{0, kHoldMs * 1000000});
+  // Twice the hold, so frames keep coming past the moment a hold is due.
+  builder->duration(MonotonicDuration{0, 2 * kHoldMs * 1000000});
   builder->interpolator(
       viewModule_->makeInterpolatorModule()->makeLinearInterpolator());
   builder->animationBounds(value(0), value(1));
@@ -286,6 +288,13 @@ void AstraPressTargetViewManager::onHoldElapsed(IView* key,
   PressState* s = find(key);
   if (!s || gen != s->gen || !s->armed || s->fired) return;
   fireHold(*s);
+}
+
+void AstraPressTargetViewManager::onHoldFrame(IView* key, std::uint32_t gen) {
+  PressState* s = find(key);
+  if (!s || gen != s->gen || !s->armed || s->fired) return;
+  auto const held = std::chrono::steady_clock::now() - s->armedAt;
+  if (held >= std::chrono::milliseconds(kHoldMs)) fireHold(*s);
 }
 
 void AstraPressTargetViewManager::fireHold(PressState& s) {
