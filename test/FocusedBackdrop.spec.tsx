@@ -49,11 +49,41 @@ afterEach(() => jest.restoreAllMocks());
 const shownUris = (view: ReturnType<typeof render>) =>
   view.UNSAFE_getAllByType(Image).map((image) => image.props.source.uri);
 
+/** The new picture arriving from the server. */
+const loaded = (view: ReturnType<typeof render>, uri: string) =>
+  act(() =>
+    view
+      .UNSAFE_getAllByType(Image)
+      .find((image) => image.props.source.uri === uri)!
+      .props.onLoad?.(),
+  );
+
+it('keeps the shown picture until the new one has loaded, never black between', () => {
+  const view = render(<FocusedBackdrop imageUrl="a.jpg" />);
+  view.rerender(<FocusedBackdrop imageUrl="b.jpg" />);
+  expect(shownUris(view)).toEqual(['a.jpg', 'b.jpg']);
+  // Nothing fades until b is there to fade to.
+  expect(fades).toHaveLength(0);
+  const a = view.UNSAFE_getAllByType(Image)[0];
+  expect(StyleSheet.flatten(a.props.style).opacity).toBe(1);
+  loaded(view, 'b.jpg');
+  expect(fades).toHaveLength(1);
+  act(() => fades[0].finish());
+  expect(shownUris(view)).toEqual(['b.jpg']);
+});
+
+it('keeps the last picture when the page has none yet', () => {
+  const view = render(<FocusedBackdrop imageUrl="a.jpg" />);
+  view.rerender(<FocusedBackdrop imageUrl={null} />);
+  expect(shownUris(view)).toEqual(['a.jpg']);
+});
+
 it('crossfades to a new image and keeps only that one', () => {
   const view = render(<FocusedBackdrop imageUrl="a.jpg" />);
   view.rerender(<FocusedBackdrop imageUrl="b.jpg" />);
   expect(shownUris(view)).toEqual(['a.jpg', 'b.jpg']);
 
+  loaded(view, 'b.jpg');
   act(() => fades[0].finish());
   expect(shownUris(view)).toEqual(['b.jpg']);
 });
@@ -61,11 +91,13 @@ it('crossfades to a new image and keeps only that one', () => {
 it('does not swap in an image whose fade was interrupted', () => {
   const view = render(<FocusedBackdrop imageUrl="a.jpg" />);
   view.rerender(<FocusedBackdrop imageUrl="b.jpg" />);
+  loaded(view, 'b.jpg');
   view.rerender(<FocusedBackdrop imageUrl="c.jpg" />);
   expect(fades[0].stopped).toBe(true);
   // The stopped fade to b must not have promoted b over a.
   expect(shownUris(view)).toEqual(['a.jpg', 'c.jpg']);
 
+  loaded(view, 'c.jpg');
   act(() => fades[1].finish());
   expect(shownUris(view)).toEqual(['c.jpg']);
 });
@@ -73,6 +105,7 @@ it('does not swap in an image whose fade was interrupted', () => {
 it('settles back when focus returns to the image already shown', () => {
   const view = render(<FocusedBackdrop imageUrl="a.jpg" />);
   view.rerender(<FocusedBackdrop imageUrl="b.jpg" />);
+  loaded(view, 'b.jpg');
   view.rerender(<FocusedBackdrop imageUrl="a.jpg" />);
   expect(fades[0].stopped).toBe(true);
   expect(fades).toHaveLength(1);
@@ -83,6 +116,7 @@ it('stops the fade when unmounted part way', () => {
   const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
   const view = render(<FocusedBackdrop imageUrl="a.jpg" />);
   view.rerender(<FocusedBackdrop imageUrl="b.jpg" />);
+  loaded(view, 'b.jpg');
   act(() => view.unmount());
   expect(fades[0].stopped).toBe(true);
   expect(errors).not.toHaveBeenCalled();
