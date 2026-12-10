@@ -285,5 +285,5 @@ export const SeriesScreen = ({
 
 const styles = StyleSheet.create({
   screen: {flex: 1, backgroundColor: colors.surface.screen},
-  content: {gap: 16, paddingBottom: 48, paddingHorizontal: 64, paddingTop: 32},
+  content: {gap: 8, paddingBottom: 24, paddingHorizontal: 28, paddingTop: 20},
 });

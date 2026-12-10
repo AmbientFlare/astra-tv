@@ -60,7 +60,7 @@ describe('EpisodeRow', () => {
     );
     expect(
       StyleSheet.flatten(view.getByTestId('episode-progress-e3').props.style),
-    ).toMatchObject({height: 4});
+    ).toMatchObject({height: 3});
     expect(
       StyleSheet.flatten(
         view.getByTestId('episode-progress-fill-e3').props.style,

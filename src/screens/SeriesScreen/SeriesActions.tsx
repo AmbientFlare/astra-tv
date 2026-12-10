@@ -149,10 +149,10 @@ const styles = StyleSheet.create({
   block: {
     alignItems: 'center',
     flexDirection: 'row',
-    gap: 24,
-    paddingBottom: 32,
+    gap: 12,
+    paddingBottom: 8,
   },
   // The pill's height, held until there is a pill so nothing jumps.
-  pillSpace: {height: 56},
-  buttons: {flexDirection: 'row', gap: 24},
+  pillSpace: {height: 32},
+  buttons: {flexDirection: 'row', gap: 8},
 });

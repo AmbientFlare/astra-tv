@@ -15,8 +15,8 @@ import {colors} from '../../theme';
 import {formatRuntimeShort} from '../../utils/duration';
 import type {EpisodesState} from './useSeriesData';
 
-const CARD_WIDTH = 240;
-const CARD_HEIGHT = 135;
+const CARD_WIDTH = 160;
+const CARD_HEIGHT = 90;
 
 /** What the pop-up needs of a card: where it is on screen. */
 export type EpisodeTarget = {
@@ -208,13 +208,13 @@ export const EpisodeRow = ({
 };
 
 const styles = StyleSheet.create({
-  list: {gap: 24, paddingVertical: 8},
+  list: {gap: 10, paddingVertical: 4},
   card: {width: CARD_WIDTH},
   art: {
     backgroundColor: colors.surface.card,
     borderColor: colors.border.screen,
-    borderRadius: 12,
-    borderWidth: 3,
+    borderRadius: 8,
+    borderWidth: 2,
     height: CARD_HEIGHT,
     overflow: 'hidden',
     width: CARD_WIDTH,
@@ -225,42 +225,42 @@ const styles = StyleSheet.create({
   check: {
     alignItems: 'center',
     backgroundColor: colors.scrim.medium,
-    borderRadius: 16,
-    height: 32,
+    borderRadius: 9,
+    height: 18,
     justifyContent: 'center',
     position: 'absolute',
-    right: 10,
-    top: 10,
-    width: 32,
+    right: 6,
+    top: 6,
+    width: 18,
   },
-  checkText: {color: colors.text.primary, fontSize: 20, fontWeight: '700'},
+  checkText: {color: colors.text.primary, fontSize: 11, fontWeight: '700'},
   track: {
     backgroundColor: colors.fill.track,
     bottom: 0,
-    height: 4,
+    height: 3,
     left: 0,
     position: 'absolute',
     right: 0,
   },
-  fill: {backgroundColor: colors.fill.accent, height: 4},
+  fill: {backgroundColor: colors.fill.accent, height: 3},
   name: {
     color: colors.text.primary,
-    fontSize: 22,
+    fontSize: 11,
     fontWeight: '600',
-    marginTop: 8,
+    marginTop: 4,
   },
-  length: {color: colors.text.secondary, fontSize: 18},
-  message: {alignItems: 'flex-start', gap: 16, minHeight: CARD_HEIGHT},
-  messageText: {color: colors.text.secondary, fontSize: 22},
+  length: {color: colors.text.secondary, fontSize: 10},
+  message: {alignItems: 'flex-start', gap: 8, minHeight: CARD_HEIGHT},
+  messageText: {color: colors.text.secondary, fontSize: 12},
   retry: {
     alignItems: 'center',
     backgroundColor: colors.surface.glass,
-    borderRadius: 28,
+    borderRadius: 14,
     justifyContent: 'center',
-    minHeight: 56,
-    paddingHorizontal: 28,
+    minHeight: 28,
+    paddingHorizontal: 14,
   },
   retryFocused: {backgroundColor: colors.surface.pill},
-  retryText: {color: colors.text.primary, fontSize: 22, fontWeight: '700'},
+  retryText: {color: colors.text.primary, fontSize: 12, fontWeight: '700'},
   retryTextFocused: {color: colors.text.onAccent},
 });

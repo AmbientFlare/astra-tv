@@ -12,7 +12,7 @@ import {episodeInfoParts, episodeLabel, seriesInfoParts} from './seriesModel';
  * screen; once they are scrolled into view, the lower part of this block
  * stays showing, which is where an episode's details sit.
  */
-const TOP_HEIGHT = 260;
+const TOP_HEIGHT = 150;
 
 interface SeriesTopProps {
   series: JellyfinMediaItem;
@@ -74,8 +74,8 @@ const styles = StyleSheet.create({
   top: {height: TOP_HEIGHT, justifyContent: 'flex-end'},
   // The episode's number and name share a line, so its details fit in the
   // part of this block left showing while the episodes are in view.
-  heading: {alignItems: 'baseline', flexDirection: 'row', gap: 12},
-  label: {color: colors.text.secondary, fontSize: 20, fontWeight: '700'},
-  name: {color: colors.text.primary, fontSize: 28, fontWeight: '700'},
+  heading: {alignItems: 'baseline', flexDirection: 'row', gap: 6},
+  label: {color: colors.text.secondary, fontSize: 11, fontWeight: '700'},
+  name: {color: colors.text.primary, fontSize: 16, fontWeight: '700'},
   nameFill: {flexShrink: 1},
 });

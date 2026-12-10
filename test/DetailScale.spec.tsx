@@ -6,6 +6,8 @@ import {ResumePill} from '../src/components/detail/ResumePill';
 import {DetailHeader} from '../src/components/detail/DetailHeader';
 import {CastRow} from '../src/components/detail/CastRow';
 import {SIMILAR_CARD_SIZE} from '../src/components/detail/SimilarRow';
+import {SeasonPills} from '../src/screens/SeriesScreen/SeasonPills';
+import {EpisodeRow} from '../src/screens/SeriesScreen/EpisodeRow';
 
 // The movie and series pages fit on one 960x540 screen: title, overview,
 // buttons, cast and More Like This, at the scale of other TV apps (about
@@ -22,9 +24,7 @@ describe('detail page scale', () => {
   });
 
   it('the play pill is about 32 dp tall', () => {
-    const screen = render(
-      <ResumePill item={{}} onPress={jest.fn()} />,
-    );
+    const screen = render(<ResumePill item={{}} onPress={jest.fn()} />);
     expect(
       flat(screen.getByTestId('resume-pill')).minHeight,
     ).toBeLessThanOrEqual(32);
@@ -63,5 +63,35 @@ describe('detail page scale', () => {
 
   it('More Like This posters are about 76x114', () => {
     expect(SIMILAR_CARD_SIZE.height).toBeLessThanOrEqual(115);
+  });
+
+  it('season pills are about 26 dp tall', () => {
+    const screen = render(
+      <SeasonPills
+        onSelect={jest.fn()}
+        seasons={[{id: 's1', name: 'Season 1', type: 'Season'}]}
+        selectedId="s1"
+      />,
+    );
+    expect(
+      flat(screen.getByTestId('season-pill-s1')).minHeight,
+    ).toBeLessThanOrEqual(28);
+  });
+
+  it('episode cards are about 160x90', () => {
+    const screen = render(
+      <EpisodeRow
+        cards={{current: new Map()}}
+        episodes={[{id: 'e1', name: 'Pilot', type: 'Episode', indexNumber: 1}]}
+        onFocusEpisode={jest.fn()}
+        onMenuEpisode={jest.fn()}
+        onRetry={jest.fn()}
+        onSelectEpisode={jest.fn()}
+        state="ready"
+      />,
+    );
+    expect(
+      flat(screen.getByTestId('episode-frame-e1')).width,
+    ).toBeLessThanOrEqual(160);
   });
 });
