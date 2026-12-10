@@ -10,7 +10,7 @@ import type {PosterMenuLayerProps} from './usePosterMenu';
 
 interface Props extends PosterMenuLayerProps {
   accent: string;
-  /** The card's shape, which picks its art and, unless `size` is given, its size. */
+  /** The card's shape: picks its art, and its size when nothing else does. */
   shape?: keyof typeof CARD_SIZES;
   /** The card's size on screen, when the screen scales its cards. */
   size?: {width: number; height: number};
@@ -45,9 +45,17 @@ export const PosterMenuLayer = ({
     return null;
   }
   const {anchor, item} = menu;
-  const {width, height} = size ?? CARD_SIZES[shape];
-  const art =
-    shape === 'landscape' ? item.backdropUrl ?? item.imageUrl : item.imageUrl;
+  // Without a size from the screen, the card is drawn as it was measured:
+  // a Home row widens its focused item to 16:9.
+  const measured =
+    anchor.width > 0 && anchor.height > 0
+      ? {width: anchor.width, height: anchor.height}
+      : undefined;
+  const {width, height} = size ?? measured ?? CARD_SIZES[shape];
+  const wide =
+    shape === 'landscape' ||
+    (!size && measured !== undefined && measured.width > measured.height);
+  const art = wide ? item.backdropUrl ?? item.imageUrl : item.imageUrl;
   return (
     <View style={styles.layer} pointerEvents="box-none">
       <PosterActionMenu
