@@ -37,9 +37,9 @@ describe('LetterGrid', () => {
     expect(getAllByTestId(/^search-key-/)).toHaveLength(41);
   });
 
-  // The screen is 540 tall; the page puts 48 above the search box, the box
-  // is 64 and a 24 gap follows, so the last row (Space … Done) must end by
-  // 388 to stay on screen with a little room below.
+  // The screen is 540 tall; the page puts 32 above the search box, the box
+  // is 44 and a 14 gap follows, so the last row (Space … Done) must end by
+  // 450 to stay on screen with a little room below.
   it('all seven rows fit under the search box on the screen', () => {
     const {getByTestId} = setup();
     const keyHeight = StyleSheet.flatten(
@@ -47,7 +47,16 @@ describe('LetterGrid', () => {
     ).height as number;
     const gap = StyleSheet.flatten(getByTestId('search-grid').props.style)
       .gap as number;
-    expect(7 * keyHeight + 6 * gap).toBeLessThanOrEqual(388 - 16);
+    expect(7 * keyHeight + 6 * gap).toBeLessThanOrEqual(450 - 16);
+  });
+
+  // Seen on a small TV, big keys crowded the results out; the letters keep
+  // to a third of the 960-wide screen.
+  it('the letters keep to a third of the screen', () => {
+    const {getByTestId} = setup();
+    const width = StyleSheet.flatten(getByTestId('search-grid').props.style)
+      .width as number;
+    expect(width).toBeLessThanOrEqual(320);
   });
 
   // The search screen sends Left from the results back to this key.

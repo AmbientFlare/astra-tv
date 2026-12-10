@@ -263,9 +263,9 @@ export const SearchScreen = ({
   );
 };
 
-const SCREEN_PADDING = 48;
-const LEFT_WIDTH = 420;
-const COLUMN_GAP = 48;
+const SCREEN_PADDING = 40;
+const LEFT_WIDTH = 313;
+const COLUMN_GAP = 32;
 
 const styles = StyleSheet.create({
   screen: {
@@ -274,9 +274,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface.screen,
     gap: COLUMN_GAP,
     paddingHorizontal: SCREEN_PADDING,
-    paddingTop: 48,
+    paddingTop: 32,
   },
-  left: {width: LEFT_WIDTH, gap: 24},
+  left: {width: LEFT_WIDTH, gap: 14},
   right: {flex: 1},
   strip: {position: 'absolute', top: 0, bottom: 0, width: 1},
   toPane: {left: SCREEN_PADDING + LEFT_WIDTH + 8},
@@ -288,15 +288,15 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 2,
     flexDirection: 'row',
-    height: 64,
-    paddingHorizontal: 20,
+    height: 44,
+    paddingHorizontal: 14,
   },
-  term: {color: colors.text.primary, fontSize: 28, fontWeight: '600'},
-  placeholder: {color: colors.text.faint, fontSize: 28},
+  term: {color: colors.text.primary, fontSize: 20, fontWeight: '600'},
+  placeholder: {color: colors.text.faint, fontSize: 18},
   caret: {
     backgroundColor: colors.fill.accent,
-    height: 36,
-    marginHorizontal: 3,
+    height: 24,
+    marginHorizontal: 2,
     width: 3,
   },
   hiddenInput: {height: 1, opacity: 0, position: 'absolute', width: 1},

@@ -6,10 +6,10 @@ import {colors} from '../../theme';
 import {CHARACTER_KEYS} from './searchModel';
 
 const COLUMNS = 6;
-const KEY_WIDTH = 64;
+const KEY_WIDTH = 48;
 // Seven rows must fit under the search box on a 540-tall screen.
-const KEY_HEIGHT = 48;
-const KEY_GAP = 6;
+const KEY_HEIGHT = 38;
+const KEY_GAP = 5;
 
 const CHARACTERS = CHARACTER_KEYS.filter((key) => key.length === 1);
 
@@ -159,7 +159,7 @@ const styles = StyleSheet.create({
   keyFocused: {backgroundColor: colors.surface.pill},
   label: {
     color: colors.text.primary,
-    fontSize: 24,
+    fontSize: 18,
     fontWeight: '700',
     paddingHorizontal: 4,
   },

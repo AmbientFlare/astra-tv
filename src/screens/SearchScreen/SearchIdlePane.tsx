@@ -86,19 +86,19 @@ export const SearchIdlePane = ({
 );
 
 const styles = StyleSheet.create({
-  content: {gap: 32, paddingBottom: 48},
-  section: {gap: 12},
-  heading: {color: colors.text.primary, fontSize: 24, fontWeight: '700'},
-  pills: {flexDirection: 'row', flexWrap: 'wrap', gap: 12},
+  content: {gap: 20, paddingBottom: 32},
+  section: {gap: 8},
+  heading: {color: colors.text.primary, fontSize: 18, fontWeight: '700'},
+  pills: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
   pill: {
     backgroundColor: colors.surface.control,
-    borderRadius: 28,
-    height: 56,
+    borderRadius: 18,
+    height: 36,
     justifyContent: 'center',
-    maxWidth: 360,
-    paddingHorizontal: 28,
+    maxWidth: 280,
+    paddingHorizontal: 18,
   },
-  pillText: {color: colors.text.primary, fontSize: 22, fontWeight: '600'},
-  list: {paddingVertical: 8},
-  gap: {width: 16},
+  pillText: {color: colors.text.primary, fontSize: 16, fontWeight: '600'},
+  list: {paddingVertical: 6},
+  gap: {width: 12},
 });
