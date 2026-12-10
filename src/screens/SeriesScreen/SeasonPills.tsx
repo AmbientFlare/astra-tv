@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useCallback, useRef, useState} from 'react';
 import {ScrollView, StyleSheet, Text, View} from 'react-native';
 import {AstraPressTarget} from '@astra/home-native';
 import {t} from '../../i18n';
@@ -13,7 +13,7 @@ interface SeasonPillsProps {
   onFocusPill?(): void;
 }
 
-const Pill = ({
+const Pill = React.memo(function Pill({
   season,
   selected,
   onSelect,
@@ -23,7 +23,7 @@ const Pill = ({
   selected: boolean;
   onSelect(season: JellyfinMediaItem): void;
   onFocusPill?(): void;
-}) => {
+}) {
   const [focused, setFocused] = useState(false);
   const badge = seasonBadge(season);
   const label =
@@ -55,7 +55,7 @@ const Pill = ({
       ) : null}
     </AstraPressTarget>
   );
-};
+});
 
 /** One pill per season; the open season stays marked while focus moves on. */
 export const SeasonPills = ({
@@ -63,23 +63,34 @@ export const SeasonPills = ({
   selectedId,
   onSelect,
   onFocusPill,
-}: SeasonPillsProps) => (
-  <ScrollView
-    contentContainerStyle={styles.list}
-    horizontal
-    showsHorizontalScrollIndicator={false}
-    testID="season-pills">
-    {seasons.map((season) => (
-      <Pill
-        key={season.id}
-        season={season}
-        selected={season.id === selectedId}
-        onSelect={onSelect}
-        onFocusPill={onFocusPill}
-      />
-    ))}
-  </ScrollView>
-);
+}: SeasonPillsProps) => {
+  // The page hands over fresh handlers each time it draws; the pills keep
+  // these, so a focus move elsewhere on the page leaves them alone.
+  const latest = useRef({onSelect, onFocusPill});
+  latest.current = {onSelect, onFocusPill};
+  const select = useCallback(
+    (season: JellyfinMediaItem) => latest.current.onSelect(season),
+    [],
+  );
+  const focusPill = useCallback(() => latest.current.onFocusPill?.(), []);
+  return (
+    <ScrollView
+      contentContainerStyle={styles.list}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      testID="season-pills">
+      {seasons.map((season) => (
+        <Pill
+          key={season.id}
+          season={season}
+          selected={season.id === selectedId}
+          onSelect={select}
+          onFocusPill={focusPill}
+        />
+      ))}
+    </ScrollView>
+  );
+};
 
 const styles = StyleSheet.create({
   list: {gap: 6, paddingVertical: 4},

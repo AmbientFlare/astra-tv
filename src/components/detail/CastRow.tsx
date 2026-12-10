@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useCallback, useRef, useState} from 'react';
 import {
   LayoutChangeEvent,
   ScrollView,
@@ -55,7 +55,7 @@ interface CastRowProps {
   onLayout?(event: LayoutChangeEvent): void;
 }
 
-const CastCard = ({
+const CastCard = React.memo(function CastCard({
   person,
   onSelectPerson,
   onFocusArea,
@@ -63,7 +63,7 @@ const CastCard = ({
   person: CastPerson;
   onSelectPerson(person: CastPerson): void;
   onFocusArea?(): void;
-}) => {
+}) {
   const [focused, setFocused] = useState(false);
   const key = keyOf(person);
   const name = nameOf(person);
@@ -103,7 +103,7 @@ const CastCard = ({
       ) : null}
     </AstraPressTarget>
   );
-};
+});
 
 /** Round photos of the director, writers and cast, with name and role. */
 export const CastRow = ({
@@ -112,6 +112,16 @@ export const CastRow = ({
   onFocusArea,
   onLayout,
 }: CastRowProps) => {
+  // The page hands over fresh handlers each time it draws (on a series, each
+  // time an episode takes focus); the cards keep these, so a person who stays
+  // in the row is not drawn again.
+  const latest = useRef({onSelectPerson, onFocusArea});
+  latest.current = {onSelectPerson, onFocusArea};
+  const selectPerson = useCallback(
+    (person: CastPerson) => latest.current.onSelectPerson(person),
+    [],
+  );
+  const focusArea = useCallback(() => latest.current.onFocusArea?.(), []);
   const shown = castPeople(people);
   if (shown.length === 0) {
     return null;
@@ -127,8 +137,8 @@ export const CastRow = ({
           <CastCard
             key={keyOf(person)}
             person={person}
-            onSelectPerson={onSelectPerson}
-            onFocusArea={onFocusArea}
+            onSelectPerson={selectPerson}
+            onFocusArea={focusArea}
           />
         ))}
       </ScrollView>

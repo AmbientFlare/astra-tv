@@ -1,4 +1,4 @@
-import React, {useCallback, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   ActivityIndicator,
   LayoutChangeEvent,
@@ -37,6 +37,55 @@ export interface GenresScreenProps {
   hiddenLibraryIds?: string[];
   onSelectGenre(genre: MergedGenre): void;
 }
+
+interface TileHandlers {
+  tile: GenreTileModel;
+  index: number;
+  onFocus(): void;
+  onPress(): void;
+}
+
+/**
+ * One set of handlers per tile, kept for as long as the tile is, that call
+ * whatever the page has last. The page draws again on every focus move (the
+ * backdrop follows focus); fresh handlers on each draw would redraw every
+ * tile, where only the two whose focus changed need it.
+ */
+const useTileHandlers = (
+  tiles: GenreTileModel[] | null,
+  handlers: {
+    onFocusTile(tile: GenreTileModel, index: number): void;
+    onSelectGenre(genre: MergedGenre): void;
+  },
+) => {
+  const latest = useRef(handlers);
+  latest.current = handlers;
+  const cache = useRef(new Map<string, TileHandlers>());
+  // Drops the tiles a new list no longer has, so the cache never outgrows it.
+  useEffect(() => {
+    const names = new Set((tiles ?? []).map(({name}) => name));
+    for (const name of cache.current.keys()) {
+      if (!names.has(name)) {
+        cache.current.delete(name);
+      }
+    }
+  }, [tiles]);
+  return useCallback((tile: GenreTileModel, index: number) => {
+    const known = cache.current.get(tile.name);
+    if (known && known.tile === tile) {
+      known.index = index;
+      return known;
+    }
+    const entry: TileHandlers = {
+      tile,
+      index,
+      onFocus: () => latest.current.onFocusTile(entry.tile, entry.index),
+      onPress: () => latest.current.onSelectGenre(entry.tile),
+    };
+    cache.current.set(tile.name, entry);
+    return entry;
+  }, []);
+};
 
 const rowsOf = (tiles: GenreTileModel[]) =>
   Array.from({length: Math.ceil(tiles.length / GENRE_COLUMNS)}, (_, row) =>
@@ -100,6 +149,7 @@ export const GenresScreen = ({
     },
     [noteFocus, reveal, rowCount],
   );
+  const handlersFor = useTileHandlers(tiles, {onFocusTile, onSelectGenre});
 
   return (
     <View
@@ -158,13 +208,14 @@ export const GenresScreen = ({
               style={styles.row}>
               {row.map((tile, column) => {
                 const index = rowIndex * GENRE_COLUMNS + column;
+                const handlers = handlersFor(tile, index);
                 return (
                   <GenreTile
                     key={tile.name}
                     genre={tile}
                     preferredFocus={index === initialIndex}
-                    onFocus={() => onFocusTile(tile, index)}
-                    onPress={() => onSelectGenre(tile)}
+                    onFocus={handlers.onFocus}
+                    onPress={handlers.onPress}
                   />
                 );
               })}

@@ -1,4 +1,4 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   Image,
   ScrollView,
@@ -45,7 +45,7 @@ interface EpisodeRowProps {
   cards?: React.MutableRefObject<Map<string, EpisodeTarget>>;
 }
 
-const EpisodeCard = ({
+const EpisodeCard = React.memo(function EpisodeCard({
   episode,
   preferredFocus,
   onFocusEpisode,
@@ -59,7 +59,7 @@ const EpisodeCard = ({
 } & Pick<
   EpisodeRowProps,
   'onFocusEpisode' | 'onSelectEpisode' | 'onMenuEpisode'
->) => {
+>) {
   const [focused, setFocused] = useState(false);
   const ref = useRef<any>(null);
   // The pop-up redraws the picture, so it is placed by the picture alone.
@@ -140,7 +140,7 @@ const EpisodeCard = ({
       {length ? <Text style={styles.length}>{length}</Text> : null}
     </AstraPressTarget>
   );
-};
+});
 
 const Message = ({text, onRetry}: {text: string; onRetry(): void}) => {
   const [focused, setFocused] = useState(false);
@@ -174,6 +174,24 @@ export const EpisodeRow = ({
   initialFocusId,
   cards,
 }: EpisodeRowProps) => {
+  // The page draws again each time an episode takes focus, with fresh
+  // handlers. The cards keep these, which call the page's latest ones, so
+  // only the two cards whose focus changed draw again.
+  const latest = useRef({onFocusEpisode, onSelectEpisode, onMenuEpisode});
+  latest.current = {onFocusEpisode, onSelectEpisode, onMenuEpisode};
+  const focusEpisode = useCallback(
+    (episode: JellyfinMediaItem) => latest.current.onFocusEpisode(episode),
+    [],
+  );
+  const selectEpisode = useCallback(
+    (episode: JellyfinMediaItem) => latest.current.onSelectEpisode(episode),
+    [],
+  );
+  const menuEpisode = useCallback(
+    (episode: JellyfinMediaItem, target: EpisodeTarget | null) =>
+      latest.current.onMenuEpisode?.(episode, target),
+    [],
+  );
   if (state === 'empty' || state === 'error') {
     return (
       <Message
@@ -197,9 +215,9 @@ export const EpisodeRow = ({
           key={episode.id}
           episode={episode}
           preferredFocus={episode.id === initialFocusId}
-          onFocusEpisode={onFocusEpisode}
-          onSelectEpisode={onSelectEpisode}
-          onMenuEpisode={onMenuEpisode}
+          onFocusEpisode={focusEpisode}
+          onSelectEpisode={selectEpisode}
+          onMenuEpisode={menuEpisode}
           cards={cards}
         />
       ))}

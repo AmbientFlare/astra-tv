@@ -50,8 +50,11 @@ type ButtonId =
   | 'trailer'
   | TrackButtonId;
 
-/** The Resume pill, then dice, shuffle, mark season, heart, trailer, tracks. */
-export const SeriesActions = ({
+/**
+ * The Resume pill, then dice, shuffle, mark season, heart, trailer, tracks.
+ * Memoised: the page draws again each time an episode takes focus.
+ */
+export const SeriesActions = React.memo(function SeriesActions({
   nextUp,
   seasonNumber,
   seasonPlayed,
@@ -66,7 +69,7 @@ export const SeriesActions = ({
   onMarkSeason,
   onFavorite,
   onTrailer,
-}: SeriesActionsProps) => {
+}: SeriesActionsProps) {
   const [focused, setFocused] = useState<ButtonId | null>(null);
   const [confirming, setConfirming] = useState(false);
   const seasonButton = useRef<any>(null);
@@ -168,7 +171,7 @@ export const SeriesActions = ({
       ) : null}
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   // One row, with room under it for the focused button's label.

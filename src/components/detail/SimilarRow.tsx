@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useCallback, useEffect, useRef} from 'react';
 import {
   FlatList,
   LayoutChangeEvent,
@@ -41,6 +41,66 @@ interface SimilarRowProps {
 const keyExtractor = (item: JellyfinMediaItem) => item.id;
 const separator = () => <View style={styles.gap} />;
 
+interface CardHandlers {
+  item: JellyfinMediaItem;
+  focusRef(node: CardFocusTarget | null): void;
+  onFocus(): void;
+  onPress(): void;
+  onLongPress(): void;
+}
+
+type RowHandlers = Pick<
+  SimilarRowProps,
+  'cards' | 'onSelectItem' | 'onMenuItem' | 'onFocusArea'
+>;
+
+/**
+ * One set of handlers per card, kept for as long as the card's item is, that
+ * call whatever the page handed over last. A page draws again with fresh
+ * handlers (a series page on each episode focus); passing those straight on
+ * would redraw every card in the row each time.
+ */
+const useCardHandlers = (items: JellyfinMediaItem[], handlers: RowHandlers) => {
+  const latest = useRef(handlers);
+  latest.current = handlers;
+  const cache = useRef(new Map<string, CardHandlers>());
+  // Drops the cards a new list no longer has, so the cache never outgrows it.
+  useEffect(() => {
+    const ids = new Set(items.map(({id}) => id));
+    for (const id of cache.current.keys()) {
+      if (!ids.has(id)) {
+        cache.current.delete(id);
+      }
+    }
+  }, [items]);
+  return useCallback((item: JellyfinMediaItem) => {
+    const known = cache.current.get(item.id);
+    if (known && known.item === item) {
+      return known;
+    }
+    const entry: CardHandlers = {
+      item,
+      focusRef: (node) => {
+        const {cards} = latest.current;
+        if (node) {
+          cards.current.set(entry.item.id, node);
+        } else {
+          cards.current.delete(entry.item.id);
+        }
+      },
+      onFocus: () => latest.current.onFocusArea?.(),
+      onPress: () => latest.current.onSelectItem(entry.item),
+      onLongPress: () =>
+        latest.current.onMenuItem(
+          entry.item,
+          latest.current.cards.current.get(entry.item.id) ?? null,
+        ),
+    };
+    cache.current.set(item.id, entry);
+    return entry;
+  }, []);
+};
+
 /** Posters of similar titles; the page owns the poster menu (key 'similar'). */
 export const SimilarRow = ({
   items,
@@ -51,6 +111,12 @@ export const SimilarRow = ({
   onFocusArea,
   onLayout,
 }: SimilarRowProps) => {
+  const handlersFor = useCardHandlers(items, {
+    cards,
+    onSelectItem,
+    onMenuItem,
+    onFocusArea,
+  });
   if (items.length === 0) {
     return null;
   }
@@ -63,28 +129,23 @@ export const SimilarRow = ({
         horizontal
         ItemSeparatorComponent={separator}
         keyExtractor={keyExtractor}
-        renderItem={({item}) => (
-          <HomeCard
-            id={item.id}
-            accent={colors.fill.accent}
-            captionSize={CAPTION_SIZE}
-            focusRef={(node: CardFocusTarget | null) => {
-              if (node) {
-                cards.current.set(item.id, node);
-              } else {
-                cards.current.delete(item.id);
-              }
-            }}
-            imageScale={CARD_SCALE}
-            onFocus={onFocusArea}
-            onLongPress={() =>
-              onMenuItem(item, cards.current.get(item.id) ?? null)
-            }
-            onPress={() => onSelectItem(item)}
-            testID={`similar-card-${item.id}`}
-            {...libraryCard(item, 'posters')}
-          />
-        )}
+        renderItem={({item}) => {
+          const handlers = handlersFor(item);
+          return (
+            <HomeCard
+              id={item.id}
+              accent={colors.fill.accent}
+              captionSize={CAPTION_SIZE}
+              focusRef={handlers.focusRef}
+              imageScale={CARD_SCALE}
+              onFocus={handlers.onFocus}
+              onLongPress={handlers.onLongPress}
+              onPress={handlers.onPress}
+              testID={`similar-card-${item.id}`}
+              {...libraryCard(item, 'posters')}
+            />
+          );
+        }}
         showsHorizontalScrollIndicator={false}
       />
     </View>

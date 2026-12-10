@@ -168,22 +168,28 @@ const WideLayer = ({
   );
 };
 
-/** One case on the belt: a frame that opens out at the spot, the poster centred on it. */
+/**
+ * One case on the belt: a frame that opens out at the spot, the poster (or
+ * the See all tile) centred on it. It draws its own poster from plain values,
+ * so a key press that leaves a case where it was does not draw it again.
+ */
 const BeltCell = React.memo(function BeltCell({
   id,
   index,
   position,
   focused,
-  frameColor,
-  children,
+  posterUrl,
+  accent,
+  seeAll,
   wide,
 }: {
   id: string;
   index: number;
   position: Animated.Value;
   focused: boolean;
-  frameColor: string;
-  children: React.ReactNode;
+  posterUrl?: string;
+  accent: string;
+  seeAll?: boolean;
   wide?: React.ReactNode;
 }) {
   const motion = useMemo(() => {
@@ -209,12 +215,25 @@ const BeltCell = React.memo(function BeltCell({
         style={[
           styles.frame,
           {
-            backgroundColor: frameColor,
+            backgroundColor: seeAll ? colors.surface.raised : PLACEHOLDER,
             transform: [{scaleX: motion.frameScale}],
           },
         ]}
       />
-      <View style={styles.poster}>{children}</View>
+      <View style={styles.poster}>
+        {seeAll ? (
+          <SeeAllTile width={NARROW.width} />
+        ) : (
+          <AstraCardArt
+            imageUrl={posterUrl}
+            width={NARROW.width}
+            height={NARROW.height}
+            focused={false}
+            accent={accent}
+            placeholderColor={PLACEHOLDER}
+          />
+        )}
+      </View>
       {wide}
     </Animated.View>
   );
@@ -400,17 +419,10 @@ export const RowStrip = React.memo(function RowStrip({
           index={index}
           position={position}
           focused={focused}
-          frameColor={PLACEHOLDER}
-          wide={wideLayers.get(index)}>
-          <AstraCardArt
-            imageUrl={posterOf(cellItem)}
-            width={NARROW.width}
-            height={height}
-            focused={false}
-            accent={accent}
-            placeholderColor={PLACEHOLDER}
-          />
-        </BeltCell>
+          posterUrl={posterOf(cellItem)}
+          accent={accent}
+          wide={wideLayers.get(index)}
+        />
       ) : (
         <BeltCell
           key="see-all"
@@ -418,9 +430,9 @@ export const RowStrip = React.memo(function RowStrip({
           index={index}
           position={position}
           focused={focused}
-          frameColor={colors.surface.raised}>
-          <SeeAllTile width={NARROW.width} />
-        </BeltCell>
+          accent={accent}
+          seeAll
+        />
       ),
     );
   }
