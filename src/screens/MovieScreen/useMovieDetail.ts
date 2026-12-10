@@ -21,6 +21,9 @@ export const useMovieDetail = (
   const [errorText, setErrorText] = useState<string | null>(null);
   const [isLoading, setLoading] = useState(false);
   const mountedRef = useRef(true);
+  // Only the latest load lands: going to another movie and back can leave an
+  // older one still in flight.
+  const requestRef = useRef(0);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -30,6 +33,8 @@ export const useMovieDetail = (
   }, []);
 
   const load = useCallback(async () => {
+    const request = ++requestRef.current;
+    const current = () => mountedRef.current && requestRef.current === request;
     setLoading(true);
     setErrorText(null);
     try {
@@ -39,11 +44,11 @@ export const useMovieDetail = (
         serverProfile.userId,
         item.id,
       );
-      if (mountedRef.current) {
+      if (current()) {
         setDetail(result);
       }
     } catch (error) {
-      if (mountedRef.current) {
+      if (current()) {
         // A server can drop an item between listing it and being asked for it.
         setErrorText(
           isMissingItemError(error)
@@ -54,11 +59,19 @@ export const useMovieDetail = (
         );
       }
     } finally {
-      if (mountedRef.current) {
+      if (current()) {
         setLoading(false);
       }
     }
   }, [item.id, serverProfile]);
+
+  // Another movie starts from its own item, with none of the last one's
+  // similar titles.
+  useEffect(() => {
+    setDetail(item);
+    setSimilar([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.id]);
 
   useEffect(() => {
     load();

@@ -146,20 +146,34 @@ jest.mock('@amazon-devices/keplerscript-netmgr-lib', () => ({
 // The movie page and the player are stand-ins: the test only follows what the
 // page hands to Play and what the navigation hands on to the player.
 const mockPlayerProps = jest.fn();
+// It also names the movie it was first drawn with, so a test can tell a fresh
+// page from one reused for the next movie.
 jest.mock('../src/screens/MovieScreen', () => {
   const MockReact = require('react');
-  const {Pressable} = require('react-native');
+  const {Pressable, Text, View} = require('react-native');
   return {
-    MovieScreen: ({item, onPlay}: any) =>
-      MockReact.createElement(Pressable, {
-        testID: 'mock-movie-play',
-        onPress: () =>
-          onPlay(item, {
-            mediaSourceId: 'v2',
-            audioStreamIndex: 2,
-            subtitleStreamIndex: -1,
-          }),
-      }),
+    MovieScreen: ({item, onPlay, onSelectItem}: any) => {
+      const [mountedWith] = MockReact.useState(item.id);
+      return MockReact.createElement(
+        View,
+        null,
+        MockReact.createElement(Pressable, {
+          testID: 'mock-movie-play',
+          onPress: () =>
+            onPlay(item, {
+              mediaSourceId: 'v2',
+              audioStreamIndex: 2,
+              subtitleStreamIndex: -1,
+            }),
+        }),
+        MockReact.createElement(Pressable, {
+          testID: 'mock-movie-similar',
+          onPress: () =>
+            onSelectItem({id: 'm2', name: 'Other Sample Movie', type: 'Movie'}),
+        }),
+        MockReact.createElement(Text, null, `movie page for ${mountedWith}`),
+      );
+    },
   };
 });
 jest.mock('../src/screens/PlayerScreen', () => {
@@ -962,6 +976,27 @@ describe('App', () => {
           subtitleStreamIndex: -1,
         }),
       );
+    });
+
+    it('a movie picked from More like this gets a fresh movie page', async () => {
+      jest
+        .mocked(getItems)
+        .mockResolvedValue([
+          {id: 'm1', name: 'Sample Movie', type: 'Movie'},
+        ] as any);
+      const screen = render(<App />);
+      const rail = await waitFor(
+        () =>
+          screen
+            .getAllByTestId('native-host')
+            .find(({props}) => typeof props.items === 'string')!,
+      );
+      fireEvent(rail, 'onSelect', {nativeEvent: {id: 'lib:view-1'}});
+      fireEvent.press(await screen.findByTestId('media-card-Sample Movie'));
+      expect(await screen.findByText('movie page for m1')).toBeTruthy();
+
+      fireEvent.press(screen.getByTestId('mock-movie-similar'));
+      expect(await screen.findByText('movie page for m2')).toBeTruthy();
     });
 
     it.each([['removed'], ['view-1']])(

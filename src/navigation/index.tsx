@@ -1186,6 +1186,8 @@ export const RootNavigator = () => {
   if (current.route === 'detail' && serverProfile) {
     return withExitPrompt(
       <MovieScreen
+        // A pick from More like this is a new page, not this one reused.
+        key={current.item.id}
         item={current.item}
         onBack={pop}
         onPlay={playItem}
