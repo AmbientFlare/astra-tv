@@ -291,4 +291,28 @@ describe('GenresScreen', () => {
     const screen = await renderPage();
     expect(screen.getByTestId('genres-empty')).toBeTruthy();
   });
+
+  it('waits for the library list before asking when one is hidden', async () => {
+    const page = (known: Array<{id: string; name: string; type: string}>) => (
+      <GenresScreen
+        libraries={known}
+        hiddenLibraryIds={['lib-b']}
+        onSelectGenre={onSelectGenre}
+        serverProfile={profile}
+      />
+    );
+    const screen = render(page([]));
+    await settle();
+    expect(mockedGenres).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('genres-empty')).toBeNull();
+
+    screen.rerender(
+      page([
+        {id: 'lib-a', name: 'Sample Films', type: 'movies'},
+        {id: 'lib-b', name: 'Sample Hidden', type: 'movies'},
+      ]),
+    );
+    await settle();
+    expect(mockedGenres.mock.calls.map((call) => call[3])).toEqual(['lib-a']);
+  });
 });

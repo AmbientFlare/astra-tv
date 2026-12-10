@@ -21,14 +21,28 @@ export const visibleLibraries = (
     : libraries.filter(({id}) => !hiddenIds.includes(id));
 
 /**
+ * Whether the libraries a request may cover are known. With some hidden, an
+ * empty list is one still loading or failed, not one with nothing hidden.
+ */
+export const scopeKnown = (
+  libraries: JellyfinLibrary[],
+  hiddenIds: readonly string[],
+): boolean => hiddenIds.length === 0 || libraries.length > 0;
+
+/**
  * The library ids to ask one by one, or null when nothing is hidden (one
  * request without ParentId). `types` narrows to those collection types.
+ * With libraries hidden but none known yet it is empty: ask nothing rather
+ * than everything.
  */
 export const scopeParentIds = (
   libraries: JellyfinLibrary[],
   hiddenIds: readonly string[],
   types?: string[],
 ): string[] | null => {
+  if (!scopeKnown(libraries, hiddenIds)) {
+    return [];
+  }
   if (!libraries.some(({id}) => hiddenIds.includes(id))) {
     return null;
   }

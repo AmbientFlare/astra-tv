@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {JellyfinLibrary} from '../../services/jellyfin';
+import {scopeKnown} from '../../services/jellyfin/libraryScope';
 import type {ServerProfile} from '../../services/storage';
 import {videoScopeParentIds} from '../LibraryScreen/libraryScope';
 import {
@@ -48,7 +49,13 @@ export const useGenres = ({
   // Read once: preferred focus only counts as a tile first appears.
   const initialFocusName = useRef(session.focusedName).current;
 
+  // With libraries hidden, the tiles wait for the library list.
+  const known = scopeKnown(libraries, hiddenLibraryIds);
+
   useEffect(() => {
+    if (!known) {
+      return undefined;
+    }
     const remembered = genreSessions.get(key)?.tiles;
     if (remembered) {
       setTiles(remembered);
@@ -79,7 +86,7 @@ export const useGenres = ({
     return () => {
       cancelled = true;
     };
-  }, [attempt, key, parentIds, serverProfile]);
+  }, [attempt, key, known, parentIds, serverProfile]);
 
   /** Remembers the focused tile for the way back. */
   const noteFocus = useCallback((name: string) => {

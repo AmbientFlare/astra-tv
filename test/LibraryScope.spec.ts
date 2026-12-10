@@ -41,6 +41,12 @@ describe('scopeParentIds', () => {
     expect(scopeParentIds(libs, ['stale'])).toBeNull();
   });
 
+  it('lists nothing when libraries are hidden but none are known yet', () => {
+    // An unknown (still loading, or failed) list is not "nothing hidden".
+    expect(scopeParentIds([], ['L2'])).toEqual([]);
+    expect(scopeParentIds([], ['L2'], ['movies'])).toEqual([]);
+  });
+
   it('lists the visible libraries when one is hidden', () => {
     expect(scopeParentIds(libs, ['L2'])).toEqual(['L1', 'L3']);
   });

@@ -6,6 +6,7 @@ import {
 } from '../../services/jellyfin';
 import {
   acrossLibraries,
+  scopeKnown,
   scopeParentIds,
 } from '../../services/jellyfin/libraryScope';
 import type {
@@ -205,9 +206,14 @@ export const usePerson = ({
     serverProfile,
   ]);
 
+  // With libraries hidden, titles wait for the library list: asking before
+  // it is known would leave the hidden ones' titles out only by luck.
+  const known = scopeKnown(libraries, hiddenLibraryIds);
   useEffect(() => {
-    load();
-  }, [load]);
+    if (known) {
+      load();
+    }
+  }, [known, load]);
 
   return {person, titles, state, retry: load};
 };

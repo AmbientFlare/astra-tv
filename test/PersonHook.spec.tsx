@@ -157,11 +157,34 @@ describe('usePerson', () => {
     expect(hook.result.current.state).toBe('ready');
   });
 
+  it('waits for the library list before asking for titles when one is hidden', async () => {
+    mockPerson.mockResolvedValue(person({overview: 'A bio.'}));
+    const hidden = ['lib-b'];
+    const hook = renderHook(
+      ({known}: {known: JellyfinLibrary[]}) =>
+        usePerson({
+          hiddenLibraryIds: hidden,
+          libraries: known,
+          personId: 'p1',
+          personName: 'Ada Example',
+          serverProfile: profile,
+        }),
+      {initialProps: {known: [] as JellyfinLibrary[]}},
+    );
+    await flush();
+    expect(mockTitles).not.toHaveBeenCalled();
+    expect(hook.result.current.state).toBe('loading');
+
+    hook.rerender({known: libraries});
+    await flush();
+    expect(mockTitles.mock.calls.map((call) => call[4])).toEqual(['lib-a']);
+    expect(hook.result.current.state).toBe('ready');
+  });
+
   it('hidden-library titles are left out', async () => {
     mockPerson.mockResolvedValue(person({overview: 'x'}));
-    mockTitles.mockImplementation(
-      async (_s, _t, _u, _p, parentId?: string) =>
-        parentId === 'lib-a' ? [title('visible')] : [title('secret')],
+    mockTitles.mockImplementation(async (_s, _t, _u, _p, parentId?: string) =>
+      parentId === 'lib-a' ? [title('visible')] : [title('secret')],
     );
     const hook = render(['lib-b']);
     await flush();
