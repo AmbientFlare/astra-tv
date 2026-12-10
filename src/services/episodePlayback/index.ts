@@ -153,25 +153,29 @@ export const resolveNextEpisode = (
 export type EndOfPlaybackAction = 'finished' | 'countdown' | 'confirm';
 
 /**
- * What to show when a video reaches its end. Movies always finish. An
- * episode with a next episode counts down while autoplay is on, until
- * `stillWatchingAfterEpisodes` episodes have played in a row; then it asks.
- * 0 never asks.
+ * What to show when a video reaches its end. Movies always finish, unless
+ * they are part of a shuffle. An episode -- or any shuffled title -- with a
+ * next one counts down while autoplay is on, until
+ * `stillWatchingAfterEpisodes` have played in a row; then it asks. 0 never
+ * asks.
  */
 export const decideEndOfPlayback = ({
   autoplayEnabled,
   consecutiveAutoAdvances,
   hasNextEpisode,
   itemType,
+  shuffled = false,
   stillWatchingAfterEpisodes = DEFAULT_STILL_WATCHING_AFTER,
 }: {
   autoplayEnabled: boolean;
   consecutiveAutoAdvances: number;
   hasNextEpisode: boolean;
   itemType: string | undefined;
+  /** Playing a shuffled order, whose next title may be any type. */
+  shuffled?: boolean;
   stillWatchingAfterEpisodes?: number;
 }): EndOfPlaybackAction => {
-  if (itemType !== 'Episode' || !hasNextEpisode) {
+  if ((itemType !== 'Episode' && !shuffled) || !hasNextEpisode) {
     return 'finished';
   }
   if (!autoplayEnabled) {

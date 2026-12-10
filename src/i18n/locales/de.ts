@@ -576,6 +576,9 @@ export const de: Messages = {
   'library.displayImageSize': 'Anzeige: Bildgröße',
   'library.displayImageType': 'Anzeige: Bildtyp',
   'library.search': 'Suchen',
+  'library.shuffle': 'Zufallswiedergabe',
+  'library.shuffleFailed':
+    'Die Zufallswiedergabe konnte nicht gestartet werden.',
   'library.searchValue': 'Suche: {term}',
   'library.searchTitle': '{name} durchsuchen',
   'library.searchPlaceholder': 'Titel',

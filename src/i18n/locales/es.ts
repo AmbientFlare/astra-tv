@@ -571,6 +571,8 @@ export const es: Messages = {
   'library.displayImageSize': 'Vista: tamaño de imagen',
   'library.displayImageType': 'Vista: tipo de imagen',
   'library.search': 'Buscar',
+  'library.shuffle': 'Orden aleatorio',
+  'library.shuffleFailed': 'No se pudo iniciar la reproducción aleatoria.',
   'library.searchValue': 'Búsqueda: {term}',
   'library.searchTitle': 'Buscar en {name}',
   'library.searchPlaceholder': 'Título',

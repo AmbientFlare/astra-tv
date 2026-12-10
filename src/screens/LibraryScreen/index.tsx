@@ -33,6 +33,8 @@ import {useLibraryDetails} from './useLibraryDetails';
 import {useLibraryItems} from './useLibraryItems';
 import {useLibraryKeys} from './useLibraryKeys';
 import {useLibrarySearch} from './useLibrarySearch';
+import {useLibraryShuffle} from './useLibraryShuffle';
+import {LoadingOrError} from '../../components/LoadingOrError';
 
 // What tests and the navigator import from here stays importable from here.
 export {LIBRARY_SEARCH_MIN_LENGTH, librarySearchTerm} from './useLibrarySearch';
@@ -251,6 +253,17 @@ export const LibraryScreen = ({
     focusCard: () => focusedCardRef.current?.requestTVFocus?.(),
   });
   const shown = posterMenu.patchItems(items);
+  const shuffle = useLibraryShuffle({
+    serverProfile,
+    libraryId,
+    libraryType,
+    scope,
+    scopeParents,
+    filterQuery,
+    onPlayItem,
+    mountedRef,
+    hasTitles: !isLoading && !errorText && items.length > 0,
+  });
   const {menu: openPoster, picker} = posterMenu.layer;
 
   const columns = GRID_COLUMNS[view];
@@ -316,7 +329,9 @@ export const LibraryScreen = ({
         ascending={!sortDescending}
         pillRefs={pillRefs}
         onOpen={openPanel}
+        onShuffle={shuffle.onShuffle}
       />
+      <LoadingOrError errorText={shuffle.errorText} testID="library-shuffle" />
       <LibraryStatus
         isLoading={isLoading}
         errorText={errorText}

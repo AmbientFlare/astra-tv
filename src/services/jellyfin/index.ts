@@ -87,3 +87,5 @@ export {discoverServers} from './discovery';
 export {canServerTranscodeVideo} from './userPolicy';
 export {clearUserPolicyCache} from './userPolicy';
 export {dedupeItems} from './dedupe';
+export {getShuffleIds} from './shuffle';
+export type {ShuffleIdsOptions, ShuffleQuery} from './shuffle';

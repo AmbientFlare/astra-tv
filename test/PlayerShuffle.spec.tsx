@@ -1,6 +1,8 @@
 import {renderHook, waitFor} from '@testing-library/react-native';
 import {useEpisodeContext} from '../src/screens/PlayerScreen/useEpisodeContext';
 import {getAdjacentEpisodes, getItemDetails} from '../src/services/jellyfin';
+import {decideEndOfPlayback} from '../src/services/episodePlayback';
+import type {ShuffleSource} from '../src/screens/LibraryScreen/shuffleSource';
 
 jest.mock('../src/services/jellyfin', () => ({
   getAdjacentEpisodes: jest.fn(),
@@ -23,7 +25,11 @@ const episode = (id: string, indexNumber: number): any => ({
   indexNumber,
 });
 
-const run = (current: any, shuffleIds?: string[]) =>
+const run = (
+  current: any,
+  shuffleIds?: string[],
+  more: {shuffleRepeat?: boolean; shuffleSource?: ShuffleSource} = {},
+) =>
   renderHook(() =>
     useEpisodeContext({
       accessToken: 't',
@@ -32,8 +38,15 @@ const run = (current: any, shuffleIds?: string[]) =>
       userId: 'u',
       onPreferences: jest.fn(),
       shuffleIds,
+      ...more,
     }),
   );
+
+const titleOf = (id: string, type: string): any => ({
+  id,
+  type,
+  name: `Sample ${id}`,
+});
 
 describe('player shuffle order', () => {
   beforeEach(() => {
@@ -76,5 +89,115 @@ describe('player shuffle order', () => {
     const {result} = run(episode('e1', 1));
     await waitFor(() => expect(result.current.nextEpisode?.id).toBe('e2'));
     expect(getItemDetails).not.toHaveBeenCalled();
+  });
+});
+
+describe('library shuffle in the player', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it.each(['Movie', 'MusicVideo', 'Video'])(
+    'advances a %s to the next shuffled title',
+    async (type) => {
+      (getItemDetails as jest.Mock).mockImplementation(async (...args) =>
+        titleOf(args[3], type),
+      );
+      const {result} = run(titleOf('a', type), ['a', 'b', 'c'], {
+        shuffleRepeat: true,
+      });
+      await waitFor(() => expect(result.current.nextEpisode?.id).toBe('b'));
+      // The order carries on unchanged.
+      expect(result.current.nextShuffleIds).toBeUndefined();
+      expect(getAdjacentEpisodes).not.toHaveBeenCalled();
+    },
+  );
+
+  it('a shuffled title ends into the next one, not into the end', () => {
+    for (const itemType of ['Movie', 'MusicVideo', 'Video', 'Episode']) {
+      expect(
+        decideEndOfPlayback({
+          autoplayEnabled: true,
+          consecutiveAutoAdvances: 0,
+          hasNextEpisode: true,
+          itemType,
+          shuffled: true,
+        }),
+      ).toBe('countdown');
+    }
+    // The still-watching limit is the same as for episodes.
+    expect(
+      decideEndOfPlayback({
+        autoplayEnabled: true,
+        consecutiveAutoAdvances: 2,
+        hasNextEpisode: true,
+        itemType: 'Movie',
+        shuffled: true,
+      }),
+    ).toBe('confirm');
+  });
+
+  it('with shuffleRepeat the last title is followed by a fresh order', async () => {
+    (getItemDetails as jest.Mock).mockImplementation(async (...args) =>
+      titleOf(args[3], 'Movie'),
+    );
+    const order = ['a', 'b', 'c', 'd'];
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const {result, unmount} = run(titleOf('d', 'Movie'), order, {
+        shuffleRepeat: true,
+      });
+      await waitFor(() => expect(result.current.nextEpisode).not.toBeNull());
+      const fresh = result.current.nextShuffleIds as string[];
+      expect([...fresh].sort()).toEqual(['a', 'b', 'c', 'd']);
+      expect(fresh[0]).not.toBe('d');
+      expect(result.current.nextEpisode?.id).toBe(fresh[0]);
+      unmount();
+    }
+  });
+
+  it('without shuffleRepeat the end of the order is the end', async () => {
+    (getItemDetails as jest.Mock).mockImplementation(async (...args) =>
+      titleOf(args[3], 'Episode'),
+    );
+    const {result} = run(episode('c', 3), ['a', 'b', 'c']);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(result.current.nextEpisode).toBeNull();
+    expect(getItemDetails).not.toHaveBeenCalled();
+  });
+
+  it('at the end of what it has, asks the library for more of the order', async () => {
+    (getItemDetails as jest.Mock).mockImplementation(async (...args) =>
+      titleOf(args[3], 'Movie'),
+    );
+    const source: ShuffleSource = {
+      next: jest.fn(async () => ['x', 'y']),
+      restart: jest.fn(),
+    };
+    const {result} = run(titleOf('b', 'Movie'), ['a', 'b'], {
+      shuffleRepeat: true,
+      shuffleSource: source,
+    });
+    await waitFor(() => expect(result.current.nextEpisode?.id).toBe('x'));
+    expect(result.current.nextShuffleIds).toEqual(['x', 'y']);
+    expect(source.restart).not.toHaveBeenCalled();
+  });
+
+  it('when the library is played through it starts it again', async () => {
+    (getItemDetails as jest.Mock).mockImplementation(async (...args) =>
+      titleOf(args[3], 'Movie'),
+    );
+    const next = jest
+      .fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce(['b', 'a']);
+    const source: ShuffleSource = {next, restart: jest.fn()};
+    const {result} = run(titleOf('b', 'Movie'), ['a', 'b'], {
+      shuffleRepeat: true,
+      shuffleSource: source,
+    });
+    await waitFor(() => expect(result.current.nextEpisode?.id).toBe('a'));
+    expect(source.restart).toHaveBeenCalledTimes(1);
+    // Never the title that just played first.
+    expect(result.current.nextShuffleIds).toEqual(['a', 'b']);
   });
 });

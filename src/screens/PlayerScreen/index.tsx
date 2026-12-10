@@ -173,6 +173,7 @@ import {releaseNativePlayer} from './releaseNativePlayer';
 import {closeOutSessionTelemetry, emitStreamDecision} from './sessionTelemetry';
 import {usePlaybackWatchdog} from './usePlaybackWatchdog';
 import {rememberedSourceFor} from './versionPick';
+import type {ShuffleSource} from '../LibraryScreen/shuffleSource';
 
 /** Pause before restarting after a restart that failed to start. */
 const RECOVERY_RETRY_DELAY_MS = 2000;
@@ -217,9 +218,16 @@ interface PlayerScreenProps {
    * Replaces this player with the given episode once this one has released
    * its media resources. Absent means the player never advances.
    */
-  onPlayNext?: (item: JellyfinMediaItem, options: {automatic: boolean}) => void;
+  onPlayNext?: (
+    item: JellyfinMediaItem,
+    options: {automatic: boolean; shuffleIds?: string[]},
+  ) => void;
   /** A shuffled play order; the next episode is the id after this one. */
   shuffleIds?: string[];
+  /** At the end of the order a fresh one starts; see useEpisodeContext. */
+  shuffleRepeat?: boolean;
+  /** Where more of a library shuffle's order comes from. */
+  shuffleSource?: ShuffleSource;
   serverUrl: string;
   userId?: string;
 }
@@ -235,6 +243,8 @@ export const PlayerScreen = ({
   onChangeChannel,
   onPlayNext,
   shuffleIds,
+  shuffleRepeat,
+  shuffleSource,
   serverUrl,
   subtitleStreamIndex,
   userId,
@@ -526,12 +536,14 @@ export const PlayerScreen = ({
   // beneath an active movie.
   // The session transition below awaits audio release before claiming video.
 
-  const {mediaSegments, nextEpisode} = useEpisodeContext({
+  const {mediaSegments, nextEpisode, nextShuffleIds} = useEpisodeContext({
     accessToken,
     item,
     serverUrl,
     userId,
     shuffleIds,
+    shuffleRepeat,
+    shuffleSource,
     onPreferences: (preferences) => {
       episodePreferences.current = preferences;
       setSubtitleAppearance(preferences.subtitleAppearance);
@@ -1205,9 +1217,19 @@ export const PlayerScreen = ({
         return;
       }
       trace('handoff.navigate', 'replacing player');
-      onPlayNext(next, {automatic});
+      // A shuffle whose order changed passes the new one on.
+      onPlayNext(next, {
+        automatic,
+        ...(nextShuffleIds ? {shuffleIds: nextShuffleIds} : {}),
+      });
     },
-    [cancelCountdown, consecutiveAutoAdvances, onPlayNext, releaseForHandoff],
+    [
+      cancelCountdown,
+      consecutiveAutoAdvances,
+      nextShuffleIds,
+      onPlayNext,
+      releaseForHandoff,
+    ],
   );
 
   const nextChannel = useCallback(
@@ -1292,6 +1314,7 @@ export const PlayerScreen = ({
       consecutiveAutoAdvances,
       hasNextEpisode: Boolean(nextEpisode && onPlayNext),
       itemType: item.type,
+      shuffled: Boolean(shuffleIds),
       stillWatchingAfterEpisodes:
         episodePreferences.current.stillWatchingAfterEpisodes,
     });
