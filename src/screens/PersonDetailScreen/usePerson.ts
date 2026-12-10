@@ -40,13 +40,25 @@ const dateOf = (item: JellyfinMediaItem): number => {
 const newestFirstByDate = (a: JellyfinMediaItem, b: JellyfinMediaItem) =>
   dateOf(b) - dateOf(a);
 
+/** A series name as two copies of it compare. */
+const seriesNameKey = (name: string) =>
+  name.trim().toLowerCase().replace(/\s+/g, ' ');
+
 /**
  * Episodes collapse into their series, once each. The series item stands in
  * when the server returned it; otherwise one is built from the episode's
- * series fields.
+ * series fields. A copy of a series from another server has its own id, so
+ * its episodes are matched to the series by name as well.
  */
 const groupEpisodes = (items: JellyfinMediaItem[]): JellyfinMediaItem[] => {
   const byId = new Map(items.map((item) => [item.id, item]));
+  const seriesByName = new Map<string, JellyfinMediaItem>();
+  for (const item of items) {
+    const key = seriesNameKey(item.name ?? '');
+    if (item.type === 'Series' && key && !seriesByName.has(key)) {
+      seriesByName.set(key, item);
+    }
+  }
   const grouped = new Map<string, JellyfinMediaItem>();
   const result: JellyfinMediaItem[] = [];
   for (const item of items) {
@@ -57,22 +69,28 @@ const groupEpisodes = (items: JellyfinMediaItem[]): JellyfinMediaItem[] => {
       }
       continue;
     }
-    const existing = grouped.get(item.seriesId);
+    const nameKey = item.seriesName ? seriesNameKey(item.seriesName) : '';
+    const real =
+      byId.get(item.seriesId) ??
+      (nameKey ? seriesByName.get(nameKey) : undefined);
+    // A stand-in is found again by its name, so each copy's episodes share it.
+    const key = real?.id ?? (nameKey ? `name:${nameKey}` : item.seriesId);
+    const existing = grouped.get(key);
     if (existing) {
       // A stand-in takes the date of the newest of its episodes.
-      if (!byId.has(item.seriesId) && dateOf(item) > dateOf(existing)) {
+      if (!real && dateOf(item) > dateOf(existing)) {
         const index = result.indexOf(existing);
         const updated = {
           ...existing,
           premiereDate: item.premiereDate,
           productionYear: item.productionYear,
         };
-        grouped.set(item.seriesId, updated);
+        grouped.set(key, updated);
         result[index] = updated;
       }
       continue;
     }
-    const series: JellyfinMediaItem = byId.get(item.seriesId) ?? {
+    const series: JellyfinMediaItem = real ?? {
       id: item.seriesId,
       imageUrl: item.seriesPosterUrl,
       name: item.seriesName ?? item.name,
@@ -81,7 +99,7 @@ const groupEpisodes = (items: JellyfinMediaItem[]): JellyfinMediaItem[] => {
       seriesPosterUrl: item.seriesPosterUrl,
       type: 'Series',
     };
-    grouped.set(item.seriesId, series);
+    grouped.set(key, series);
     result.push(series);
   }
   return result;

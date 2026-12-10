@@ -277,6 +277,35 @@ describe('usePerson', () => {
     });
   });
 
+  it("a series' copy from another server shows once", async () => {
+    mockPerson.mockResolvedValue(person({overview: 'x'}));
+    const remote = (id: string, seriesId: string, seriesName: string) =>
+      title(id, {
+        type: 'Episode',
+        seriesId,
+        seriesName,
+        locationType: 'Remote',
+      });
+    mockTitles.mockResolvedValue([
+      // The copy's episode comes before the server's own series.
+      remote('r1', 'copy-s1', 'Show One'),
+      title('e1', {type: 'Episode', seriesId: 's1', seriesName: 'Show One'}),
+      title('s1', {type: 'Series', name: 'Show One'}),
+      remote('r2', 'copy-s1', 'Show One'),
+      // Two copies of a series the server did not return.
+      title('e3', {type: 'Episode', seriesId: 's3', seriesName: 'Show Three'}),
+      remote('r3', 'copy-s3', ' show  three '),
+    ]);
+    const hook = render();
+    await flush();
+    const titles = hook.result.current.titles;
+    expect(titles.map((t) => t.name).sort()).toEqual([
+      'Show One',
+      'Show Three',
+    ]);
+    expect(titles.find((t) => t.name === 'Show One')?.id).toBe('s1');
+  });
+
   it('orders newest first by premiere date, else production year', async () => {
     mockPerson.mockResolvedValue(person({overview: 'x'}));
     mockTitles.mockResolvedValue([
