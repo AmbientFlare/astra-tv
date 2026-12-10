@@ -367,6 +367,11 @@ describe('SeriesScreen', () => {
         nativeEvent: {reason: 'hold'},
       });
     });
+    // The test renderer's views never answer a measure; the menu opens
+    // once the measure wait runs out.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    });
     await settle();
     await act(async () => {
       backHandlers[backHandlers.length - 1]();
