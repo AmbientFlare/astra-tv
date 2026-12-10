@@ -51,7 +51,7 @@ const serve = (route: Route) => {
 const param = (url: URL, name: string) => url.searchParams.get(name);
 
 describe('getVideoGenres', () => {
-  it('asks for the movie and show genres under a library, with counts', async () => {
+  it('asks for the movie and show genres of every library, with counts', async () => {
     const urls = serve(() => ({
       Items: [
         {Id: 'g1', Name: 'Invented Genre', MovieCount: 3, SeriesCount: 2},
@@ -68,12 +68,11 @@ describe('getVideoGenres', () => {
       profile.serverUrl,
       profile.accessToken,
       profile.userId,
-      'lib-a',
     );
     expect(urls).toHaveLength(1);
     const url = urls[0];
     expect(url.pathname).toBe('/Genres');
-    expect(param(url, 'ParentId')).toBe('lib-a');
+    expect(param(url, 'ParentId')).toBeNull();
     expect(param(url, 'UserId')).toBe('user-1');
     expect(param(url, 'IncludeItemTypes')).toBe('Movie,Series');
     expect(param(url, 'Recursive')).toBe('true');
@@ -89,10 +88,21 @@ describe('getVideoGenres', () => {
     expect(genres[1].backdropUrl).toContain('tag=tag-1');
   });
 
-  it('asks every library at once when given no parent', async () => {
-    const urls = serve(() => ({Items: []}));
-    await getVideoGenres(profile.serverUrl, 'token-1', 'user-1');
-    expect(param(urls[0], 'ParentId')).toBeNull();
+  it('under one library, asks for no counts and keeps none', async () => {
+    // The server counts a genre across every library the viewer has, hidden
+    // ones included, whatever the parent; per library it would overcount.
+    const urls = serve(() => ({
+      Items: [{Id: 'g1', Name: 'Invented Genre', MovieCount: 9}],
+    }));
+    const genres = await getVideoGenres(
+      profile.serverUrl,
+      'token-1',
+      'user-1',
+      'lib-a',
+    );
+    expect(param(urls[0], 'ParentId')).toBe('lib-a');
+    expect(param(urls[0], 'Fields')).toBeNull();
+    expect(genres[0].count).toBeUndefined();
   });
 });
 
@@ -185,8 +195,9 @@ describe('hidden libraries', () => {
       profile,
       videoScopeParentIds(libraries, ['lib-hidden']),
     );
+    // No count: per library the server would count the hidden one too.
     expect(tiles.map(({name, count}) => [name, count])).toEqual([
-      ['Invented Genre', 4],
+      ['Invented Genre', undefined],
     ]);
     expect(urls.length).toBeGreaterThan(0);
     for (const url of urls) {

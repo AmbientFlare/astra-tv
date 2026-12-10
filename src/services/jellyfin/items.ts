@@ -244,10 +244,12 @@ export const getLibraryGenres = async (
 
 /**
  * The movie and show genres under one library, or under every library when
- * no parent is given, with how many titles each holds. With item types named,
- * the server counts each genre's movies and shows (MovieCount, SeriesCount;
- * ChildCount on servers that only fill that). The genre's own backdrop comes
- * with it when the server has one.
+ * no parent is given. Asked across every library, each comes with how many
+ * titles it holds (MovieCount plus SeriesCount; ChildCount on servers that
+ * only fill that). Under one library it comes without: the server counts a
+ * genre over every library the viewer has, hidden ones included, whatever
+ * the parent, so a count there would be wrong and say what is hidden. The
+ * genre's own backdrop comes with it when the server has one.
  */
 export const getVideoGenres = async (
   serverUrl: string,
@@ -271,7 +273,7 @@ export const getVideoGenres = async (
       UserId: userId,
       IncludeItemTypes: 'Movie,Series',
       Recursive: true,
-      Fields: 'ItemCounts',
+      Fields: parentId === undefined ? 'ItemCounts' : undefined,
       SortBy: 'SortName',
       ImageTypeLimit: 1,
       EnableImageTypes: 'Backdrop',
@@ -285,12 +287,15 @@ export const getVideoGenres = async (
     }
     const split =
       genre.MovieCount !== undefined || genre.SeriesCount !== undefined;
+    const counted = parentId === undefined;
     const tag = genre.BackdropImageTags?.[0];
     return [
       {
         id: genre.Id,
         name: genre.Name,
-        count: split
+        count: !counted
+          ? undefined
+          : split
           ? (genre.MovieCount ?? 0) + (genre.SeriesCount ?? 0)
           : genre.ChildCount,
         backdropUrl: tag
