@@ -90,7 +90,10 @@ export const useKeepInView = () => {
       onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
         offset.current = event.nativeEvent.contentOffset.y;
       },
-      scrollEventThrottle: 32,
+      // Every step is reported: the device measures a held poster from the
+      // last reported position, and a throttle can drop the one where the
+      // page stops, leaving the pop-up's poster below its card.
+      scrollEventThrottle: 0,
     }),
     [],
   );

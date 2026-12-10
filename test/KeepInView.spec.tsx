@@ -77,6 +77,14 @@ describe('useKeepInView', () => {
     expect(scrollTo).toHaveBeenCalledWith({y: 0, animated: true});
   });
 
+  // The device places a held poster's pop-up from the page's last reported
+  // scroll position; a throttled page can skip the report where it stops.
+  it('reports every scroll step, so the page never stops unreported', () => {
+    const {keep} = setup();
+
+    expect(keep.scrollProps.scrollEventThrottle).toBe(0);
+  });
+
   it('does nothing for a section it has not measured', () => {
     const {keep, scrollTo} = setup();
 
