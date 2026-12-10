@@ -122,12 +122,17 @@ const stream: any = {
   qualityOptions: [],
 };
 
-const openPlayer = async (mediaSourceId?: string, shown: any = item) => {
+const openPlayer = async (
+  mediaSourceId?: string,
+  shown: any = item,
+  tracks: {audioStreamIndex?: number; subtitleStreamIndex?: number} = {},
+) => {
   const view = render(
     <PlayerScreen
       accessToken="token"
       item={shown}
       mediaSourceId={mediaSourceId}
+      {...tracks}
       serverUrl="https://server"
     />,
   );
@@ -186,6 +191,45 @@ describe('PlayerScreen version choice', () => {
       mediaSources: [{Id: 'a'}, {Id: 'b'}],
     });
     expect(requestedSource()).toBe('a');
+    view.unmount();
+  });
+});
+
+describe('PlayerScreen opened with track choices', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (getStreamUrl as jest.Mock).mockResolvedValue(stream);
+    (readVersionPick as jest.Mock).mockResolvedValue(undefined);
+  });
+
+  const firstOptions = () => (getStreamUrl as jest.Mock).mock.calls[0][5];
+
+  it('player opened with subtitleStreamIndex asks for it as a manual choice', async () => {
+    const view = await openPlayer(undefined, item, {subtitleStreamIndex: 4});
+    expect(firstOptions().subtitleSelectionIsManual).toBe(true);
+    expect(firstOptions().subtitleStreamIndex).toBe(4);
+    view.unmount();
+  });
+
+  it('player opened with subtitles Off asks for -1 as a manual choice', async () => {
+    const view = await openPlayer(undefined, item, {subtitleStreamIndex: -1});
+    expect(firstOptions().subtitleSelectionIsManual).toBe(true);
+    expect(firstOptions().subtitleStreamIndex).toBe(-1);
+    view.unmount();
+  });
+
+  it('player opened with audioStreamIndex asks for that track', async () => {
+    const view = await openPlayer(undefined, item, {audioStreamIndex: 2});
+    expect(firstOptions().audioStreamIndex).toBe(2);
+    expect(firstOptions().subtitleSelectionIsManual).toBe(false);
+    view.unmount();
+  });
+
+  it('with no choices the player asks for none', async () => {
+    const view = await openPlayer();
+    expect(firstOptions().audioStreamIndex).toBeUndefined();
+    expect(firstOptions().subtitleStreamIndex).toBeUndefined();
+    expect(firstOptions().subtitleSelectionIsManual).toBe(false);
     view.unmount();
   });
 });

@@ -3,37 +3,57 @@ import {StyleSheet, View} from 'react-native';
 import {t} from '../../i18n';
 import type {JellyfinMediaItem} from '../../services/jellyfin/types';
 import {ResumePill} from '../../components/detail/ResumePill';
-import {hasVersions} from '../../components/versionPicker/versions';
 import {RoundButton} from '../../components/RoundButton';
 import {isLiveItem} from '../../services/jellyfin/liveTv';
 
 interface MovieActionsProps {
   item: JellyfinMediaItem;
   pillRef: React.Ref<View>;
-  versionRef?: React.Ref<any>;
+  sourceRef?: React.Ref<any>;
+  audioRef?: React.Ref<any>;
+  subtitlesRef?: React.Ref<any>;
+  /** The chosen source has more than one audio stream. */
+  showAudio: boolean;
+  /** The chosen source has at least one subtitle stream. */
+  showSubtitles: boolean;
   onPlay(): void;
   onPlayFromStart(): void;
   onToggleWatched(): void;
   onToggleFavorite(): void;
   onTrailer(url: string): void;
-  onVersion(): void;
+  onSource(): void;
+  onAudio(): void;
+  onSubtitles(): void;
   /** Something in the row took focus. */
   onFocusArea?(): void;
 }
 
-type ButtonId = 'restart' | 'watched' | 'favorite' | 'trailer' | 'version';
+type ButtonId =
+  | 'restart'
+  | 'watched'
+  | 'favorite'
+  | 'trailer'
+  | 'source'
+  | 'audio'
+  | 'subtitles';
 
 /** The Resume pill, then the round buttons beside the movie's other actions. */
 export const MovieActions = ({
   item,
   pillRef,
-  versionRef,
+  sourceRef,
+  audioRef,
+  subtitlesRef,
+  showAudio,
+  showSubtitles,
   onPlay,
   onPlayFromStart,
   onToggleWatched,
   onToggleFavorite,
   onTrailer,
-  onVersion,
+  onSource,
+  onAudio,
+  onSubtitles,
   onFocusArea,
 }: MovieActionsProps) => {
   const [focused, setFocused] = useState<ButtonId | null>(null);
@@ -97,14 +117,32 @@ export const MovieActions = ({
             {...track('trailer')}
           />
         ) : null}
-        {hasVersions(item) ? (
+        <RoundButton
+          icon="☰"
+          label={t('detail.source')}
+          onPress={onSource}
+          ref={sourceRef}
+          testID="movie-source-button"
+          {...track('source')}
+        />
+        {showAudio ? (
           <RoundButton
-            icon="☰"
-            label={t('poster.version')}
-            onPress={onVersion}
-            ref={versionRef}
-            testID="movie-version-button"
-            {...track('version')}
+            icon="♪"
+            label={t('detail.audio')}
+            onPress={onAudio}
+            ref={audioRef}
+            testID="movie-audio-button"
+            {...track('audio')}
+          />
+        ) : null}
+        {showSubtitles ? (
+          <RoundButton
+            icon="CC"
+            label={t('detail.subtitles')}
+            onPress={onSubtitles}
+            ref={subtitlesRef}
+            testID="movie-subtitles-button"
+            {...track('subtitles')}
           />
         ) : null}
       </View>

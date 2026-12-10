@@ -13,6 +13,8 @@ interface VersionPickerProps {
   options: VersionOption[];
   onPick: (id: string) => void;
   onClose: () => void;
+  /** Each row's testID is this followed by its option id. */
+  testIDPrefix?: string;
 }
 
 /** A centred list of the versions of one item; each row is a name over its detail. */
@@ -20,6 +22,7 @@ export const VersionPicker = ({
   onClose,
   onPick,
   options,
+  testIDPrefix = 'version-option-',
   title,
 }: VersionPickerProps) => {
   const keplerBackHandler = useKeplerBackHandler();
@@ -69,7 +72,7 @@ export const VersionPicker = ({
               onFocus={() => setFocusedId(option.id)}
               onPress={() => onPick(option.id)}
               style={[styles.row, focused && styles.rowFocused]}
-              testID={`version-option-${option.id}`}>
+              testID={`${testIDPrefix}${option.id}`}>
               <Text
                 numberOfLines={1}
                 style={[styles.name, focused && styles.nameFocused]}>

@@ -13,8 +13,15 @@ import {
 import {LoadingOrError} from '../../components/LoadingOrError';
 import {PosterMenuLayer} from '../../components/posterActions/PosterMenuLayer';
 import {usePosterActions} from '../../components/posterActions/usePosterActions';
-import {usePosterMenu} from '../../components/posterActions/usePosterMenu';
+import {
+  PlayOptions,
+  usePosterMenu,
+} from '../../components/posterActions/usePosterMenu';
 import {VersionPicker} from '../../components/versionPicker/VersionPicker';
+import {
+  audioOptions,
+  subtitleOptions,
+} from '../../components/versionPicker/tracks';
 import {versionOptions} from '../../components/versionPicker/versions';
 import {t} from '../../i18n';
 import type {JellyfinMediaItem} from '../../services/jellyfin/types';
@@ -28,14 +35,12 @@ import {colors} from '../../theme';
 import {rememberedSourceFor} from '../PlayerScreen/versionPick';
 import {MovieActions} from './MovieActions';
 import {useMovieDetail} from './useMovieDetail';
+import {useTrackChoices} from './useTrackChoices';
 
 interface MovieScreenProps {
   item: JellyfinMediaItem;
   onBack?: () => void;
-  onPlay?: (
-    item: JellyfinMediaItem,
-    options?: {mediaSourceId?: string; fromStart?: boolean},
-  ) => void;
+  onPlay?: (item: JellyfinMediaItem, options?: PlayOptions) => void;
   onSelectItem?: (item: JellyfinMediaItem) => void;
   onSelectPerson?: (personId: string, personName?: string) => void;
   serverProfile: ServerProfile;
@@ -50,9 +55,16 @@ export const MovieScreen = ({
 }: MovieScreenProps) => {
   const {detail, similar, errorText, isLoading, reload, applyPatch} =
     useMovieDetail(item, serverProfile);
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const [picker, setPicker] = useState<'source' | 'audio' | 'subtitles' | null>(
+    null,
+  );
   const pillRef = useRef<any>(null);
-  const versionRef = useRef<any>(null);
+  const buttonRefs = {
+    source: useRef<any>(null),
+    audio: useRef<any>(null),
+    subtitles: useRef<any>(null),
+  };
+  const tracks = useTrackChoices(detail);
   const cards = useRef(new Map<string, any>());
 
   // The page behind still holds focus when it opens, and
@@ -75,34 +87,54 @@ export const MovieScreen = ({
   const play = useCallback(
     async (fromStart: boolean) => {
       const stored = await readVersionPick(detail.id).catch(() => undefined);
-      const mediaSourceId = rememberedSourceFor(detail, stored);
+      const mediaSourceId =
+        tracks.pickedSourceId ?? rememberedSourceFor(detail, stored);
       if (stored && !mediaSourceId) {
         // The movie no longer has that version; let the default play.
         await clearVersionPick(detail.id).catch(() => undefined);
       }
       onPlay?.(detail, {
         ...(mediaSourceId ? {mediaSourceId} : {}),
+        ...(tracks.audioIndex !== undefined
+          ? {audioStreamIndex: tracks.audioIndex}
+          : {}),
+        ...(tracks.subtitleIndex !== undefined
+          ? {subtitleStreamIndex: tracks.subtitleIndex}
+          : {}),
         ...(fromStart ? {fromStart: true} : {}),
       });
     },
-    [detail, onPlay],
+    [
+      detail,
+      onPlay,
+      tracks.pickedSourceId,
+      tracks.audioIndex,
+      tracks.subtitleIndex,
+    ],
   );
 
-  const pickVersion = useCallback(
-    async (mediaSourceId: string) => {
-      // Written first, so Watch Together plays the pick as well.
-      await writeVersionPick(detail.id, mediaSourceId);
-      setPickerOpen(false);
-      focusAfterOpen(versionRef);
-      onPlay?.(detail, {mediaSourceId});
-    },
-    [detail, focusAfterOpen, onPlay],
-  );
+  const closePicker = () => {
+    if (picker) {
+      focusAfterOpen(buttonRefs[picker]);
+    }
+    setPicker(null);
+  };
 
-  const closePicker = useCallback(() => {
-    setPickerOpen(false);
-    focusAfterOpen(versionRef);
-  }, [focusAfterOpen]);
+  // A pick sets the choice and leaves the page as it was; Play plays with it.
+  const pickSource = async (mediaSourceId: string) => {
+    // Written first, so Watch Together plays the pick as well.
+    await writeVersionPick(detail.id, mediaSourceId);
+    tracks.pickSource(mediaSourceId);
+    closePicker();
+  };
+  const pickAudio = (id: string) => {
+    tracks.setAudioIndex(Number(id));
+    closePicker();
+  };
+  const pickSubtitles = (id: string) => {
+    tracks.setSubtitleIndex(Number(id));
+    closePicker();
+  };
 
   const posterMenu = usePosterMenu({
     serverProfile,
@@ -148,7 +180,11 @@ export const MovieScreen = ({
         <MovieActions
           item={detail}
           pillRef={pillRef}
-          versionRef={versionRef}
+          sourceRef={buttonRefs.source}
+          audioRef={buttonRefs.audio}
+          subtitlesRef={buttonRefs.subtitles}
+          showAudio={tracks.hasAudioChoice}
+          showSubtitles={tracks.hasSubtitles}
           onPlay={() => play(false)}
           onPlayFromStart={() => play(true)}
           onToggleWatched={() =>
@@ -158,7 +194,9 @@ export const MovieScreen = ({
             run(detail.isFavorite ? 'unfavorite' : 'favorite', detail)
           }
           onTrailer={(url) => Linking.openURL(url)}
-          onVersion={() => setPickerOpen(true)}
+          onSource={() => setPicker('source')}
+          onAudio={() => setPicker('audio')}
+          onSubtitles={() => setPicker('subtitles')}
           onFocusArea={keep.top}
         />
         <CastRow
@@ -183,12 +221,30 @@ export const MovieScreen = ({
           }
         />
       </ScrollView>
-      {pickerOpen ? (
+      {picker === 'source' ? (
         <VersionPicker
-          title={t('version.pickerTitle')}
+          title={t('detail.sourcePickerTitle')}
           options={versionOptions(detail)}
-          onPick={pickVersion}
+          onPick={pickSource}
           onClose={closePicker}
+        />
+      ) : null}
+      {picker === 'audio' ? (
+        <VersionPicker
+          title={t('detail.audioPickerTitle')}
+          options={audioOptions(tracks.source, tracks.audioIndex)}
+          onPick={pickAudio}
+          onClose={closePicker}
+          testIDPrefix="audio-option-"
+        />
+      ) : null}
+      {picker === 'subtitles' ? (
+        <VersionPicker
+          title={t('detail.subtitlesPickerTitle')}
+          options={subtitleOptions(tracks.source, tracks.subtitleIndex)}
+          onPick={pickSubtitles}
+          onClose={closePicker}
+          testIDPrefix="subtitle-option-"
         />
       ) : null}
       <PosterMenuLayer

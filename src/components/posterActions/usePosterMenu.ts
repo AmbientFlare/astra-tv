@@ -7,7 +7,13 @@ import {PosterActionId, posterActions} from './actions';
 import type {PosterAnchor} from './PosterActionMenu';
 import {PosterItemPatch, usePosterActions} from './usePosterActions';
 
-export type PlayOptions = {mediaSourceId?: string; fromStart?: boolean};
+export type PlayOptions = {
+  mediaSourceId?: string;
+  fromStart?: boolean;
+  /** A track the viewer chose before playing; Off is -1 for subtitles. */
+  audioStreamIndex?: number;
+  subtitleStreamIndex?: number;
+};
 
 /** What the menu needs of a card: where it is on screen. */
 export interface MeasurableTarget {

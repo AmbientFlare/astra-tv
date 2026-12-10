@@ -206,6 +206,10 @@ interface PlayerScreenProps {
    * remembered pick for the title, and without one the server's default.
    */
   mediaSourceId?: string;
+  /** The audio track to open with; absent leaves it to the server. */
+  audioStreamIndex?: number;
+  /** The subtitle track to open with, Off as -1; absent follows the preference. */
+  subtitleStreamIndex?: number;
   onBack?: () => void;
   /** Replaces this player with another channel once the stream is closed. */
   onChangeChannel?: (channel: LiveTvChannel) => void;
@@ -222,6 +226,7 @@ interface PlayerScreenProps {
 
 export const PlayerScreen = ({
   accessToken,
+  audioStreamIndex,
   consecutiveAutoAdvances = 0,
   item,
   liveChannels,
@@ -231,6 +236,7 @@ export const PlayerScreen = ({
   onPlayNext,
   shuffleIds,
   serverUrl,
+  subtitleStreamIndex,
   userId,
 }: PlayerScreenProps) => {
   // A live channel has no length, so there is nothing to seek, resume, mark
@@ -264,16 +270,16 @@ export const PlayerScreen = ({
   const sessionFailed = useRef(false);
   const navigationSent = useRef(false);
   const firstAvailableSeconds = useRef(0);
-  const selectedAudioIndex = useRef<number | undefined>(undefined);
+  const selectedAudioIndex = useRef<number | undefined>(audioStreamIndex);
   const selectedAllowAudioStreamCopy = useRef(true);
   const selectedBitrate = useRef<number | undefined>(undefined);
   const decoderRequiresConversion = useRef(false);
   const selectedSubtitleBurnIn = useRef(false);
-  const selectedSubtitleIndex = useRef<number | undefined>(undefined);
+  const selectedSubtitleIndex = useRef<number | undefined>(subtitleStreamIndex);
   // False only until the first stream resolves. From then on every reload
   // carries the session's subtitle choice explicitly (Off as -1 on the wire)
   // instead of re-running the global preference against the server.
-  const subtitleSelectionPinned = useRef(false);
+  const subtitleSelectionPinned = useRef(subtitleStreamIndex !== undefined);
   const playbackGeneration = useRef(0);
   const playbackDiagnosticsStartedAt = useRef(Date.now());
   const playbackEventDiagnostics = useRef<PlaybackEventDiagnostics>(

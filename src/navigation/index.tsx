@@ -132,6 +132,9 @@ type RouteEntry =
       liveChannels?: LiveTvChannel[];
       /** The version (media source) to open; absent plays the remembered one. */
       mediaSourceId?: string;
+      /** The audio track and subtitle track (Off is -1) to open with. */
+      audioStreamIndex?: number;
+      subtitleStreamIndex?: number;
       /** A shuffled play order; advancing follows it and passes it on. */
       shuffleIds?: string[];
     }
@@ -346,6 +349,8 @@ export const RootNavigator = () => {
       options?: {
         mediaSourceId?: string;
         fromStart?: boolean;
+        audioStreamIndex?: number;
+        subtitleStreamIndex?: number;
         shuffleIds?: string[];
       },
     ) => {
@@ -355,6 +360,8 @@ export const RootNavigator = () => {
           route: 'player',
           item: options?.fromStart ? {...item, resumePositionTicks: 0} : item,
           mediaSourceId: options?.mediaSourceId,
+          audioStreamIndex: options?.audioStreamIndex,
+          subtitleStreamIndex: options?.subtitleStreamIndex,
           shuffleIds: options?.shuffleIds,
         });
         return;
@@ -1265,6 +1272,8 @@ export const RootNavigator = () => {
         item={current.item}
         liveChannels={current.liveChannels}
         mediaSourceId={current.mediaSourceId}
+        audioStreamIndex={current.audioStreamIndex}
+        subtitleStreamIndex={current.subtitleStreamIndex}
         // A new item is a new player: remounting releases the old media
         // element and starts the next one from a clean surface.
         key={`${current.item.id}:${current.syncPlayNonce ?? ''}`}

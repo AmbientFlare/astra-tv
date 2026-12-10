@@ -143,6 +143,36 @@ jest.mock('@amazon-devices/keplerscript-netmgr-lib', () => ({
   refresh: () => mockNetRefresh(),
 }));
 
+// The movie page and the player are stand-ins: the test only follows what the
+// page hands to Play and what the navigation hands on to the player.
+const mockPlayerProps = jest.fn();
+jest.mock('../src/screens/MovieScreen', () => {
+  const MockReact = require('react');
+  const {Pressable} = require('react-native');
+  return {
+    MovieScreen: ({item, onPlay}: any) =>
+      MockReact.createElement(Pressable, {
+        testID: 'mock-movie-play',
+        onPress: () =>
+          onPlay(item, {
+            mediaSourceId: 'v2',
+            audioStreamIndex: 2,
+            subtitleStreamIndex: -1,
+          }),
+      }),
+  };
+});
+jest.mock('../src/screens/PlayerScreen', () => {
+  const MockReact = require('react');
+  const {View} = require('react-native');
+  return {
+    PlayerScreen: (props: any) => {
+      mockPlayerProps(props);
+      return MockReact.createElement(View, {testID: 'mock-player'});
+    },
+  };
+});
+
 jest.mock('../src/services/jellyfin', () => ({
   dedupeItems: jest.requireActual('../src/services/jellyfin/dedupe')
     .dedupeItems,
@@ -905,6 +935,33 @@ describe('App', () => {
       });
       expect(screen.getByTestId('home-screen')).toBeTruthy();
       expect(getRail().props.activeId).toBe('home');
+    });
+
+    it('passes the audio and subtitle choices from the movie page to the player', async () => {
+      jest
+        .mocked(getItems)
+        .mockResolvedValue([
+          {id: 'm1', name: 'Sample Movie', type: 'Movie'},
+        ] as any);
+      const screen = render(<App />);
+      const rail = await waitFor(
+        () =>
+          screen
+            .getAllByTestId('native-host')
+            .find(({props}) => typeof props.items === 'string')!,
+      );
+      fireEvent(rail, 'onSelect', {nativeEvent: {id: 'lib:view-1'}});
+      fireEvent.press(await screen.findByTestId('media-card-Sample Movie'));
+      fireEvent.press(await screen.findByTestId('mock-movie-play'));
+
+      expect(await screen.findByTestId('mock-player')).toBeTruthy();
+      expect(mockPlayerProps).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          mediaSourceId: 'v2',
+          audioStreamIndex: 2,
+          subtitleStreamIndex: -1,
+        }),
+      );
     });
 
     it.each([['removed'], ['view-1']])(

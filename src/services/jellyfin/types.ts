@@ -127,6 +127,10 @@ export interface JellyfinMediaSource {
     Codec?: string;
     DisplayTitle?: string;
     Height?: number;
+    Index?: number;
+    IsDefault?: boolean;
+    IsExternal?: boolean;
+    Language?: string;
     Profile?: string;
     Title?: string;
     Type?: string;

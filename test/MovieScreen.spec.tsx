@@ -69,7 +69,30 @@ const profile: ServerProfile = {
   userId: 'user-1',
 };
 
-const source = (id: string) => ({Id: id, Name: `Cut ${id}`});
+const source = (id: string, MediaStreams: any[] = []) => ({
+  Id: id,
+  Name: `Cut ${id}`,
+  MediaStreams,
+});
+
+const audio = (Index: number, extra: Record<string, unknown> = {}) => ({
+  Type: 'Audio',
+  Index,
+  Codec: 'aac',
+  Channels: 2,
+  Language: 'eng',
+  DisplayTitle: `Audio ${Index}`,
+  ...extra,
+});
+
+const subtitle = (Index: number, extra: Record<string, unknown> = {}) => ({
+  Type: 'Subtitle',
+  Index,
+  Codec: 'subrip',
+  Language: 'eng',
+  DisplayTitle: `Subs ${Index}`,
+  ...extra,
+});
 
 const movie = (extra: Partial<JellyfinMediaItem> = {}) =>
   ({
@@ -198,26 +221,176 @@ describe('MovieScreen', () => {
     });
   });
 
-  it('Version button only with two or more sources', async () => {
-    const one = await open(movie());
-    expect(one.screen.queryByLabelText('Play another version…')).toBeNull();
-    one.screen.unmount();
+  it('source button shows with a single source', async () => {
+    const {screen} = await open(movie());
+    expect(screen.getByTestId('movie-source-button')).toBeTruthy();
+    expect(screen.getByLabelText('Source')).toBeTruthy();
+  });
 
+  it('picking a source saves it, closes the picker and does not play', async () => {
     const {screen, onPlay} = await open(
       movie({mediaSources: [source('v1'), source('v2')]}),
     );
-    fireEvent.press(screen.getByLabelText('Play another version…'));
+    fireEvent.press(screen.getByTestId('movie-source-button'));
     await act(async () => {
       fireEvent.press(screen.getByTestId('version-option-v2'));
     });
 
     expect(await readVersionPick('m1')).toBe('v2');
+    expect(screen.queryByTestId('version-picker')).toBeNull();
+    expect(onPlay).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('resume-pill'));
+    });
     expect(onPlay).toHaveBeenCalledWith(expect.objectContaining({id: 'm1'}), {
       mediaSourceId: 'v2',
     });
   });
 
-  it('focus returns to the Version button after the picker, chosen or cancelled', async () => {
+  it('audio button hidden with one audio track, shown with two', async () => {
+    const one = await open(movie({mediaSources: [source('v1', [audio(1)])]}));
+    expect(one.screen.queryByTestId('movie-audio-button')).toBeNull();
+    one.screen.unmount();
+
+    const two = await open(
+      movie({mediaSources: [source('v1', [audio(1), audio(2)])]}),
+    );
+    expect(two.screen.getByTestId('movie-audio-button')).toBeTruthy();
+    expect(two.screen.getByLabelText('Audio')).toBeTruthy();
+  });
+
+  it('subtitles button hidden with none, shown with one', async () => {
+    const none = await open(movie({mediaSources: [source('v1', [audio(1)])]}));
+    expect(none.screen.queryByTestId('movie-subtitles-button')).toBeNull();
+    none.screen.unmount();
+
+    const one = await open(
+      movie({mediaSources: [source('v1', [audio(1), subtitle(3)])]}),
+    );
+    expect(one.screen.getByTestId('movie-subtitles-button')).toBeTruthy();
+    expect(one.screen.getByLabelText('Subtitles')).toBeTruthy();
+  });
+
+  it('the buttons follow the remembered source', async () => {
+    await writeVersionPick('m1', 'v2');
+    const {screen} = await open(
+      movie({
+        mediaSources: [
+          source('v1', [audio(1)]),
+          source('v2', [audio(1), audio(2), subtitle(3)]),
+        ],
+      }),
+    );
+    expect(screen.getByTestId('movie-audio-button')).toBeTruthy();
+    expect(screen.getByTestId('movie-subtitles-button')).toBeTruthy();
+  });
+
+  it('picking an audio track then Play passes audioStreamIndex', async () => {
+    const {screen, onPlay} = await open(
+      movie({mediaSources: [source('v1', [audio(1), audio(2)])]}),
+    );
+    fireEvent.press(screen.getByTestId('movie-audio-button'));
+    // The default track is the one marked.
+    expect(screen.getByText('✓ Audio 1')).toBeTruthy();
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('audio-option-2'));
+    });
+
+    expect(screen.queryByTestId('version-picker')).toBeNull();
+    expect(onPlay).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('resume-pill'));
+    });
+    expect(onPlay).toHaveBeenCalledWith(expect.objectContaining({id: 'm1'}), {
+      audioStreamIndex: 2,
+    });
+
+    fireEvent.press(screen.getByTestId('movie-audio-button'));
+    expect(screen.getByText('✓ Audio 2')).toBeTruthy();
+  });
+
+  it('the default audio track is the one marked IsDefault', async () => {
+    const {screen} = await open(
+      movie({
+        mediaSources: [source('v1', [audio(1), audio(2, {IsDefault: true})])],
+      }),
+    );
+    fireEvent.press(screen.getByTestId('movie-audio-button'));
+    expect(screen.getByText('✓ Audio 2')).toBeTruthy();
+  });
+
+  it('picking subtitles Off then Play passes subtitleStreamIndex -1', async () => {
+    const {screen, onPlay} = await open(
+      movie({
+        mediaSources: [source('v1', [audio(1), subtitle(3), subtitle(4)])],
+      }),
+    );
+    fireEvent.press(screen.getByTestId('movie-subtitles-button'));
+    expect(screen.getByTestId('subtitle-option--1')).toBeTruthy();
+    expect(screen.getByText('Off')).toBeTruthy();
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('subtitle-option--1'));
+    });
+    expect(onPlay).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('resume-pill'));
+    });
+    expect(onPlay).toHaveBeenCalledWith(expect.objectContaining({id: 'm1'}), {
+      subtitleStreamIndex: -1,
+    });
+  });
+
+  it('picking another source clears the audio and subtitle choices', async () => {
+    const streams = [audio(1), audio(2), subtitle(3)];
+    const {screen, onPlay} = await open(
+      movie({mediaSources: [source('v1', streams), source('v2', streams)]}),
+    );
+    fireEvent.press(screen.getByTestId('movie-audio-button'));
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('audio-option-2'));
+    });
+    fireEvent.press(screen.getByTestId('movie-subtitles-button'));
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('subtitle-option-3'));
+    });
+    fireEvent.press(screen.getByTestId('movie-source-button'));
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('version-option-v2'));
+    });
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('resume-pill'));
+    });
+    expect(onPlay).toHaveBeenCalledWith(expect.objectContaining({id: 'm1'}), {
+      mediaSourceId: 'v2',
+    });
+  });
+
+  it('Restart plays from the start with the track choices', async () => {
+    const {screen, onPlay} = await open(
+      movie({
+        resumePositionTicks: 600000000,
+        runTimeTicks: 36000000000,
+        mediaSources: [source('v1', [audio(1), audio(2)])],
+      }),
+    );
+    fireEvent.press(screen.getByTestId('movie-audio-button'));
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('audio-option-2'));
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('movie-restart-button'));
+    });
+    expect(onPlay).toHaveBeenCalledWith(expect.objectContaining({id: 'm1'}), {
+      audioStreamIndex: 2,
+      fromStart: true,
+    });
+  });
+
+  it('focus returns to the Source button after the picker, chosen or cancelled', async () => {
     jest.useFakeTimers();
     type Holder = {prototype: {requestTVFocus?: () => void}};
     const requests: string[] = [];
@@ -228,34 +401,85 @@ describe('MovieScreen', () => {
     };
     try {
       const {screen} = await open(
-        movie({mediaSources: [source('v1'), source('v2')]}),
+        movie({
+          mediaSources: [
+            source('v1', [audio(1), audio(2), subtitle(3)]),
+            source('v2'),
+          ],
+        }),
       );
       act(() => {
         jest.advanceTimersByTime(130);
       });
       mockRequestFocus.mockClear();
 
-      fireEvent.press(screen.getByLabelText('Play another version…'));
-      const handler = (
-        useKeplerBackHandler as jest.Mock
-      ).mock.results[0].value.addEventListener.mock.calls.slice(-1)[0][1];
-      act(() => {
-        handler();
-        jest.advanceTimersByTime(130);
-      });
-      expect(requests).toContain('movie-version-button');
+      const closeWithBack = () => {
+        const handler = (
+          useKeplerBackHandler as jest.Mock
+        ).mock.results[0].value.addEventListener.mock.calls.slice(-1)[0][1];
+        act(() => {
+          handler();
+          jest.advanceTimersByTime(130);
+        });
+      };
+
+      fireEvent.press(screen.getByTestId('movie-source-button'));
+      closeWithBack();
+      expect(requests).toContain('movie-source-button');
       expect(mockRequestFocus).not.toHaveBeenCalled();
 
       requests.length = 0;
-      fireEvent.press(screen.getByLabelText('Play another version…'));
+      fireEvent.press(screen.getByTestId('movie-source-button'));
       await act(async () => {
         fireEvent.press(screen.getByTestId('version-option-v2'));
       });
       act(() => {
         jest.advanceTimersByTime(130);
       });
-      expect(requests).toContain('movie-version-button');
+      expect(requests).toContain('movie-source-button');
       expect(mockRequestFocus).not.toHaveBeenCalled();
+    } finally {
+      delete (View as unknown as Holder).prototype.requestTVFocus;
+      jest.useRealTimers();
+    }
+  });
+
+  it('focus returns to the Audio and Subtitles buttons after their pickers', async () => {
+    jest.useFakeTimers();
+    type Holder = {prototype: {requestTVFocus?: () => void}};
+    const requests: string[] = [];
+    (View as unknown as Holder).prototype.requestTVFocus = function (this: {
+      props: {testID?: string};
+    }) {
+      requests.push(this.props.testID ?? '');
+    };
+    try {
+      const {screen} = await open(
+        movie({
+          mediaSources: [source('v1', [audio(1), audio(2), subtitle(3)])],
+        }),
+      );
+      act(() => {
+        jest.advanceTimersByTime(130);
+      });
+
+      fireEvent.press(screen.getByTestId('movie-audio-button'));
+      await act(async () => {
+        fireEvent.press(screen.getByTestId('audio-option-2'));
+      });
+      act(() => {
+        jest.advanceTimersByTime(130);
+      });
+      expect(requests).toContain('movie-audio-button');
+
+      fireEvent.press(screen.getByTestId('movie-subtitles-button'));
+      await act(async () => {
+        fireEvent.press(screen.getByTestId('subtitle-option-3'));
+      });
+      act(() => {
+        jest.advanceTimersByTime(130);
+      });
+      expect(requests).toContain('movie-subtitles-button');
     } finally {
       delete (View as unknown as Holder).prototype.requestTVFocus;
       jest.useRealTimers();
