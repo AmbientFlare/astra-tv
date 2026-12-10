@@ -62,6 +62,8 @@ const EpisodeCard = ({
 >) => {
   const [focused, setFocused] = useState(false);
   const ref = useRef<any>(null);
+  // The pop-up redraws the picture, so it is placed by the picture alone.
+  const artRef = useRef<View>(null);
   useEffect(() => {
     const map = cards?.current;
     map?.set(episode.id, ref.current);
@@ -91,7 +93,7 @@ const EpisodeCard = ({
       }}
       onLongPress={() => {
         if (!audioIdleGate.consumeInput()) {
-          onMenuEpisode?.(episode, ref.current);
+          onMenuEpisode?.(episode, artRef.current ?? ref.current);
         }
       }}
       onPress={() => {
@@ -101,7 +103,10 @@ const EpisodeCard = ({
       }}
       style={styles.card}
       testID={`episode-card-${episode.id}`}>
-      <View style={[styles.art, focused && styles.artFocused]}>
+      <View
+        ref={artRef}
+        style={[styles.art, focused && styles.artFocused]}
+        testID={`episode-frame-${episode.id}`}>
         {art ? (
           <Image
             resizeMode="cover"

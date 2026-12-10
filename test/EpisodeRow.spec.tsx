@@ -102,6 +102,18 @@ describe('EpisodeRow', () => {
     expect(p.onSelectEpisode).not.toHaveBeenCalled();
   });
 
+  it('the pop-up is placed by the picture, not the caption under it', () => {
+    const p = props();
+    const view = render(
+      <EpisodeRow episodes={[episode(1)]} state="ready" {...p} />,
+    );
+    fireEvent(view.getByTestId('episode-card-e1'), 'onLongPress', {
+      nativeEvent: {reason: 'hold'},
+    });
+    const target = (p.onMenuEpisode as jest.Mock).mock.calls[0][1];
+    expect(target?.props?.testID).toBe('episode-frame-e1');
+  });
+
   it('empty season shows a message and Retry', () => {
     const p = props();
     const view = render(<EpisodeRow episodes={[]} state="empty" {...p} />);
