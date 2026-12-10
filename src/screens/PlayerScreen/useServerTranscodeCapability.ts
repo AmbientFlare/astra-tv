@@ -28,10 +28,14 @@ export const useServerTranscodeCapability = (serverKey: string) => {
   // heavy title actually triggers a forced attempt, so someone who only
   // watches 1080p never pays for it and never uses up their weekly try.
   const transcodeProbeArmed = useRef(false);
+  // Settles once the stored answer is in the refs above. The first stream
+  // request waits on it, so the decision never depends on whether the
+  // storage read happened to beat the video player's start.
+  const capabilityRead = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     let mounted = true;
-    getServerCapabilities(serverKey)
+    capabilityRead.current = getServerCapabilities(serverKey)
       .then((capabilities) => {
         if (!mounted) {
           return;
@@ -59,5 +63,5 @@ export const useServerTranscodeCapability = (serverKey: string) => {
     };
   }, [serverKey]);
 
-  return {decoderTranscodeUnusable, transcodeProbeArmed};
+  return {capabilityRead, decoderTranscodeUnusable, transcodeProbeArmed};
 };

@@ -159,7 +159,10 @@ import {usePlaybackDiagnostics} from './usePlaybackDiagnostics';
 import {usePlaybackPreferences} from './usePlaybackPreferences';
 import {useServerTranscodeCapability} from './useServerTranscodeCapability';
 import {attachPlaybackEvents as listenToPlaybackEvents} from './attachPlaybackEvents';
-import {loadVideoSource as loadSourceIntoVideo} from './loadVideoSource';
+import {
+  loadVideoSource as loadSourceIntoVideo,
+  preloadStreamEngine,
+} from './loadVideoSource';
 import {
   ControlsBar,
   CreditsPrompt,
@@ -172,6 +175,7 @@ import type {PlayerRefs} from './playerRefs';
 import {releaseNativePlayer} from './releaseNativePlayer';
 import {closeOutSessionTelemetry, emitStreamDecision} from './sessionTelemetry';
 import {usePlaybackWatchdog} from './usePlaybackWatchdog';
+import {settleTogether} from './settleTogether';
 import {rememberedSourceFor} from './versionPick';
 import type {ShuffleSource} from '../LibraryScreen/shuffleSource';
 
@@ -446,7 +450,7 @@ export const PlayerScreen = ({
   const decodedFramesThisSession = useRef(0);
   const forcedTranscodeReadyAtMs = useRef<number | null>(null);
   const serverKey = serverCapabilityKey(serverUrl);
-  const {decoderTranscodeUnusable, transcodeProbeArmed} =
+  const {capabilityRead, decoderTranscodeUnusable, transcodeProbeArmed} =
     useServerTranscodeCapability(serverKey);
   const transcodeSuccessRecorded = useRef(false);
   // The refs the player's other files work on, as one stable object.
@@ -486,6 +490,9 @@ export const PlayerScreen = ({
   }).current;
 
   const [isStarting, setStarting] = useState(true);
+  // Set once, when the first start reaches playback. Seek thumbnails are
+  // only for seeking, so their lookup stays off the network until then.
+  const [firstFrameShown, setFirstFrameShown] = useState(false);
   const onSurfaceViewCreatedRef = useRef<
     ((handle: string) => Promise<void>) | null
   >(null);
@@ -1580,7 +1587,9 @@ export const PlayerScreen = ({
     async (
       startTicks: number,
       context: PlaybackSessionContext,
-      mediaSourceId?: string,
+      // A read still in flight (the remembered version) is awaited together
+      // with the other reads below.
+      mediaSourceIdRead?: string | Promise<string | undefined>,
     ) => {
       context.assertCurrent();
       const sourceVideoStream = item.mediaStreams?.find(
@@ -1593,18 +1602,38 @@ export const PlayerScreen = ({
       // may re-encode we ask it to; when it may not, the source is delivered
       // as-is and the viewer is told it may not play smoothly.
       const decoderRisk = assessDecoderRisk(sourceVideoStream);
-      // Once this server has been observed failing the re-encode, its stated
-      // permission is worthless and asking again only wastes a request.
-      const serverCanTranscodeVideo = decoderTranscodeUnusable.current
-        ? false
-        : decoderRisk.risk === 'heavy' && userId
-        ? await canServerTranscodeVideo(
-            serverUrl,
-            accessToken,
-            userId,
-            context.signal,
-          )
-        : true;
+      // Only a choice this session has not made yet takes the series pick, and
+      // getStreamUrl applies it to just those.
+      const seriesPickKey =
+        item.seriesId &&
+        userId &&
+        (selectedAudioIndex.current === undefined ||
+          !subtitleSelectionPinned.current)
+          ? seriesTrackPickKey(userId, item.seriesId)
+          : undefined;
+      // Nothing below depends on another, so the reads go out together.
+      const [serverCanTranscodeVideo, seriesTrackPick, mediaSourceId] =
+        await Promise.all([
+          // The stored verdict first: once this server has been observed
+          // failing the re-encode, its stated permission is worthless and
+          // asking again only wastes a request.
+          capabilityRead.current.then(() =>
+            decoderTranscodeUnusable.current
+              ? false
+              : decoderRisk.risk === 'heavy' && userId
+              ? canServerTranscodeVideo(
+                  serverUrl,
+                  accessToken,
+                  userId,
+                  context.signal,
+                )
+              : true,
+          ),
+          seriesPickKey
+            ? readSeriesTrackPick(seriesPickKey).catch(() => undefined)
+            : undefined,
+          mediaSourceIdRead,
+        ]);
       context.assertCurrent();
       const transcodeForDecoder = shouldTranscodeForDecoder(
         decoderRisk.risk,
@@ -1641,18 +1670,6 @@ export const PlayerScreen = ({
       setDecoderRiskWarned(
         shouldWarnAboutDecoderRisk(decoderRisk.risk, serverCanTranscodeVideo),
       );
-      // Only a choice this session has not made yet takes the series pick, and
-      // getStreamUrl applies it to just those.
-      const seriesTrackPick =
-        item.seriesId &&
-        userId &&
-        (selectedAudioIndex.current === undefined ||
-          !subtitleSelectionPinned.current)
-          ? await readSeriesTrackPick(
-              seriesTrackPickKey(userId, item.seriesId),
-            ).catch(() => undefined)
-          : undefined;
-      context.assertCurrent();
       const stream = await getStreamUrl(
         serverUrl,
         accessToken,
@@ -1754,6 +1771,7 @@ export const PlayerScreen = ({
     [
       accessToken,
       applyPosition,
+      capabilityRead,
       decoderTranscodeUnusable,
       isLive,
       item.id,
@@ -1864,19 +1882,26 @@ export const PlayerScreen = ({
           mediaTimelineOffsetSeconds.current = 0;
           pendingAdaptiveResumeSeconds.current = null;
           applyPosition(target);
+          // The native player and the stream request do not depend on each
+          // other, so the server answers PlaybackInfo while the decoder
+          // starts. Both settle before anything goes on, or fails, as when
+          // one followed the other.
           startStage = 'player';
-          const video = await createFreshVideoPlayer(context);
-          context.assertCurrent();
-          trace(
-            'session.start',
-            'generation=' +
-              context.generation +
-              ' reason=' +
-              reason +
-              ' position=' +
-              target.toFixed(1),
+          const playerReady = createFreshVideoPlayer(context).then(
+            (created) => {
+              context.assertCurrent();
+              trace(
+                'session.start',
+                'generation=' +
+                  context.generation +
+                  ' reason=' +
+                  reason +
+                  ' position=' +
+                  target.toFixed(1),
+              );
+              return created;
+            },
           );
-          startStage = 'stream';
           // A reload keeps the source the server named; the first load opens
           // the chosen version, else the one remembered for this title.
           const sourceId =
@@ -1884,12 +1909,16 @@ export const PlayerScreen = ({
             mediaSourceId ??
             (isLive
               ? undefined
-              : rememberedSourceFor(
-                  item,
-                  await readVersionPick(item.id).catch(() => undefined),
-                ));
-          context.assertCurrent();
-          const stream = await loadStream(targetTicks, context, sourceId);
+              : readVersionPick(item.id)
+                  .catch(() => undefined)
+                  .then((pick) => rememberedSourceFor(item, pick)));
+          preloadStreamEngine();
+          const [video, stream] = await settleTogether(
+            [playerReady, loadStream(targetTicks, context, sourceId)] as const,
+            (failed) => {
+              startStage = failed === 0 ? 'player' : 'stream';
+            },
+          );
           context.assertCurrent();
 
           const previousReports = reportBarrier.current;
@@ -1965,6 +1994,7 @@ export const PlayerScreen = ({
           isPausedRef.current = restorePaused;
           setPaused(restorePaused);
           setStarting(false);
+          setFirstFrameShown(true);
           syncPlay.notifyPlayerStarted(syncPlayPlayer.current);
           scheduleControlsHide();
           setStatusText(t('player.startingVideo'));
@@ -2597,7 +2627,7 @@ export const PlayerScreen = ({
         size={subtitleSize}
         color={subtitleColor}
       />
-      {currentStream?.mediaSourceId && !isLive ? (
+      {currentStream?.mediaSourceId && !isLive && firstFrameShown ? (
         <SeekThumbnail
           serverUrl={serverUrl}
           accessToken={accessToken}
