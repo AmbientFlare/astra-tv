@@ -8,11 +8,16 @@ import {
 } from '../src/services/startup/afterLaunch';
 import {startDiagnostics} from '../src/services/startup/diagnostics';
 import {startTailnetIfEnabled} from '../src/services/tailnet';
+import {startCrashCapture} from '../src/services/telemetry';
 
 // Only the app's own launch work is under test; the screens are not.
 jest.mock('../src/navigation', () => ({RootNavigator: () => null}));
 jest.mock('../src/services/startup/diagnostics', () => ({
   startDiagnostics: jest.fn(),
+}));
+jest.mock('../src/services/telemetry', () => ({
+  startCrashCapture: jest.fn(async () => undefined),
+  telemetryAppState: jest.fn(),
 }));
 jest.mock('../src/services/tailnet', () => ({
   startTailnetIfEnabled: jest.fn(async () => undefined),
@@ -28,9 +33,10 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-it('starts Tailscale at once but waits for Home to draw before telemetry', () => {
+it('starts Tailscale and crash capture at once but waits for Home to draw before telemetry', () => {
   render(<App />);
   expect(startTailnetIfEnabled).toHaveBeenCalledTimes(1);
+  expect(startCrashCapture).toHaveBeenCalledTimes(1);
   expect(startDiagnostics).not.toHaveBeenCalled();
 
   act(() => {
