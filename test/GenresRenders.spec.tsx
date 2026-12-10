@@ -7,7 +7,7 @@ import React from 'react';
 import {act, render} from '@testing-library/react-native';
 import {GenresScreen} from '../src/screens/GenresScreen';
 import {resetGenreSessions} from '../src/screens/GenresScreen/genreData';
-import {getItems, getVideoGenres} from '../src/services/jellyfin';
+import {getVideoGenres} from '../src/services/jellyfin';
 import type {ServerProfile} from '../src/services/storage';
 
 jest.mock('../src/services/jellyfin', () => ({
