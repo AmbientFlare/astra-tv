@@ -152,6 +152,7 @@ export const LibraryScreen = ({
     errorText,
     itemsStartIndex,
     browseScope,
+    scopeParents,
     filterQuery,
     loadItems,
     loadNextPage,
@@ -190,6 +191,7 @@ export const LibraryScreen = ({
   const filterValues = useFilterValues({
     serverProfile,
     libraryId,
+    parentIds: scopeParents,
     includeItemTypes: browseScope.includeItemTypes,
     wanted: menuVisible && panel === 'filter',
     mountedRef,

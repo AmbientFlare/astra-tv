@@ -5,7 +5,11 @@
  * answers merged. With nothing hidden, callers make the single request they
  * always made.
  */
-import type {JellyfinLibrary, JellyfinMediaItem} from './types';
+import type {
+  JellyfinGenreSummary,
+  JellyfinLibrary,
+  JellyfinMediaItem,
+} from './types';
 import {dedupeItems} from './dedupe';
 
 export const visibleLibraries = (
@@ -64,6 +68,69 @@ export const acrossLibraries = async <T extends JellyfinMediaItem>(
     merged.sort(opts.compare);
   }
   return opts.limit === undefined ? merged : merged.slice(0, opts.limit);
+};
+
+/** One genre across the libraries asked: its ids there and its title count. */
+export interface MergedGenre {
+  name: string;
+  /** The genre's id in each library that has it, without repeats. */
+  ids: string[];
+  /** Summed over the libraries; undefined when no server answer said. */
+  count?: number;
+  backdropUrl?: string;
+  /** The libraries it was found in; empty when every library was asked at once. */
+  parentIds: string[];
+}
+
+/**
+ * The genres of `fetch` asked once (parentIds null) or once per library,
+ * merged by name in any case, sorted by name. A genre the server says has no
+ * titles is left out. As with acrossLibraries, one library failing leaves
+ * the others.
+ */
+export const genresAcrossLibraries = async (
+  parentIds: string[] | null,
+  fetch: (parentId?: string) => Promise<JellyfinGenreSummary[]>,
+): Promise<MergedGenre[]> => {
+  const asks = parentIds ?? [undefined];
+  if (asks.length === 0) {
+    return [];
+  }
+  const settled = await Promise.allSettled(asks.map((id) => fetch(id)));
+  if (settled.every((result) => result.status === 'rejected')) {
+    throw (settled[0] as PromiseRejectedResult).reason;
+  }
+  const byName = new Map<string, MergedGenre>();
+  settled.forEach((result, index) => {
+    if (result.status === 'rejected') {
+      return;
+    }
+    const parentId = asks[index];
+    for (const genre of result.value) {
+      const key = genre.name.trim().toLowerCase();
+      const merged = byName.get(key) ?? {
+        name: genre.name,
+        ids: [],
+        parentIds: [],
+      };
+      if (!merged.ids.includes(genre.id)) {
+        merged.ids.push(genre.id);
+      }
+      if (parentId !== undefined && !merged.parentIds.includes(parentId)) {
+        merged.parentIds.push(parentId);
+      }
+      if (genre.count !== undefined) {
+        merged.count = (merged.count ?? 0) + genre.count;
+      }
+      merged.backdropUrl = merged.backdropUrl ?? genre.backdropUrl;
+      byName.set(key, merged);
+    }
+  });
+  return Array.from(byName.values())
+    .filter(({count}) => count !== 0)
+    .sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, {sensitivity: 'base'}),
+    );
 };
 
 /** Newest first by the date the server added it; undated items last. */

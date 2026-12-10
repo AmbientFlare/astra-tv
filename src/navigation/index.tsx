@@ -25,6 +25,8 @@ import {HomeReadyParts, HomeScreen} from '../screens/HomeScreen';
 import {MovieScreen} from '../screens/MovieScreen';
 import {SeriesScreen} from '../screens/SeriesScreen';
 import {LibraryScreen} from '../screens/LibraryScreen';
+import {GenresScreen} from '../screens/GenresScreen';
+import {genreLibraryEntry} from '../screens/GenresScreen/genreData';
 import {
   isLibraryScope,
   sessionKey,
@@ -112,6 +114,7 @@ type RouteEntry =
       initialSort?: LibraryInitialSort;
       initialFilters?: Partial<LibraryFilters>;
     }
+  | {route: 'genres'}
   | {route: 'detail'; item: JellyfinMediaItem}
   | {
       route: 'series';
@@ -309,10 +312,12 @@ export const RootNavigator = () => {
         ? current.library.id
         : undefined,
     scope:
-      current.route === 'library' &&
-      isLibraryScope(current.library) &&
-      current.initialFilters?.favorites
-        ? 'favorites'
+      current.route === 'library' && isLibraryScope(current.library)
+        ? current.library.genre
+          ? 'genres'
+          : current.initialFilters?.favorites
+          ? 'favorites'
+          : undefined
         : undefined,
     tab: current.route === 'music' ? current.tab : undefined,
     page: current.route === 'settings' ? current.page : undefined,
@@ -1147,6 +1152,21 @@ export const RootNavigator = () => {
           setLibraryMenuVisible(false);
           openItem(item);
         }}
+        serverProfile={serverProfile}
+      />,
+      true,
+    );
+  }
+
+  if (current.route === 'genres' && serverProfile) {
+    return withExitPrompt(
+      <GenresScreen
+        libraries={libraries}
+        hiddenLibraryIds={preferences.hiddenRailLibraryIds}
+        // A genre's grid sits on top, so Back comes to the same tile.
+        onSelectGenre={(genre) =>
+          push({route: 'library', ...genreLibraryEntry(genre)})
+        }
         serverProfile={serverProfile}
       />,
       true,

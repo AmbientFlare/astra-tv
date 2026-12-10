@@ -12,7 +12,12 @@ export type {JellyfinQualityOption} from './types';
 export type {JellyfinStreamInfo} from './types';
 export type {JellyfinSortBy} from './types';
 export type {JellyfinImageType} from './types';
-export type {GetItemsOptions, JellyfinGenre, JellyfinItemsPage} from './types';
+export type {
+  GetItemsOptions,
+  JellyfinGenre,
+  JellyfinGenreSummary,
+  JellyfinItemsPage,
+} from './types';
 export type {PlaybackReportInput} from './types';
 export type {DiscoveredServer} from './types';
 export {getAuthHeaders} from './http';
@@ -53,6 +58,7 @@ export {
   getItemsPage,
   getLibraryFilterValues,
   getLibraryGenres,
+  getVideoGenres,
 } from './items';
 export {getStreamUrl} from './playback';
 export {getResumeItems} from './itemCollections';

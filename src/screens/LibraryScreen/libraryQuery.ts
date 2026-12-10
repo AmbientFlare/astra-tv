@@ -81,6 +81,8 @@ export interface LibraryScope {
   kind: 'all';
   itemTypes: Array<'Movie' | 'Series'>;
   title: string;
+  /** A genre's titles, opened from the Genres page; the title is its name. */
+  genre?: boolean;
 }
 
 /** The sort a Library view opens on when its entry point names one. */
@@ -113,7 +115,11 @@ type RestoredEntryState = Pick<LibraryEntryState, 'sortBy' | 'sortDescending'> &
  * cross-library view, so the two never restore each other's grid.
  */
 export const sessionKey = (libraryId?: string, scope?: LibraryScope): string =>
-  scope ? `all:${scope.itemTypes.join(',')}:${scope.title}` : libraryId ?? '';
+  scope
+    ? `all:${scope.itemTypes.join(',')}:${scope.genre ? 'genre:' : ''}${
+        scope.title
+      }`
+    : libraryId ?? '';
 
 /**
  * The sort and filters a view opens with. What the entry point names wins for

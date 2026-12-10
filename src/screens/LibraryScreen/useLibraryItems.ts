@@ -68,6 +68,8 @@ export interface LibraryItems {
   /** What the grid asks the server for, apart from sort and search. */
   filterQuery: ReturnType<typeof toItemsQuery>;
   browseScope: {includeItemTypes: string | null; recursive: boolean};
+  /** A cross-library view's libraries when some are hidden, else null. */
+  scopeParents: string[] | null;
   loadItems: (mounted?: boolean) => Promise<void>;
   loadNextPage: () => Promise<void>;
   jumpToOffset: (
@@ -123,7 +125,7 @@ export const useLibraryItems = ({
       (restored?.itemsStartIndex ?? 0) + (restored?.items.length ?? 0),
   );
   const restoredCursors = useRef(restored?.cursors ?? null).current;
-  const {browseScope, cursorsRef, fetchPage} = useLibraryScope({
+  const {browseScope, cursorsRef, fetchPage, scopeParents} = useLibraryScope({
     serverProfile,
     libraryId,
     libraryType,
@@ -415,6 +417,7 @@ export const useLibraryItems = ({
     itemsStartIndex,
     filterQuery,
     browseScope,
+    scopeParents,
     loadItems,
     loadNextPage,
     jumpToOffset,

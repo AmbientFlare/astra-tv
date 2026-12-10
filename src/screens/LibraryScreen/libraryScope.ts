@@ -55,6 +55,24 @@ const NOT_IN_SCOPE = new Set([
 ]);
 
 /**
+ * The libraries a cross-library view of movies and shows asks one by one,
+ * or null when nothing is hidden and one request without a parent covers
+ * every library.
+ */
+export const videoScopeParentIds = (
+  libraries: JellyfinLibrary[],
+  hiddenLibraryIds: readonly string[],
+): string[] | null => {
+  const ids = scopeParentIds(libraries, hiddenLibraryIds);
+  return ids === null
+    ? null
+    : ids.filter((id) => {
+        const type = libraries.find((library) => library.id === id)?.type;
+        return !NOT_IN_SCOPE.has(type?.toLowerCase() ?? '');
+      });
+};
+
+/**
  * How a page merged from several libraries is ordered. The server orders
  * each library's share; this puts the shares in one order for the sorts the
  * page carries the field for. Others keep each library's order.
@@ -113,17 +131,19 @@ export const useLibraryScope = ({
     if (scopeTypes === null) {
       return null;
     }
-    const ids = scopeParentIds(libraries, hiddenLibraryIds);
-    return ids === null
-      ? null
-      : ids
-          .filter((id) => {
-            const type = libraries.find((library) => library.id === id)?.type;
-            return !NOT_IN_SCOPE.has(type?.toLowerCase() ?? '');
-          })
-          .join(',');
+    const ids = videoScopeParentIds(libraries, hiddenLibraryIds);
+    return ids === null ? null : ids.join(',');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scopeTypes, librariesKey, hiddenKey]);
+  const scopeParents = useMemo(
+    () =>
+      scopeParentsKey === null
+        ? null
+        : scopeParentsKey
+        ? scopeParentsKey.split(',')
+        : [],
+    [scopeParentsKey],
+  );
   const browseScope = useMemo(
     () =>
       scopeTypes === null
@@ -156,7 +176,7 @@ export const useLibraryScope = ({
         return {page, cursors: null};
       }
       return pageAcrossLibraries(
-        scopeParentsKey ? scopeParentsKey.split(',') : [],
+        scopeParents ?? [],
         (parentId, startIndex, limit) =>
           getItemsPage(
             serverProfile.serverUrl,
@@ -170,8 +190,15 @@ export const useLibraryScope = ({
         scopeCompare(options.sortBy, options.sortDescending),
       );
     },
-    [browseScope, libraryId, scopeParentsKey, scopeTypes, serverProfile],
+    [
+      browseScope,
+      libraryId,
+      scopeParents,
+      scopeParentsKey,
+      scopeTypes,
+      serverProfile,
+    ],
   );
 
-  return {browseScope, cursorsRef, fetchPage};
+  return {browseScope, cursorsRef, fetchPage, scopeParents};
 };

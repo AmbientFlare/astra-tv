@@ -3,6 +3,7 @@ import type {
   JellyfinSortBy,
   GetItemsOptions,
   JellyfinGenre,
+  JellyfinGenreSummary,
   JellyfinItemsPage,
   JellyfinMediaItem,
   JellyfinMediaSource,
@@ -239,6 +240,70 @@ export const getLibraryGenres = async (
   return (response.Items ?? []).flatMap((genre) =>
     genre.Id && genre.Name ? [{id: genre.Id, name: genre.Name}] : [],
   );
+};
+
+/**
+ * The movie and show genres under one library, or under every library when
+ * no parent is given, with how many titles each holds. With item types named,
+ * the server counts each genre's movies and shows (MovieCount, SeriesCount;
+ * ChildCount on servers that only fill that). The genre's own backdrop comes
+ * with it when the server has one.
+ */
+export const getVideoGenres = async (
+  serverUrl: string,
+  accessToken: string,
+  userId: string,
+  parentId?: string,
+): Promise<JellyfinGenreSummary[]> => {
+  const baseUrl = normalizeServerUrl(serverUrl);
+  const response = await getJson<{
+    Items?: Array<{
+      Id?: string;
+      Name?: string;
+      MovieCount?: number;
+      SeriesCount?: number;
+      ChildCount?: number;
+      BackdropImageTags?: string[];
+    }>;
+  }>(
+    buildUrl(baseUrl, '/Genres', {
+      ParentId: parentId,
+      UserId: userId,
+      IncludeItemTypes: 'Movie,Series',
+      Recursive: true,
+      Fields: 'ItemCounts',
+      SortBy: 'SortName',
+      ImageTypeLimit: 1,
+      EnableImageTypes: 'Backdrop',
+    }),
+    {headers: getAuthHeaders(accessToken)},
+  );
+
+  return (response.Items ?? []).flatMap((genre) => {
+    if (!genre.Id || !genre.Name) {
+      return [];
+    }
+    const split =
+      genre.MovieCount !== undefined || genre.SeriesCount !== undefined;
+    const tag = genre.BackdropImageTags?.[0];
+    return [
+      {
+        id: genre.Id,
+        name: genre.Name,
+        count: split
+          ? (genre.MovieCount ?? 0) + (genre.SeriesCount ?? 0)
+          : genre.ChildCount,
+        backdropUrl: tag
+          ? buildUrl(baseUrl, `/Items/${genre.Id}/Images/Backdrop/0`, {
+              fillWidth: 1280,
+              quality: 85,
+              tag,
+              ...tokenQuery(accessToken),
+            })
+          : undefined,
+      },
+    ];
+  });
 };
 
 /**

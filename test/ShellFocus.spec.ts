@@ -12,6 +12,7 @@ describe('routeForRailItem', () => {
     ['home', {name: 'home'}],
     ['search', {name: 'search'}],
     ['favorites', {name: 'library', params: {scope: 'favorites'}}],
+    ['genres', {name: 'genres'}],
     ['liveTv', {name: 'liveTv'}],
     ['music', {name: 'music', params: {tab: 'artists'}}],
     ['watchTogether', {name: 'settings', params: {page: 'syncPlay'}}],
@@ -36,6 +37,11 @@ describe('railIdForRoute', () => {
   it('marks the library, or Favorites for the favorites view', () => {
     expect(railIdForRoute('library', {libraryId: 'abc'})).toBe('lib:abc');
     expect(railIdForRoute('library', {scope: 'favorites'})).toBe('favorites');
+  });
+
+  it("marks Genres on the Genres page and on a genre's grid", () => {
+    expect(railIdForRoute('genres')).toBe('genres');
+    expect(railIdForRoute('library', {scope: 'genres'})).toBe('genres');
   });
 
   it('marks Music for every Music tab', () => {

@@ -300,6 +300,14 @@ export interface JellyfinGenre {
   name: string;
 }
 
+/** A movie and show genre with its title count, for the Genres page. */
+export interface JellyfinGenreSummary extends JellyfinGenre {
+  /** Movies plus shows; undefined when the server does not say. */
+  count?: number;
+  /** The genre's own backdrop, when the server has one. */
+  backdropUrl?: string;
+}
+
 export interface JellyfinItemsPage {
   items: JellyfinMediaItem[];
   /** Size of the whole collection, not of this page. */
