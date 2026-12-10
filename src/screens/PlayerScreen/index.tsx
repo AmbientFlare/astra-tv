@@ -436,7 +436,7 @@ export const PlayerScreen = ({
   const decodedFramesThisSession = useRef(0);
   const forcedTranscodeReadyAtMs = useRef<number | null>(null);
   const serverKey = serverCapabilityKey(serverUrl);
-  const {decoderTranscodeUnusable, transcodeProbeArmed} =
+  const {capabilityRead, decoderTranscodeUnusable, transcodeProbeArmed} =
     useServerTranscodeCapability(serverKey);
   const transcodeSuccessRecorded = useRef(false);
   // The refs the player's other files work on, as one stable object.
@@ -1557,7 +1557,9 @@ export const PlayerScreen = ({
     async (
       startTicks: number,
       context: PlaybackSessionContext,
-      mediaSourceId?: string,
+      // A read still in flight (the remembered version) is awaited together
+      // with the other reads below.
+      mediaSourceIdRead?: string | Promise<string | undefined>,
     ) => {
       context.assertCurrent();
       const sourceVideoStream = item.mediaStreams?.find(
@@ -1570,18 +1572,38 @@ export const PlayerScreen = ({
       // may re-encode we ask it to; when it may not, the source is delivered
       // as-is and the viewer is told it may not play smoothly.
       const decoderRisk = assessDecoderRisk(sourceVideoStream);
-      // Once this server has been observed failing the re-encode, its stated
-      // permission is worthless and asking again only wastes a request.
-      const serverCanTranscodeVideo = decoderTranscodeUnusable.current
-        ? false
-        : decoderRisk.risk === 'heavy' && userId
-        ? await canServerTranscodeVideo(
-            serverUrl,
-            accessToken,
-            userId,
-            context.signal,
-          )
-        : true;
+      // Only a choice this session has not made yet takes the series pick, and
+      // getStreamUrl applies it to just those.
+      const seriesPickKey =
+        item.seriesId &&
+        userId &&
+        (selectedAudioIndex.current === undefined ||
+          !subtitleSelectionPinned.current)
+          ? seriesTrackPickKey(userId, item.seriesId)
+          : undefined;
+      // Nothing below depends on another, so the reads go out together.
+      const [serverCanTranscodeVideo, seriesTrackPick, mediaSourceId] =
+        await Promise.all([
+          // The stored verdict first: once this server has been observed
+          // failing the re-encode, its stated permission is worthless and
+          // asking again only wastes a request.
+          capabilityRead.current.then(() =>
+            decoderTranscodeUnusable.current
+              ? false
+              : decoderRisk.risk === 'heavy' && userId
+              ? canServerTranscodeVideo(
+                  serverUrl,
+                  accessToken,
+                  userId,
+                  context.signal,
+                )
+              : true,
+          ),
+          seriesPickKey
+            ? readSeriesTrackPick(seriesPickKey).catch(() => undefined)
+            : undefined,
+          mediaSourceIdRead,
+        ]);
       context.assertCurrent();
       const transcodeForDecoder = shouldTranscodeForDecoder(
         decoderRisk.risk,
@@ -1618,18 +1640,6 @@ export const PlayerScreen = ({
       setDecoderRiskWarned(
         shouldWarnAboutDecoderRisk(decoderRisk.risk, serverCanTranscodeVideo),
       );
-      // Only a choice this session has not made yet takes the series pick, and
-      // getStreamUrl applies it to just those.
-      const seriesTrackPick =
-        item.seriesId &&
-        userId &&
-        (selectedAudioIndex.current === undefined ||
-          !subtitleSelectionPinned.current)
-          ? await readSeriesTrackPick(
-              seriesTrackPickKey(userId, item.seriesId),
-            ).catch(() => undefined)
-          : undefined;
-      context.assertCurrent();
       const stream = await getStreamUrl(
         serverUrl,
         accessToken,
@@ -1731,6 +1741,7 @@ export const PlayerScreen = ({
     [
       accessToken,
       applyPosition,
+      capabilityRead,
       decoderTranscodeUnusable,
       isLive,
       item.id,
@@ -1861,11 +1872,9 @@ export const PlayerScreen = ({
             mediaSourceId ??
             (isLive
               ? undefined
-              : rememberedSourceFor(
-                  item,
-                  await readVersionPick(item.id).catch(() => undefined),
-                ));
-          context.assertCurrent();
+              : readVersionPick(item.id)
+                  .catch(() => undefined)
+                  .then((pick) => rememberedSourceFor(item, pick)));
           const stream = await loadStream(targetTicks, context, sourceId);
           context.assertCurrent();
 
