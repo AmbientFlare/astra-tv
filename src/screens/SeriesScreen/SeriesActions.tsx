@@ -2,9 +2,23 @@ import React, {useRef, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import {ConfirmDialog} from '../../components/ConfirmDialog';
 import {ResumePill} from '../../components/detail/ResumePill';
+import {
+  TrackButtonId,
+  TrackButtons,
+} from '../../components/detail/TrackButtons';
 import {RoundButton} from '../../components/RoundButton';
 import {t} from '../../i18n';
 import type {JellyfinMediaItem} from '../../services/jellyfin/types';
+
+/** Source, Audio and Subtitles for the episode the pill plays. */
+export interface SeriesTrackButtons {
+  showAudio: boolean;
+  showSubtitles: boolean;
+  refs: Record<TrackButtonId, React.Ref<any>>;
+  onSource(): void;
+  onAudio(): void;
+  onSubtitles(): void;
+}
 
 interface SeriesActionsProps {
   /** What the pill plays: the episode to resume or start. */
@@ -14,6 +28,8 @@ interface SeriesActionsProps {
   seasonPlayed: boolean;
   isFavorite: boolean;
   trailerUrl?: string;
+  /** Absent until the start episode's streams are known. */
+  trackButtons?: SeriesTrackButtons;
   pillRef?: React.Ref<View>;
   /** Focus landed on the pill or any button. */
   onFocusArea?(): void;
@@ -26,15 +42,22 @@ interface SeriesActionsProps {
   onTrailer(url: string): void;
 }
 
-type ButtonId = 'random' | 'shuffle' | 'season' | 'favorite' | 'trailer';
+type ButtonId =
+  | 'random'
+  | 'shuffle'
+  | 'season'
+  | 'favorite'
+  | 'trailer'
+  | TrackButtonId;
 
-/** The Resume pill, then dice, shuffle, mark season, heart and trailer. */
+/** The Resume pill, then dice, shuffle, mark season, heart, trailer, tracks. */
 export const SeriesActions = ({
   nextUp,
   seasonNumber,
   seasonPlayed,
   isFavorite,
   trailerUrl,
+  trackButtons,
   pillRef,
   onFocusArea,
   onResume,
@@ -125,6 +148,9 @@ export const SeriesActions = ({
             testID="series-trailer-button"
             {...track('trailer')}
           />
+        ) : null}
+        {trackButtons ? (
+          <TrackButtons testIDPrefix="series" track={track} {...trackButtons} />
         ) : null}
       </View>
       {confirming ? (

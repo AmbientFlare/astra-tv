@@ -11,6 +11,8 @@ import {pickRandom, shuffled} from './seriesModel';
 
 export type SeriesPlayOptions = {
   mediaSourceId?: string;
+  audioStreamIndex?: number;
+  subtitleStreamIndex?: number;
   fromStart?: boolean;
   shuffleIds?: string[];
 };
@@ -22,6 +24,12 @@ interface PlaybackOptions {
   restoreFocus: () => void;
   onFailed: () => void;
 }
+
+/** What the viewer chose on the page for the episode the pill plays. */
+export type EpisodeChoices = Pick<
+  SeriesPlayOptions,
+  'mediaSourceId' | 'audioStreamIndex' | 'subtitleStreamIndex'
+>;
 
 /**
  * Playing from the series page: an episode (asking which version when it has
@@ -36,10 +44,11 @@ export const useSeriesPlayback = ({
   const [picking, setPicking] = useState<JellyfinMediaItem | null>(null);
 
   const playEpisode = useCallback(
-    async (episode: JellyfinMediaItem) => {
+    async (episode: JellyfinMediaItem, choices: EpisodeChoices = {}) => {
       const stored = await readVersionPick(episode.id).catch(() => undefined);
-      const mediaSourceId = rememberedSourceFor(episode, stored);
-      if (stored && !mediaSourceId) {
+      const remembered = rememberedSourceFor(episode, stored);
+      const mediaSourceId = choices.mediaSourceId ?? remembered;
+      if (stored && !remembered) {
         // The episode no longer has that version; let the default play.
         await clearVersionPick(episode.id).catch(() => undefined);
       }
@@ -47,7 +56,15 @@ export const useSeriesPlayback = ({
         setPicking(episode);
         return;
       }
-      onPlay?.(episode, mediaSourceId ? {mediaSourceId} : {});
+      onPlay?.(episode, {
+        ...(mediaSourceId ? {mediaSourceId} : {}),
+        ...(choices.audioStreamIndex !== undefined
+          ? {audioStreamIndex: choices.audioStreamIndex}
+          : {}),
+        ...(choices.subtitleStreamIndex !== undefined
+          ? {subtitleStreamIndex: choices.subtitleStreamIndex}
+          : {}),
+      });
     },
     [onPlay],
   );

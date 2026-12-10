@@ -1,14 +1,11 @@
 import {useEffect, useState} from 'react';
-import {
-  audioStreams,
-  subtitleStreams,
-} from '../../components/versionPicker/tracks';
+import {audioStreams, subtitleStreams} from '../versionPicker/tracks';
 import type {JellyfinMediaItem} from '../../services/jellyfin/types';
 import {readVersionPick} from '../../services/storage';
-import {rememberedSourceFor} from '../PlayerScreen/versionPick';
+import {rememberedSourceFor} from '../../screens/PlayerScreen/versionPick';
 
 /**
- * What the viewer has chosen to play on the movie page: the source, then an
+ * What the viewer has chosen to play on a detail page: the source, then an
  * audio and a subtitle stream of it. Stream indexes belong to one source, so
  * a different source starts them over.
  */
@@ -21,6 +18,11 @@ export const useTrackChoices = (detail: JellyfinMediaItem) => {
   );
 
   useEffect(() => {
+    // Choices belong to one title; another one starts them over.
+    setStored(undefined);
+    setPicked(undefined);
+    setAudioIndex(undefined);
+    setSubtitleIndex(undefined);
     let live = true;
     readVersionPick(detail.id)
       .then((pick) => live && setStored(pick))
