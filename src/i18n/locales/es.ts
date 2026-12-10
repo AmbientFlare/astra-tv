@@ -794,6 +794,7 @@ export const es: Messages = {
   'player.continueWatching': '¿Seguir viendo?',
   'player.playingIn': 'Empieza en {seconds} s  •  Atrás para cancelar',
   'player.pressNextEpisode': 'Pulsa Siguiente episodio para seguir viendo',
+  'player.pressUpNext': 'Pulsa A continuación para seguir viendo',
   'player.playNow': 'Reproducir ahora',
   'player.done': 'Listo',
   'player.options': 'Opciones de reproducción',

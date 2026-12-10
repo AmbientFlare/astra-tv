@@ -794,6 +794,7 @@ export const pt: Messages = {
   'player.playingIn': 'Começa em {seconds} s  •  Voltar para cancelar',
   'player.pressNextEpisode':
     'Pressione Próximo episódio para continuar assistindo',
+  'player.pressUpNext': 'Pressione A seguir para continuar assistindo',
   'player.playNow': 'Reproduzir agora',
   'player.done': 'Concluir',
   'player.options': 'Opções de reprodução',

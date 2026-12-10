@@ -2645,6 +2645,7 @@ export const PlayerScreen = ({
         <ControlsBar
           durationSeconds={durationSeconds}
           hasNextEpisode={Boolean(nextEpisode && onPlayNext)}
+          nextIsEpisode={!nextEpisode || nextEpisode.type === 'Episode'}
           positionSeconds={positionSeconds}
           seekInProgress={seekInProgress}
           seekPreview={seekPreview}
@@ -2714,6 +2715,7 @@ export const PlayerScreen = ({
       ) : null}
       {creditsPrompt && !endPrompt && !showExitConfirm && !settingsPanel ? (
         <CreditsPrompt
+          nextIsEpisode={!nextEpisode || nextEpisode.type === 'Episode'}
           onNextEpisode={
             nextEpisode && onPlayNext
               ? () => playNextEpisode(nextEpisode)
