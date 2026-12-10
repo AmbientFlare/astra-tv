@@ -59,8 +59,8 @@ export const PersonDetailScreen = ({
   const titlesShown = posterMenu.patchItems(titles);
 
   // The page behind still holds focus when it opens, and
-  // hasTVPreferredFocus alone does not take it. The biography comes first,
-  // the first poster when there is none.
+  // hasTVPreferredFocus alone does not take it. The first poster comes
+  // first, the biography when there are no titles.
   const firstTitleId = titlesShown[0]?.id;
   useEffect(() => {
     if (state !== 'ready') {
@@ -68,7 +68,7 @@ export const PersonDetailScreen = ({
     }
     const timer = setTimeout(() => {
       const target =
-        bioRef.current ?? (firstTitleId && cards.current.get(firstTitleId));
+        (firstTitleId && cards.current.get(firstTitleId)) || bioRef.current;
       target?.requestTVFocus?.();
     }, 120);
     return () => clearTimeout(timer);
@@ -76,7 +76,7 @@ export const PersonDetailScreen = ({
 
   return (
     <View style={styles.screen} testID="person-detail-screen">
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} testID="person-scroll">
         <PersonHeader fallbackName={personName} person={person} ref={bioRef} />
         <LoadingOrError
           errorText={state === 'error' ? t('person.loadFailed') : null}
@@ -111,6 +111,6 @@ export const PersonDetailScreen = ({
 
 const styles = StyleSheet.create({
   screen: {flex: 1, backgroundColor: colors.surface.screen},
-  content: {gap: 24, paddingBottom: 24, paddingHorizontal: 64, paddingTop: 32},
-  empty: {color: colors.text.muted, fontSize: 20},
+  content: {gap: 8, paddingBottom: 24, paddingHorizontal: 28, paddingTop: 20},
+  empty: {color: colors.text.muted, fontSize: 11},
 });

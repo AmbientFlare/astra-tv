@@ -9,19 +9,20 @@ import {
   View,
 } from 'react-native';
 import {useTVEventHandler} from '@amazon-devices/react-native-kepler';
+import {SIMILAR_CARD_SIZE} from '../../components/detail/SimilarRow';
 import {normalizeKeyEvent} from '../../hooks/useRemoteInput';
 import {t} from '../../i18n';
 import type {JellyfinPerson} from '../../services/jellyfin/types';
 import {colors} from '../../theme';
 import {initials, lifeLine} from './personModel';
 
-// Sized so a person without a biography fits on one screen with the
-// titles row below.
-const HEADSHOT = 160;
-const BIO_LINE = 28;
-const BIO_LINES = 6;
+// The movie page's scale: a headshot as tall as a poster in a row, so the
+// header, the start of the biography and the titles share one screen.
+const HEADSHOT = SIMILAR_CARD_SIZE.height;
+const BIO_LINE = 15;
+const BIO_LINES = 4;
 /** One D-pad press moves the biography by this many lines. */
-const BIO_STEP = BIO_LINE * 3;
+const BIO_STEP = BIO_LINE * 2;
 
 /** "Born …", "Died …" and the age, in one line; empty when nothing is known. */
 export const lifeLineText = (
@@ -39,7 +40,7 @@ export const lifeLineText = (
 };
 
 /**
- * The biography, at most six lines tall. While it has more to show, D-pad
+ * The biography, at most four lines tall. While it has more to show, D-pad
  * down (or up) moves it by a step; once it is at its end, focus moves on.
  */
 const Biography = forwardRef<any, {text: string}>(({text}, ref) => {
@@ -90,7 +91,9 @@ const Biography = forwardRef<any, {text: string}>(({text}, ref) => {
         showsVerticalScrollIndicator={false}
         style={styles.bioScroll}
         testID="person-bio-scroll">
-        <Text style={styles.bioText}>{text}</Text>
+        <Text style={styles.bioText} testID="person-bio-text">
+          {text}
+        </Text>
       </ScrollView>
     </Pressable>
   );
@@ -146,7 +149,7 @@ export const PersonHeader = forwardRef<any, PersonHeaderProps>(
 PersonHeader.displayName = 'PersonHeader';
 
 const styles = StyleSheet.create({
-  header: {flexDirection: 'row', gap: 32},
+  header: {flexDirection: 'row', gap: 16},
   headshot: {
     alignItems: 'center',
     backgroundColor: colors.surface.initials,
@@ -157,22 +160,22 @@ const styles = StyleSheet.create({
     width: HEADSHOT,
   },
   photo: {height: HEADSHOT, width: HEADSHOT},
-  initials: {color: colors.text.secondary, fontSize: 60, fontWeight: '700'},
-  copy: {flex: 1, gap: 8, justifyContent: 'center'},
-  name: {color: colors.text.primary, fontSize: 40, fontWeight: '700'},
-  life: {color: colors.text.secondary, fontSize: 20},
+  initials: {color: colors.text.secondary, fontSize: 34, fontWeight: '700'},
+  copy: {flex: 1, gap: 4, justifyContent: 'center', maxWidth: 520},
+  name: {color: colors.text.primary, fontSize: 28, fontWeight: '700'},
+  life: {color: colors.text.secondary, fontSize: 11},
   bio: {
     borderColor: colors.border.screen,
-    borderRadius: 8,
-    borderWidth: 3,
-    padding: 8,
+    borderRadius: 6,
+    borderWidth: 2,
+    padding: 4,
   },
   bioFocused: {borderColor: colors.border.focus},
   bioScroll: {maxHeight: BIO_LINE * BIO_LINES},
   bioText: {
     color: colors.text.body,
-    fontSize: 20,
+    fontSize: 11,
     lineHeight: BIO_LINE,
   },
-  noBio: {color: colors.text.muted, fontSize: 20, lineHeight: BIO_LINE},
+  noBio: {color: colors.text.muted, fontSize: 11, lineHeight: BIO_LINE},
 });

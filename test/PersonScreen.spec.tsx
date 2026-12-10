@@ -1,11 +1,12 @@
 import React from 'react';
-import {ScrollView} from 'react-native';
+import {ScrollView, StyleSheet} from 'react-native';
 import {act, fireEvent, render} from '@testing-library/react-native';
 
 import {
   useKeplerBackHandler,
   useTVEventHandler,
 } from '@amazon-devices/react-native-kepler';
+import {pressTargetCommands} from '@astra/home-native';
 import {PersonDetailScreen} from '../src/screens/PersonDetailScreen';
 import {getItemsByPerson, getPerson} from '../src/services/jellyfin';
 import type {
@@ -14,6 +15,7 @@ import type {
 } from '../src/services/jellyfin/types';
 import type {ServerProfile} from '../src/services/storage';
 import {colors} from '../src/theme';
+import {SIMILAR_CARD_SIZE} from '../src/components/detail/SimilarRow';
 
 jest.mock('../src/services/jellyfin', () => ({
   getItemsByPerson: jest.fn(),
@@ -31,7 +33,7 @@ jest.mock('react-native/Libraries/Components/Pressable/Pressable', () => {
     __esModule: true,
     default: MockReact.forwardRef((props: any, ref: any) => {
       MockReact.useImperativeHandle(ref, () => ({
-        requestTVFocus: mockRequestFocus,
+        requestTVFocus: () => mockRequestFocus(props.testID),
       }));
       return MockReact.createElement(
         View,
@@ -123,10 +125,9 @@ describe('PersonDetailScreen', () => {
     const circle = screen.getByTestId('person-headshot');
     expect(circle.props.style).toMatchObject({
       backgroundColor: colors.surface.initials,
-      // Small enough that a person without a biography fits on one screen
-      // with the titles row below.
-      height: 160,
-      width: 160,
+      // A poster's height, so the header and the first row share a screen.
+      height: SIMILAR_CARD_SIZE.height,
+      width: SIMILAR_CARD_SIZE.height,
     });
   });
 
@@ -168,22 +169,20 @@ describe('PersonDetailScreen', () => {
     );
     const bio = screen.getByTestId('person-bio');
     fireEvent(screen.getByTestId('person-bio-scroll'), 'layout', {
-      nativeEvent: {layout: {x: 0, y: 0, width: 800, height: 168}},
+      nativeEvent: {layout: {x: 0, y: 0, width: 800, height: 60}},
     });
     fireEvent(
       screen.getByTestId('person-bio-scroll'),
       'contentSizeChange',
       800,
-      300,
+      120,
     );
     fireEvent(bio, 'focus');
 
     press('down');
-    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({y: 84}));
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({y: 30}));
     press('down');
-    expect(scrollTo).toHaveBeenLastCalledWith(
-      expect.objectContaining({y: 132}),
-    );
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({y: 60}));
     scrollTo.mockClear();
     press('down');
     expect(scrollTo).not.toHaveBeenCalled();
@@ -191,6 +190,37 @@ describe('PersonDetailScreen', () => {
     fireEvent(bio, 'blur');
     press('up');
     expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('a long bio is clamped to four lines and its full text stays reachable', async () => {
+    const overview = 'A long life. '.repeat(80);
+    const {screen} = await open(person({overview}), [title('t1')]);
+    expect(
+      StyleSheet.flatten(screen.getByTestId('person-bio-scroll').props.style),
+    ).toMatchObject({maxHeight: 60});
+    // The whole text is in the box, scrolled by D-pad, and read out whole.
+    expect(screen.getByTestId('person-bio-text').props.children).toBe(overview);
+    expect(screen.getByTestId('person-bio').props.accessibilityLabel).toBe(
+      overview,
+    );
+  });
+
+  it('opening the page focuses the first title, not the bio', async () => {
+    jest.useFakeTimers();
+    try {
+      await open(person({overview: 'Some life.'}), [title('t1'), title('t2')]);
+      const focusCard = jest
+        .spyOn(pressTargetCommands, 'focus')
+        .mockImplementation(() => undefined);
+      mockRequestFocus.mockClear();
+      act(() => {
+        jest.advanceTimersByTime(130);
+      });
+      expect(focusCard).toHaveBeenCalledTimes(1);
+      expect(mockRequestFocus).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('a short bio does not scroll', async () => {

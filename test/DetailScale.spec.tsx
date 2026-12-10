@@ -9,6 +9,16 @@ import {SIMILAR_CARD_SIZE} from '../src/components/detail/SimilarRow';
 import {SeasonPills} from '../src/screens/SeriesScreen/SeasonPills';
 import {EpisodeRow} from '../src/screens/SeriesScreen/EpisodeRow';
 import {SearchPanel} from '../src/screens/LibraryScreen/SearchPanel';
+import {PersonHeader} from '../src/screens/PersonDetailScreen/PersonHeader';
+import {PersonDetailScreen} from '../src/screens/PersonDetailScreen';
+import {getItemsByPerson, getPerson} from '../src/services/jellyfin';
+
+jest.mock('../src/services/jellyfin', () => ({
+  ...jest.requireActual('../src/services/jellyfin'),
+  getItemsByPerson: jest.fn(),
+  getPerson: jest.fn(),
+  refreshPerson: jest.fn(async () => undefined),
+}));
 
 // The movie and series pages fit on one 960x540 screen: title, overview,
 // buttons, cast and More Like This, at the scale of other TV apps (about
@@ -108,5 +118,101 @@ describe('detail page scale', () => {
     );
     const input = screen.getByTestId('library-search-input');
     expect(flat(input).minHeight).toBeLessThanOrEqual(36);
+  });
+
+  describe('person page', () => {
+    const ada = {
+      id: 'p1',
+      name: 'Ada Example',
+      hasImage: false,
+      overview: 'A long life. '.repeat(80),
+      birthDate: '1950-03-03T00:00:00Z',
+    };
+    const header = () => render(<PersonHeader person={ada} />);
+
+    it('the name is the movie title size', () => {
+      const screen = header();
+      const movie = render(
+        <DetailHeader
+          badges={[]}
+          infoParts={[]}
+          item={{name: 'Sample'}}
+          overviewLines={3}
+        />,
+      );
+      expect(flat(screen.getByTestId('person-name')).fontSize).toBe(
+        flat(movie.getByTestId('detail-title')).fontSize,
+      );
+    });
+
+    it('the bio is the overview size and line height', () => {
+      const screen = header();
+      const movie = render(
+        <DetailHeader
+          badges={[]}
+          infoParts={[]}
+          item={{name: 'Sample', overview: 'Words.'}}
+          overviewLines={3}
+        />,
+      );
+      const overview = flat(movie.getByTestId('detail-overview'));
+      const bio = flat(screen.getByTestId('person-bio-text'));
+      expect(bio.fontSize).toBe(overview.fontSize);
+      expect(bio.lineHeight).toBe(overview.lineHeight);
+    });
+
+    it('the facts line is the movie info line size', () => {
+      const screen = header();
+      const movie = render(
+        <DetailHeader
+          badges={[]}
+          infoParts={['2020']}
+          item={{name: 'Sample'}}
+          overviewLines={3}
+        />,
+      );
+      expect(flat(screen.getByTestId('person-life-line')).fontSize).toBe(
+        flat(movie.getByText('2020')).fontSize,
+      );
+    });
+
+    it('the headshot is as tall as a poster in a row', () => {
+      const screen = header();
+      expect(flat(screen.getByTestId('person-headshot')).height).toBe(
+        SIMILAR_CARD_SIZE.height,
+      );
+    });
+
+    it('the page pads its sides like the movie page', async () => {
+      (getPerson as jest.Mock).mockResolvedValue(ada);
+      (getItemsByPerson as jest.Mock).mockResolvedValue([]);
+      const screen = render(
+        <PersonDetailScreen
+          hiddenLibraryIds={[]}
+          libraries={[]}
+          personId="p1"
+          serverProfile={
+            {
+              accessToken: 't',
+              id: 's',
+              lastUsed: 1,
+              name: 'Test',
+              serverType: 'jellyfin',
+              serverUrl: 'https://media.example.com',
+              userId: 'u',
+            } as never
+          }
+        />,
+      );
+      const content = StyleSheet.flatten(
+        screen.getByTestId('person-scroll').props.contentContainerStyle,
+      ) as Record<string, number>;
+      expect(content.paddingHorizontal).toBe(28);
+      expect(content.paddingTop).toBeLessThanOrEqual(20);
+      await screen.findByTestId('person-empty');
+      expect(
+        flat(screen.getByTestId('person-empty')).fontSize,
+      ).toBeLessThanOrEqual(12);
+    });
   });
 });
