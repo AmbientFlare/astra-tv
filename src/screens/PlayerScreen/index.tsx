@@ -477,6 +477,9 @@ export const PlayerScreen = ({
   }).current;
 
   const [isStarting, setStarting] = useState(true);
+  // Set once, when the first start reaches playback. Seek thumbnails are
+  // only for seeking, so their lookup stays off the network until then.
+  const [firstFrameShown, setFirstFrameShown] = useState(false);
   const onSurfaceViewCreatedRef = useRef<
     ((handle: string) => Promise<void>) | null
   >(null);
@@ -1964,6 +1967,7 @@ export const PlayerScreen = ({
           isPausedRef.current = restorePaused;
           setPaused(restorePaused);
           setStarting(false);
+          setFirstFrameShown(true);
           syncPlay.notifyPlayerStarted(syncPlayPlayer.current);
           scheduleControlsHide();
           setStatusText(t('player.startingVideo'));
@@ -2596,7 +2600,7 @@ export const PlayerScreen = ({
         size={subtitleSize}
         color={subtitleColor}
       />
-      {currentStream?.mediaSourceId && !isLive ? (
+      {currentStream?.mediaSourceId && !isLive && firstFrameShown ? (
         <SeekThumbnail
           serverUrl={serverUrl}
           accessToken={accessToken}

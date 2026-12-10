@@ -129,6 +129,7 @@ import {
   getStreamUrl,
   reportPlaybackStart,
 } from '../src/services/jellyfin';
+import {getTrickplayInfo} from '../src/services/jellyfin/trickplay';
 import {closeLiveStream} from '../src/services/jellyfin/liveTv';
 import {
   defaultServerCapabilities,
@@ -295,6 +296,20 @@ describe('PlayerScreen start order', () => {
       'live-1',
     );
     expect(reportPlaybackStart).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it('does not fetch seek thumbnails before the first frame', async () => {
+    const loaded = deferred<void>();
+    mockLoadGate = loaded.promise;
+    const view = mount();
+    const started = await beginStart(view);
+    expect(getStreamUrl).toHaveBeenCalledTimes(1);
+    expect(getTrickplayInfo).not.toHaveBeenCalled();
+    loaded.resolve();
+    await finish(started);
+    expect(mockVideos[0].play).toHaveBeenCalled();
+    expect(getTrickplayInfo).toHaveBeenCalledTimes(1);
     view.unmount();
   });
 });
