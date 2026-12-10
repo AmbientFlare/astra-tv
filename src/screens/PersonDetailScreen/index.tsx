@@ -111,6 +111,6 @@ export const PersonDetailScreen = ({
 
 const styles = StyleSheet.create({
   screen: {flex: 1, backgroundColor: colors.surface.screen},
-  content: {gap: 32, paddingBottom: 48, paddingHorizontal: 64, paddingTop: 64},
+  content: {gap: 24, paddingBottom: 24, paddingHorizontal: 64, paddingTop: 32},
   empty: {color: colors.text.muted, fontSize: 20},
 });

@@ -123,8 +123,10 @@ describe('PersonDetailScreen', () => {
     const circle = screen.getByTestId('person-headshot');
     expect(circle.props.style).toMatchObject({
       backgroundColor: colors.surface.initials,
-      height: 260,
-      width: 260,
+      // Small enough that a person without a biography fits on one screen
+      // with the titles row below.
+      height: 160,
+      width: 160,
     });
   });
 

@@ -15,7 +15,9 @@ import type {JellyfinPerson} from '../../services/jellyfin/types';
 import {colors} from '../../theme';
 import {initials, lifeLine} from './personModel';
 
-const HEADSHOT = 260;
+// Sized so a person without a biography fits on one screen with the
+// titles row below.
+const HEADSHOT = 160;
 const BIO_LINE = 28;
 const BIO_LINES = 6;
 /** One D-pad press moves the biography by this many lines. */
@@ -144,7 +146,7 @@ export const PersonHeader = forwardRef<any, PersonHeaderProps>(
 PersonHeader.displayName = 'PersonHeader';
 
 const styles = StyleSheet.create({
-  header: {flexDirection: 'row', gap: 40},
+  header: {flexDirection: 'row', gap: 32},
   headshot: {
     alignItems: 'center',
     backgroundColor: colors.surface.initials,
@@ -155,9 +157,9 @@ const styles = StyleSheet.create({
     width: HEADSHOT,
   },
   photo: {height: HEADSHOT, width: HEADSHOT},
-  initials: {color: colors.text.secondary, fontSize: 96, fontWeight: '700'},
-  copy: {flex: 1, gap: 12, justifyContent: 'center'},
-  name: {color: colors.text.primary, fontSize: 48, fontWeight: '700'},
+  initials: {color: colors.text.secondary, fontSize: 60, fontWeight: '700'},
+  copy: {flex: 1, gap: 8, justifyContent: 'center'},
+  name: {color: colors.text.primary, fontSize: 40, fontWeight: '700'},
   life: {color: colors.text.secondary, fontSize: 20},
   bio: {
     borderColor: colors.border.screen,
