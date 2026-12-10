@@ -57,6 +57,7 @@ interface ResultCardProps {
   firstRef?: NodeRef;
   onSelect(item: JellyfinMediaItem): void;
   onMenu(item: JellyfinMediaItem, target: CardFocusTarget | null): void;
+  onFocus?(): void;
 }
 
 /** A poster for a movie or show, a 16:9 card for an episode or other video. */
@@ -66,6 +67,7 @@ export const ResultCard = ({
   firstRef,
   onSelect,
   onMenu,
+  onFocus,
 }: ResultCardProps) => {
   const poster = isPoster(item);
   const props = poster
@@ -91,6 +93,7 @@ export const ResultCard = ({
         firstRef?.(node);
       }}
       imageScale={CARD_SCALE}
+      onFocus={onFocus}
       onLongPress={
         hasPosterMenu(item)
           ? () => onMenu(item, cards.current.get(item.id) ?? null)
@@ -108,10 +111,12 @@ export const ChannelCard = ({
   channel,
   firstRef,
   onSelect,
+  onFocus,
 }: {
   channel: LiveTvChannel;
   firstRef?: NodeRef;
   onSelect(channel: LiveTvChannel): void;
+  onFocus?(): void;
 }) => (
   <HomeCard
     id={channel.id}
@@ -120,6 +125,7 @@ export const ChannelCard = ({
     focusRef={firstRef}
     imageScale={CARD_SCALE}
     imageUrl={channel.imageUrl}
+    onFocus={onFocus}
     onPress={() => onSelect(channel)}
     shape="channel"
     subtitle={channel.number}
@@ -133,10 +139,12 @@ export const PersonCard = ({
   person,
   firstRef,
   onSelect,
+  onFocus,
 }: {
   person: JellyfinPerson;
   firstRef?: NodeRef;
   onSelect(person: JellyfinPerson): void;
+  onFocus?(): void;
 }) => {
   const [focused, setFocused] = useState(false);
   return (
@@ -145,7 +153,10 @@ export const PersonCard = ({
       accessibilityRole="button"
       accessibilityLabel={person.name}
       onBlur={() => setFocused(false)}
-      onFocus={() => setFocused(true)}
+      onFocus={() => {
+        setFocused(true);
+        onFocus?.();
+      }}
       onPress={() => onSelect(person)}
       style={styles.person}
       testID={`search-person-${person.id}`}>

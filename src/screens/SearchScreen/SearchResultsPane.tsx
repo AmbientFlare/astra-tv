@@ -5,6 +5,7 @@ import type {JellyfinMediaItem, JellyfinPerson} from '../../services/jellyfin';
 import type {LiveTvChannel} from '../../services/jellyfin/liveTv';
 import {t} from '../../i18n';
 import {colors} from '../../theme';
+import {useKeepInView} from '../../components/detail/useKeepInView';
 import type {CardFocusTarget} from '../HomeScreen/HomeCard';
 import {
   CardMap,
@@ -62,6 +63,9 @@ export const SearchResultsPane = ({
     ? []
     : results.rows.filter((row) => hasLiveTv || row.category !== 'channels');
   const settled = !loading && !errorText && results.term === term;
+  // The pane does not follow focus on the device, so each row asks to be
+  // shown when one of its cards takes focus.
+  const keep = useKeepInView();
   const renderCell = (
     category: SearchCategory,
     entry: unknown,
@@ -69,11 +73,13 @@ export const SearchResultsPane = ({
     channels: LiveTvChannel[],
   ) => {
     const first = index === 0 ? firstRef : undefined;
+    const onFocus = () => keep.reveal(category);
     if (category === 'people') {
       const person = entry as JellyfinPerson;
       return (
         <PersonCard
           firstRef={first}
+          onFocus={onFocus}
           onSelect={onSelectPerson}
           person={person}
         />
@@ -85,6 +91,7 @@ export const SearchResultsPane = ({
         <ChannelCard
           channel={channel}
           firstRef={first}
+          onFocus={onFocus}
           onSelect={(picked) => onSelectChannel(picked, channels)}
         />
       );
@@ -94,13 +101,18 @@ export const SearchResultsPane = ({
         cards={cards}
         firstRef={first}
         item={entry as JellyfinMediaItem}
+        onFocus={onFocus}
         onMenu={onMenuItem}
         onSelect={onSelectItem}
       />
     );
   };
   return (
-    <ScrollView contentContainerStyle={styles.content} testID="search-results">
+    <ScrollView
+      ref={keep.scrollRef}
+      {...keep.scrollProps}
+      contentContainerStyle={styles.content}
+      testID="search-results">
       {loading ? (
         <Text style={styles.status}>{t('search.searching')}</Text>
       ) : null}
@@ -125,7 +137,11 @@ export const SearchResultsPane = ({
         const channels =
           row.category === 'channels' ? (row.items as LiveTvChannel[]) : [];
         return (
-          <View key={row.category} style={styles.row}>
+          <View
+            key={row.category}
+            onLayout={keep.layout(row.category)}
+            style={styles.row}
+            testID={`search-row-${row.category}`}>
             <Text style={styles.heading}>
               {rowHeader(categoryLabels[row.category], row.items.length)}
             </Text>

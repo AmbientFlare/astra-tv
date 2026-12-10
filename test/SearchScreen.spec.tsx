@@ -1,4 +1,5 @@
 import React from 'react';
+import {ScrollView} from 'react-native';
 import {act, fireEvent, render, waitFor} from '@testing-library/react-native';
 
 import {SearchScreen} from '../src/screens/SearchScreen';
@@ -156,6 +157,43 @@ describe('SearchScreen', () => {
     expect(screen.getByTestId('search-person-initials-p1').props.children).toBe(
       'AE',
     );
+  });
+
+  // The device does not scroll the pane after focus, so a row below the
+  // screen would be unreachable and Down would jump back to the letters.
+  it('scrolls a lower row into view when one of its cards takes focus', async () => {
+    (searchMedia as jest.Mock).mockResolvedValue([item('m1', 'Movie')]);
+    (searchPeople as jest.Mock).mockResolvedValue([
+      {id: 'p1', name: 'Ada Example'},
+    ]);
+    const {screen} = await open();
+    typeTerm(screen, 'SA');
+    await waitFor(() => expect(screen.getByText('People 1')).toBeTruthy());
+    const scroll = screen
+      .UNSAFE_getAllByType(ScrollView)
+      .find((node) => node.props.testID === 'search-results')!.instance as {
+      scrollTo: jest.Mock;
+    };
+    scroll.scrollTo = jest.fn();
+    const layoutOf = (y: number, height: number) => ({
+      nativeEvent: {layout: {x: 0, y, width: 600, height}},
+    });
+    fireEvent(
+      screen.getByTestId('search-results'),
+      'onLayout',
+      layoutOf(0, 540),
+    );
+    fireEvent(
+      screen.getByTestId('search-row-people'),
+      'onLayout',
+      layoutOf(600, 180),
+    );
+
+    fireEvent(screen.getByTestId('search-person-p1'), 'onFocusChange', {
+      nativeEvent: {focused: true},
+    });
+
+    expect(scroll.scrollTo).toHaveBeenCalledWith({y: 256, animated: true});
   });
 
   it('no results shows the no-results line', async () => {
