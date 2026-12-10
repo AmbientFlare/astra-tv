@@ -444,6 +444,10 @@ export const RowStrip = React.memo(function RowStrip({
             {cells}
           </View>
         </View>
+        {/* Beside the spot, not in it: the spot clips what it holds. */}
+        {focused ? (
+          <View testID={`row-ring-${row.id}`} style={styles.ring} />
+        ) : null}
         <AstraPressTarget
           testID={`row-wide-${row.id}`}
           ref={spotRef}
@@ -466,14 +470,8 @@ export const RowStrip = React.memo(function RowStrip({
               onMenu(selected);
             }
           }}
-          style={[styles.spot, focused ? styles.spotWide : styles.spotNarrow]}>
-          {focused ? (
-            <View
-              testID={`row-ring-${row.id}`}
-              style={[styles.ring, {borderColor: accent}]}
-            />
-          ) : null}
-        </AstraPressTarget>
+          style={[styles.spot, focused ? styles.spotWide : styles.spotNarrow]}
+        />
       </TVFocusGuideView>
       {focused && details ? (
         <View
@@ -487,7 +485,9 @@ export const RowStrip = React.memo(function RowStrip({
 });
 
 /** The native focus ring's gap and width around the raised spot. */
-const RING_OUTSET = 2.5;
+// A white ring, clear of the art, as on cast photos: 3 dp wide, 2 dp out.
+const RING_WIDTH = 3;
+const RING_OUTSET = 2 + RING_WIDTH;
 
 const styles = StyleSheet.create({
   line: {height: NARROW.height},
@@ -521,11 +521,13 @@ const styles = StyleSheet.create({
   spotNarrow: {left: INSET, width: NARROW.width},
   ring: {
     position: 'absolute',
-    left: (-WIDE.width * (BELT_RAISE - 1)) / 2 - RING_OUTSET,
+    left:
+      INSET + BELT_SPOT_X - (WIDE.width * (BELT_RAISE - 1)) / 2 - RING_OUTSET,
     top: (-NARROW.height * (BELT_RAISE - 1)) / 2 - RING_OUTSET,
     width: WIDE.width * BELT_RAISE + RING_OUTSET * 2,
     height: NARROW.height * BELT_RAISE + RING_OUTSET * 2,
-    borderWidth: 1,
+    borderColor: colors.text.primary,
+    borderWidth: RING_WIDTH,
     borderRadius: 4 * BELT_RAISE + RING_OUTSET,
   },
   seeAll: {

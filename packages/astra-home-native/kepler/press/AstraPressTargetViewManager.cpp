@@ -18,6 +18,7 @@
 #include <apmf/iface/com/amazon/kepler/uitoolkit/view/IUIAxisEvent.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/view/IUIPointerEvent.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/view/IViewContext.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/view/IView2.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/view/IViewDelegate.h>
 
 namespace astrahome {
@@ -143,6 +144,10 @@ Ptr<IView> AstraPressTargetViewManager::makeView() {
   s->root = viewModule_->makeViewWithDelegate(rootDelegate);
   IView* const key = s->root.get();
   rootDelegate->key_ = key;
+  // A focused card's ring sits outside the card, so the target must not clip.
+  if (auto noClip = s->root.TryQueryInterface<IView2>()) {
+    noClip->setContentClipping(false);
+  }
 
   focusManager_->getFocusState()->setFocusable(s->root, true);
   s->focusListener = Ptr<PressFocusListener>::Make(this, key);
