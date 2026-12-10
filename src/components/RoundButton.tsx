@@ -14,7 +14,7 @@ interface RoundButtonProps {
   testID?: string;
 }
 
-const SIZE = 56;
+const SIZE = 34;
 
 export const RoundButton = forwardRef<any, RoundButtonProps>(
   ({focused = false, icon, label, onBlur, onFocus, onPress, testID}, ref) => (
@@ -51,15 +51,15 @@ const styles = StyleSheet.create({
     width: SIZE,
   },
   circleFocused: {backgroundColor: colors.surface.pill},
-  icon: {color: colors.text.primary, fontSize: 24, fontWeight: '700'},
+  icon: {color: colors.text.primary, fontSize: 14, fontWeight: '700'},
   iconFocused: {color: colors.text.onAccent},
   label: {
     color: colors.text.body,
-    fontSize: 22,
-    marginTop: 8,
+    fontSize: 11,
+    marginTop: 4,
     position: 'absolute',
     top: SIZE,
-    width: 200,
+    width: 120,
     textAlign: 'center',
   },
 });

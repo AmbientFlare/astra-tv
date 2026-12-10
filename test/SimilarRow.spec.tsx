@@ -68,6 +68,22 @@ describe('DetailBackdrop', () => {
     expect(view.queryByTestId('edge-scrim-left-0')).toBeNull();
   });
 
+  // Cast and More Like This sit over the lower half of a one-screen page,
+  // so the whole backdrop is dimmed and the bottom darkening reaches higher.
+  it('dims the whole backdrop and most of its lower part', () => {
+    const view = render(<EdgeScrim />);
+    const base = StyleSheet.flatten(
+      view.getByTestId('edge-scrim-base').props.style,
+    );
+    expect(base.opacity as number).toBeGreaterThanOrEqual(0.3);
+    const top = StyleSheet.flatten(
+      view.getByTestId('edge-scrim-bottom-7').props.style,
+    );
+    const reach =
+      parseFloat(String(top.bottom)) + parseFloat(String(top.height));
+    expect(reach).toBeGreaterThanOrEqual(60);
+  });
+
   it('scrim strips fade to transparent', () => {
     const view = render(<EdgeScrim />);
     for (const side of ['left', 'bottom']) {

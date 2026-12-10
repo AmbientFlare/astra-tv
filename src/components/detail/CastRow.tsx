@@ -16,7 +16,7 @@ import {initials} from './initials';
 export type CastPerson = NonNullable<JellyfinMediaItem['people']>[number];
 
 const MAX_PEOPLE = 20;
-const PHOTO = 120;
+const PHOTO = 52;
 
 const typeOf = (person: CastPerson) =>
   (person.type ?? person.Type ?? '').toLowerCase();
@@ -138,16 +138,16 @@ export const CastRow = ({
 };
 
 const styles = StyleSheet.create({
-  row: {gap: 12},
-  heading: {color: colors.text.primary, fontSize: 24, fontWeight: '700'},
-  list: {gap: 24, paddingVertical: 8},
+  row: {gap: 4},
+  heading: {color: colors.text.primary, fontSize: 13, fontWeight: '700'},
+  list: {gap: 14, paddingVertical: 4},
   card: {width: PHOTO},
   photo: {
     alignItems: 'center',
     backgroundColor: colors.surface.initials,
     borderColor: colors.border.screen,
     borderRadius: PHOTO / 2,
-    borderWidth: 3,
+    borderWidth: 2,
     height: PHOTO,
     justifyContent: 'center',
     overflow: 'hidden',
@@ -155,13 +155,13 @@ const styles = StyleSheet.create({
   },
   photoFocused: {borderColor: colors.border.focus},
   image: {height: PHOTO, width: PHOTO},
-  initials: {color: colors.text.secondary, fontSize: 36, fontWeight: '700'},
+  initials: {color: colors.text.secondary, fontSize: 16, fontWeight: '700'},
   name: {
     color: colors.text.primary,
-    fontSize: 18,
+    fontSize: 10,
     fontWeight: '600',
-    marginTop: 8,
+    marginTop: 3,
     textAlign: 'center',
   },
-  role: {color: colors.text.secondary, fontSize: 16, textAlign: 'center'},
+  role: {color: colors.text.secondary, fontSize: 9, textAlign: 'center'},
 });

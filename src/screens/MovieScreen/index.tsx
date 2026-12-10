@@ -130,7 +130,7 @@ export const MovieScreen = ({
           item={detail}
           infoParts={movieInfoParts(detail, new Date())}
           badges={qualityBadges(detail)}
-          overviewLines={4}
+          overviewLines={3}
           tagline={detail.taglines?.[0]}
         />
         {director?.name ? (
@@ -202,6 +202,6 @@ export const MovieScreen = ({
 
 const styles = StyleSheet.create({
   screen: {flex: 1, backgroundColor: colors.surface.screen},
-  content: {gap: 16, paddingBottom: 48, paddingHorizontal: 64, paddingTop: 32},
-  director: {color: colors.text.secondary, fontSize: 20},
+  content: {gap: 8, paddingBottom: 24, paddingHorizontal: 28, paddingTop: 20},
+  director: {color: colors.text.secondary, fontSize: 11},
 });

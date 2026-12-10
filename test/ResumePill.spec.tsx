@@ -18,7 +18,7 @@ describe('ResumePill', () => {
     expect(view.getByText('Resume')).toBeTruthy();
     expect(view.getByText('30m left')).toBeTruthy();
     const bar = view.getByTestId('resume-progress');
-    expect(bar.props.style).toMatchObject({height: 4});
+    expect(bar.props.style).toMatchObject({height: 3});
     expect(
       StyleSheet.flatten(view.getByTestId('resume-progress-fill').props.style),
     ).toMatchObject({width: '67%'});

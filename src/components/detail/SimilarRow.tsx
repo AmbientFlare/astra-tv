@@ -17,9 +17,9 @@ import {
 import {libraryCard} from '../../screens/LibraryScreen/libraryCard';
 
 /** Text size of a card's title and year, for a TV seen from across a room. */
-const CAPTION_SIZE = 18;
-const CARD_SCALE = 1.5;
-const CARD_GAP = 16;
+const CAPTION_SIZE = 10;
+const CARD_SCALE = 0.76;
+const CARD_GAP = 10;
 
 interface SimilarRowProps {
   items: JellyfinMediaItem[];
@@ -97,8 +97,8 @@ export const SIMILAR_CARD_SIZE = {
 };
 
 const styles = StyleSheet.create({
-  row: {gap: 12},
-  heading: {color: colors.text.primary, fontSize: 24, fontWeight: '700'},
-  list: {paddingVertical: 8},
+  row: {gap: 4},
+  heading: {color: colors.text.primary, fontSize: 13, fontWeight: '700'},
+  list: {paddingVertical: 4},
   gap: {width: CARD_GAP},
 });

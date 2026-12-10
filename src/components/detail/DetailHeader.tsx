@@ -4,8 +4,8 @@ import type {JellyfinMediaItem} from '../../services/jellyfin/types';
 import {colors} from '../../theme';
 
 const LOGO_SIZES = {
-  large: {width: 360, height: 100},
-  small: {width: 220, height: 60},
+  large: {width: 200, height: 56},
+  small: {width: 140, height: 40},
 } as const;
 
 interface DetailHeaderProps {
@@ -98,23 +98,23 @@ export const DetailHeader = ({
 };
 
 const styles = StyleSheet.create({
-  block: {gap: 8, maxWidth: 900},
+  block: {gap: 4, maxWidth: 520},
   logo: {alignSelf: 'flex-start'},
-  title: {color: colors.text.primary, fontSize: 56, fontWeight: '700'},
-  info: {alignItems: 'center', flexDirection: 'row', gap: 12},
-  rating: {color: colors.text.star, fontSize: 20, fontWeight: '700'},
-  infoText: {color: colors.text.secondary, fontSize: 20},
-  badges: {flexDirection: 'row', gap: 8},
+  title: {color: colors.text.primary, fontSize: 28, fontWeight: '700'},
+  info: {alignItems: 'center', flexDirection: 'row', gap: 8},
+  rating: {color: colors.text.star, fontSize: 11, fontWeight: '700'},
+  infoText: {color: colors.text.secondary, fontSize: 11},
+  badges: {flexDirection: 'row', gap: 4},
   badge: {
     borderColor: colors.border.hairline,
     borderRadius: 4,
     borderWidth: 1,
     color: colors.text.body,
-    fontSize: 16,
+    fontSize: 9,
     fontWeight: '600',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
   },
-  tagline: {color: colors.text.body, fontSize: 20, fontStyle: 'italic'},
-  overview: {color: colors.text.body, fontSize: 20, lineHeight: 28},
+  tagline: {color: colors.text.body, fontSize: 11, fontStyle: 'italic'},
+  overview: {color: colors.text.body, fontSize: 11, lineHeight: 15},
 });

@@ -117,8 +117,8 @@ const styles = StyleSheet.create({
   block: {
     alignItems: 'center',
     flexDirection: 'row',
-    gap: 24,
-    paddingBottom: 32,
+    gap: 12,
+    paddingBottom: 16,
   },
-  buttons: {flexDirection: 'row', gap: 24},
+  buttons: {flexDirection: 'row', gap: 8},
 });
