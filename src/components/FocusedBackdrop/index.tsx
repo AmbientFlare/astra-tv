@@ -9,11 +9,26 @@ interface FocusedBackdropProps {
   darken?: boolean;
 }
 
+/**
+ * The widest picture a blurred backdrop asks for. Once blurred, a wider one
+ * shows nothing more and costs more to fetch, decode and blur.
+ */
+const BLURRED_WIDTH = 640;
+
+/** A server picture asked for at no more than BLURRED_WIDTH across. */
+const blurredUrl = (url: string | null | undefined) => {
+  const width = Number(url?.match(/[?&]fillWidth=(\d+)/)?.[1]);
+  return url && width > BLURRED_WIDTH
+    ? url.replace(/([?&]fillWidth=)\d+/, `$1${BLURRED_WIDTH}`)
+    : url;
+};
+
 export const FocusedBackdrop = ({
-  imageUrl,
+  imageUrl: givenUrl,
   blurRadius = 6,
   darken = false,
 }: FocusedBackdropProps) => {
+  const imageUrl = blurRadius > 0 ? blurredUrl(givenUrl) : givenUrl;
   const [currentUrl, setCurrentUrl] = useState<string | null>(imageUrl ?? null);
   const [nextUrl, setNextUrl] = useState<string | null>(null);
   const currentOpacity = useRef(new Animated.Value(imageUrl ? 1 : 0)).current;

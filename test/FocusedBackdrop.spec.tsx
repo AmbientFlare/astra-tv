@@ -102,3 +102,33 @@ it('blurs more and darkens when asked, and keeps its default look otherwise', ()
   expect(fill(plain)).toBe(colors.scrim.backdrop);
   expect(fill(dark)).toBe(colors.scrim.strong);
 });
+
+describe('picture size', () => {
+  const art = (width: number) =>
+    `http://media.invalid/Items/i1/Images/Backdrop/0?fillWidth=${width}&quality=85&tag=t1`;
+
+  it('asks for a smaller picture when it blurs it', () => {
+    // Blurred, a 1280-wide picture shows no more than a 640-wide one, and
+    // costs four times the pixels to fetch, decode and blur.
+    const view = render(
+      <FocusedBackdrop imageUrl={art(1280)} blurRadius={12} />,
+    );
+    expect(shownUris(view)).toEqual([art(640)]);
+  });
+
+  it('keeps the full picture when it is shown sharp', () => {
+    const view = render(
+      <FocusedBackdrop imageUrl={art(1280)} blurRadius={0} />,
+    );
+    expect(shownUris(view)).toEqual([art(1280)]);
+  });
+
+  it('never grows a picture already smaller, nor changes one without a size', () => {
+    const small = render(
+      <FocusedBackdrop imageUrl={art(360)} blurRadius={12} />,
+    );
+    expect(shownUris(small)).toEqual([art(360)]);
+    const plain = render(<FocusedBackdrop imageUrl="b.jpg" blurRadius={12} />);
+    expect(shownUris(plain)).toEqual(['b.jpg']);
+  });
+});
