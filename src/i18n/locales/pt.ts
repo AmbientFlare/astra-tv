@@ -570,6 +570,8 @@ export const pt: Messages = {
   'library.displayImageSize': 'Exibição: tamanho da imagem',
   'library.displayImageType': 'Exibição: tipo de imagem',
   'library.search': 'Pesquisar',
+  'library.shuffle': 'Ordem aleatória',
+  'library.shuffleFailed': 'Não foi possível iniciar a reprodução aleatória.',
   'library.searchValue': 'Pesquisa: {term}',
   'library.searchTitle': 'Pesquisar em {name}',
   'library.searchPlaceholder': 'Título',

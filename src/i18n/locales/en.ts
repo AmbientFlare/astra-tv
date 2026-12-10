@@ -563,6 +563,8 @@ export const en = {
   'library.displayImageSize': 'Display: Image size',
   'library.displayImageType': 'Display: Image type',
   'library.search': 'Search',
+  'library.shuffle': 'Shuffle',
+  'library.shuffleFailed': 'Could not start the shuffle.',
   'library.searchValue': 'Search: {term}',
   'library.searchTitle': 'Search {name}',
   'library.searchPlaceholder': 'Title',

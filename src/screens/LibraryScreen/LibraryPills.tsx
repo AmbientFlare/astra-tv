@@ -17,6 +17,8 @@ interface LibraryPillsProps {
   /** The pill each panel opened from, refocused when the panel closes. */
   pillRefs: React.MutableRefObject<Partial<Record<LibraryPanelId, any>>>;
   onOpen: (panel: LibraryPanelId) => void;
+  /** Plays the library shuffled; the pill shows only when set. */
+  onShuffle?: () => void;
 }
 
 const sortName = (sort: LibrarySort) =>
@@ -32,7 +34,11 @@ const sortName = (sort: LibrarySort) =>
       : 'library.random',
   );
 
-/** Search, Filter and Sort, top right. The rest of the screen is the grid. */
+/**
+ * Shuffle, Search, Filter and Sort, top right. The rest of the screen is the
+ * grid. Shuffle sits leftmost so the others keep their places as it comes and
+ * goes.
+ */
 export const LibraryPills = ({
   searchActive,
   filterCount,
@@ -40,12 +46,23 @@ export const LibraryPills = ({
   ascending,
   pillRefs,
   onOpen,
+  onShuffle,
 }: LibraryPillsProps) => {
   const pill = (id: LibraryPanelId) => (node: any) => {
     pillRefs.current[id] = node;
   };
   return (
     <TVFocusGuideView style={styles.row}>
+      {onShuffle ? (
+        <FocusableItem
+          onPress={onShuffle}
+          style={styles.pill}
+          testID="library-shuffle-button">
+          <Text numberOfLines={1} style={styles.text}>
+            {t('library.shuffle')}
+          </Text>
+        </FocusableItem>
+      ) : null}
       <FocusableItem
         accessibilityLabel={t('library.search')}
         focusRef={pill('search')}

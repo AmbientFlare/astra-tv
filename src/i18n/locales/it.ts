@@ -572,6 +572,8 @@ export const it: Messages = {
   'library.displayImageSize': 'Vista: dimensione immagine',
   'library.displayImageType': 'Vista: tipo di immagine',
   'library.search': 'Cerca',
+  'library.shuffle': 'Riproduzione casuale',
+  'library.shuffleFailed': 'Impossibile avviare la riproduzione casuale.',
   'library.searchValue': 'Ricerca: {term}',
   'library.searchTitle': 'Cerca in {name}',
   'library.searchPlaceholder': 'Titolo',

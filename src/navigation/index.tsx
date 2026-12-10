@@ -34,6 +34,7 @@ import {
   type LibraryInitialSort,
   type LibraryScope,
 } from '../screens/LibraryScreen/libraryQuery';
+import type {ShuffleSource} from '../screens/LibraryScreen/shuffleSource';
 import {favoritesScope, SeeAllTarget} from '../screens/HomeScreen/rowStrip';
 import {SetupScreen} from '../screens/SetupScreen';
 import {LanguagePickerScreen} from '../screens/LanguagePickerScreen';
@@ -140,6 +141,10 @@ type RouteEntry =
       subtitleStreamIndex?: number;
       /** A shuffled play order; advancing follows it and passes it on. */
       shuffleIds?: string[];
+      /** A fresh order starts when this one runs out (a library shuffle). */
+      shuffleRepeat?: boolean;
+      /** Where more of a library shuffle's order comes from. */
+      shuffleSource?: ShuffleSource;
     }
   | {route: 'liveTv'}
   | {route: 'music'; tab?: MusicTab}
@@ -357,6 +362,8 @@ export const RootNavigator = () => {
         audioStreamIndex?: number;
         subtitleStreamIndex?: number;
         shuffleIds?: string[];
+        shuffleRepeat?: boolean;
+        shuffleSource?: ShuffleSource;
       },
     ) => {
       const ticks = options?.fromStart ? 0 : item.resumePositionTicks ?? 0;
@@ -368,6 +375,8 @@ export const RootNavigator = () => {
           audioStreamIndex: options?.audioStreamIndex,
           subtitleStreamIndex: options?.subtitleStreamIndex,
           shuffleIds: options?.shuffleIds,
+          shuffleRepeat: options?.shuffleRepeat,
+          shuffleSource: options?.shuffleSource,
         });
         return;
       }
@@ -1309,7 +1318,9 @@ export const RootNavigator = () => {
           })
         }
         shuffleIds={current.shuffleIds}
-        onPlayNext={(next, {automatic}) => {
+        shuffleRepeat={current.shuffleRepeat}
+        shuffleSource={current.shuffleSource}
+        onPlayNext={(next, {automatic, shuffleIds}) => {
           if (syncPlay.isInGroup()) {
             // Every member reaches the end at once; letting each one start
             // the next item would restart it for the group once per member.
@@ -1321,7 +1332,9 @@ export const RootNavigator = () => {
           replace({
             route: 'player',
             item: next,
-            shuffleIds: current.shuffleIds,
+            shuffleIds: shuffleIds ?? current.shuffleIds,
+            shuffleRepeat: current.shuffleRepeat,
+            shuffleSource: current.shuffleSource,
             consecutiveAutoAdvances: nextAutoAdvanceCount(
               autoAdvances,
               automatic,

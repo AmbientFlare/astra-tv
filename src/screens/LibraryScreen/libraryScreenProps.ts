@@ -6,6 +6,16 @@ import type {
   LibraryInitialSort,
   LibraryScope,
 } from './libraryQuery';
+import type {ShuffleSource} from './shuffleSource';
+
+/** A shuffled run the player follows; see PlayerScreen. */
+export interface ShufflePlayOptions {
+  shuffleIds?: string[];
+  /** Starts a fresh order when this one runs out. */
+  shuffleRepeat?: boolean;
+  /** Where more of the order comes from as it runs out. */
+  shuffleSource?: ShuffleSource;
+}
 
 export interface LibraryScreenProps {
   /** The library shown; left out for a cross-library view. */
@@ -25,7 +35,10 @@ export interface LibraryScreenProps {
   onMenuVisibleChange: (visible: boolean) => void;
   onSelectItem?: (item: JellyfinMediaItem) => void;
   /** Play on a focused card: starts it without opening the details page. */
-  onPlayItem?: (item: JellyfinMediaItem, options?: PlayOptions) => void;
+  onPlayItem?: (
+    item: JellyfinMediaItem,
+    options?: PlayOptions & ShufflePlayOptions,
+  ) => void;
   /**
    * Offered Play/Pause first. Returns true when something else (music) took
    * the key, and then nothing starts.
