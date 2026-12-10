@@ -6,7 +6,13 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {Animated, StyleSheet, View, useWindowDimensions} from 'react-native';
+import {
+  Animated,
+  AppState,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import {useTVEventHandler} from '@amazon-devices/react-native-kepler';
 import {HERO_HEIGHT, RAIL_COLLAPSED} from '@astra/home-native';
 import {LoadingOrError} from '../../components/LoadingOrError';
@@ -239,6 +245,24 @@ export const HomeScreen = ({
     },
     [],
   );
+
+  // Exiting only sends the app to the background, and a relaunch resumes
+  // it; the rows start from their first titles again, as on a fresh launch.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'background') {
+        return;
+      }
+      remembered.current.clear();
+      rowScrolls.current.forEach((scroll) => scroll(0));
+      const current = focused.current;
+      const first = rows.find(({id}) => id === current?.rowId)?.items[0];
+      if (current && first) {
+        focused.current = {rowId: current.rowId, itemId: first.id};
+      }
+    });
+    return () => subscription.remove();
+  }, [rows]);
 
   const scrollToRow = useCallback((index: number) => {
     anchoredRow.current = index;

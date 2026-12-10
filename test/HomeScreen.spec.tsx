@@ -1,5 +1,5 @@
 import React, {useEffect, useRef} from 'react';
-import {Animated, Dimensions, View} from 'react-native';
+import {Animated, AppState, Dimensions, View} from 'react-native';
 import {act, fireEvent, render, waitFor} from '@testing-library/react-native';
 import type {ReactTestInstance} from 'react-test-renderer';
 import {
@@ -351,6 +351,41 @@ describe('the hero and the rows', () => {
     fireEvent(row2, 'blur');
     fireEvent(pill, 'focus');
     expect(back()).toBe(false);
+  });
+
+  it('a row starts from its first title again after the app comes back', async () => {
+    const appState = jest.mocked(AppState.addEventListener);
+    appState.mockClear();
+    const onOpenItem = jest.fn();
+    const {screen} = renderHome([film('h1')], {onOpenItem}, [
+      film('a'),
+      film('b'),
+      film('c'),
+    ]);
+    const pill = await screen.findByTestId('home-hero-more-info');
+    fireEvent(pill, 'focus');
+    press('down');
+    fireEvent(pill, 'blur');
+    const row2 = await screen.findByTestId('row-wide-latestMovies');
+    fireEvent(row2, 'focus');
+    press('right');
+    fireEvent.press(row2);
+    expect(onOpenItem).toHaveBeenLastCalledWith(
+      expect.objectContaining({id: 'b'}),
+    );
+
+    // Exiting only sends the app to the background; a relaunch resumes it.
+    const listeners = appState.mock.calls.map(
+      ([, listener]) => listener as (state: string) => void,
+    );
+    act(() => {
+      listeners.forEach((listener) => listener('background'));
+      listeners.forEach((listener) => listener('active'));
+    });
+    fireEvent.press(row2);
+    expect(onOpenItem).toHaveBeenLastCalledWith(
+      expect.objectContaining({id: 'a'}),
+    );
   });
 
   it('goes Down from the hero to Row 1 after leaving a See all tile', async () => {
