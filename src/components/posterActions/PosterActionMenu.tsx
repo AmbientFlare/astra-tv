@@ -26,6 +26,8 @@ export interface PosterAnchor {
 interface PosterActionMenuProps {
   actions: PosterAction[];
   anchor: PosterAnchor;
+  /** Where the layer holding the menu starts in the window. */
+  origin?: {x: number; y: number};
   onSelect: (id: PosterActionId) => void;
   onClose: () => void;
 }
@@ -33,6 +35,7 @@ interface PosterActionMenuProps {
 const PANEL_WIDTH = 340;
 const GAP = 16;
 const MARGIN = 24;
+const NO_OFFSET = {x: 0, y: 0};
 const ROW_HEIGHT = 56;
 const PANEL_PADDING = 16;
 /** Select key-downs closer together than this are one held press. */
@@ -45,6 +48,7 @@ const REPEAT_GAP_MS = 250;
 export const PosterActionMenu = ({
   actions,
   anchor,
+  origin = NO_OFFSET,
   onClose,
   onSelect,
 }: PosterActionMenuProps) => {
@@ -105,7 +109,7 @@ export const PosterActionMenu = ({
     <View style={styles.scrim} testID="poster-action-scrim">
       <TVFocusGuideView
         autoFocus
-        style={[styles.panel, {left, top}]}
+        style={[styles.panel, {left: left - origin.x, top: top - origin.y}]}
         testID="poster-action-menu"
         trapFocusDown
         trapFocusLeft

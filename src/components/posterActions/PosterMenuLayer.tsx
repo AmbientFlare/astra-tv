@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {AstraCardArt, cardImageUrl} from '@astra/home-native';
 import {t} from '../../i18n';
@@ -20,7 +20,43 @@ interface Props extends PosterMenuLayerProps {
 }
 
 /** The pop-up over a screen: the actions beside the card, or the version picker. */
-export const PosterMenuLayer = ({
+export const PosterMenuLayer = (props: Props) => {
+  const {menu} = props;
+  // The held card is measured in window terms; this layer starts where its
+  // screen does, which on a page beside the menu rail is not the window's
+  // edge. The probe finds that start so the pop-up lands on its card.
+  const probe = useRef<View>(null);
+  const [origin, setOrigin] = useState({x: 0, y: 0});
+  const measureOrigin = useCallback(() => {
+    probe.current?.measureInWindow?.((x, y) => {
+      if (Number.isFinite(x) && Number.isFinite(y)) {
+        setOrigin((was) => (was.x === x && was.y === y ? was : {x, y}));
+      }
+    });
+  }, []);
+  useEffect(() => {
+    if (menu) {
+      measureOrigin();
+    }
+  }, [menu, measureOrigin]);
+  const probeView = (
+    <View
+      ref={probe}
+      onLayout={measureOrigin}
+      pointerEvents="none"
+      style={styles.layer}
+      testID="poster-menu-origin"
+    />
+  );
+  return (
+    <>
+      {probeView}
+      <LayerContent {...props} origin={origin} />
+    </>
+  );
+};
+
+const LayerContent = ({
   accent,
   shape = 'poster',
   size,
@@ -34,7 +70,8 @@ export const PosterMenuLayer = ({
   onSelect,
   options,
   picker,
-}: Props) => {
+  origin,
+}: Props & {origin: {x: number; y: number}}) => {
   if (picker) {
     return (
       <VersionPicker
@@ -67,13 +104,17 @@ export const PosterMenuLayer = ({
       <PosterActionMenu
         actions={actions}
         anchor={anchor}
+        origin={origin}
         onSelect={onSelect}
         onClose={onClose}
       />
       {/* The card again, above the scrim. */}
       <View
         pointerEvents="none"
-        style={[styles.card, {left: anchor.x, top: anchor.y}]}
+        style={[
+          styles.card,
+          {left: anchor.x - origin.x, top: anchor.y - origin.y},
+        ]}
         testID="poster-menu-card">
         <AstraCardArt
           width={width}
