@@ -1,4 +1,4 @@
-import React, {useCallback, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
 import {FlashList} from '@shopify/flash-list';
 import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
@@ -37,6 +37,60 @@ interface LibraryGridProps {
 
 const keyExtractor = (item: JellyfinMediaItem) => item.id;
 
+interface CardHandlers {
+  item: JellyfinMediaItem;
+  index: number;
+  onFocus: () => void;
+  onPress: () => void;
+  onLongPress: () => void;
+}
+
+type GridHandlers = Pick<
+  LibraryGridProps,
+  'onFocusCard' | 'onPressCard' | 'onMenuCard'
+>;
+
+/**
+ * One set of handlers per card, kept for as long as the card's item is, that
+ * call whatever the screen handed over last. The screen draws again on every
+ * focus move with fresh handlers; passing those straight to the cards would
+ * redraw every card on screen each time, where only the two whose focus
+ * changed need it.
+ */
+const useCardHandlers = (
+  items: JellyfinMediaItem[],
+  handlers: GridHandlers,
+) => {
+  const latest = useRef(handlers);
+  latest.current = handlers;
+  const cache = useRef(new Map<string, CardHandlers>());
+  // Drops the cards a new list no longer has, so the cache never outgrows it.
+  useEffect(() => {
+    const ids = new Set(items.map(({id}) => id));
+    for (const id of cache.current.keys()) {
+      if (!ids.has(id)) {
+        cache.current.delete(id);
+      }
+    }
+  }, [items]);
+  return useCallback((item: JellyfinMediaItem, index: number) => {
+    const known = cache.current.get(item.id);
+    if (known && known.item === item) {
+      known.index = index;
+      return known;
+    }
+    const entry: CardHandlers = {
+      item,
+      index,
+      onFocus: () => latest.current.onFocusCard(entry.item, entry.index),
+      onPress: () => latest.current.onPressCard(entry.item),
+      onLongPress: () => latest.current.onMenuCard(entry.item),
+    };
+    cache.current.set(item.id, entry);
+    return entry;
+  }, []);
+};
+
 /** Posters or backdrops in columns, with the title and year under each. */
 export const LibraryGrid = ({
   items,
@@ -51,6 +105,11 @@ export const LibraryGrid = ({
   onEndReached,
 }: LibraryGridProps) => {
   const [width, setWidth] = useState(DEFAULT_WIDTH);
+  const handlersFor = useCardHandlers(items, {
+    onFocusCard,
+    onPressCard,
+    onMenuCard,
+  });
   const columns = GRID_COLUMNS[view];
   const shape = view === 'posters' ? 'poster' : 'landscape';
   const cardWidth = Math.floor(
@@ -102,6 +161,7 @@ export const LibraryGrid = ({
         onEndReachedThreshold={1}
         renderItem={({index, item}) => {
           const card = libraryCard(item, view);
+          const handlers = handlersFor(item, index);
           const focusRef =
             index === 0
               ? index === focusedIndex
@@ -122,9 +182,9 @@ export const LibraryGrid = ({
                 captionSize={CAPTION_SIZE}
                 focusRef={focusRef}
                 imageScale={imageScale}
-                onFocus={() => onFocusCard(item, index)}
-                onLongPress={() => onMenuCard(item)}
-                onPress={() => onPressCard(item)}
+                onFocus={handlers.onFocus}
+                onLongPress={handlers.onLongPress}
+                onPress={handlers.onPress}
                 preferredFocus={index === preferredFocusIndex}
                 testID={`media-card-${item.name}`}
                 {...card}
