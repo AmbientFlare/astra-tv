@@ -1,6 +1,11 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Linking, ScrollView, StyleSheet, View} from 'react-native';
 import {useKeepInView} from '../../components/detail/useKeepInView';
+import {
+  TrackPickers,
+  useTrackPickers,
+} from '../../components/detail/TrackPickers';
+import {useTrackChoices} from '../../components/detail/useTrackChoices';
 import {CastRow, CastPerson} from '../../components/detail/CastRow';
 import {DetailBackdrop} from '../../components/detail/DetailBackdrop';
 import {
@@ -24,12 +29,16 @@ import {castForEpisode} from './seriesModel';
 import {SeriesActions} from './SeriesActions';
 import {SeriesTop} from './SeriesTop';
 import {useSeriesData} from './useSeriesData';
+import {useStartEpisodeDetail} from './useStartEpisodeDetail';
 import {
   useFocusSeason,
   useSeriesFocus,
   useStartEpisode,
 } from './useSeriesFocus';
 import {SeriesPlayOptions, useSeriesPlayback} from './useSeriesPlayback';
+
+// Stands in for the start episode's streams until they have loaded.
+const NO_EPISODE = {id: '', name: '', type: 'Episode'} as JellyfinMediaItem;
 
 interface SeriesScreenProps {
   seriesId: string;
@@ -100,6 +109,36 @@ export const SeriesScreen = ({
     restoreFocus: focusPill,
     onFailed: showFailure,
   });
+
+  // Returns focus to the button that opened a picker.
+  const focusButton = useCallback((target: React.RefObject<any>) => {
+    const timer = setTimeout(() => target.current?.requestTVFocus?.(), 120);
+    return () => clearTimeout(timer);
+  }, []);
+  const startDetail = useStartEpisodeDetail(startEpisode, serverProfile);
+  const tracks = useTrackChoices(startDetail ?? NO_EPISODE);
+  const pickers = useTrackPickers(
+    startDetail ?? NO_EPISODE,
+    tracks,
+    focusButton,
+  );
+
+  const resume = () => {
+    if (!startEpisode) {
+      return;
+    }
+    const chosenTrack =
+      tracks.audioIndex !== undefined || tracks.subtitleIndex !== undefined;
+    // Track numbers belong to one source, so a chosen track names its
+    // source rather than trusting the server to pick the same one.
+    const mediaSourceId =
+      tracks.pickedSourceId ?? (chosenTrack ? tracks.source?.Id : undefined);
+    playback.playEpisode(startEpisode, {
+      mediaSourceId,
+      audioStreamIndex: tracks.audioIndex,
+      subtitleStreamIndex: tracks.subtitleIndex,
+    });
+  };
 
   const {run} = usePosterActions(
     {
@@ -204,9 +243,21 @@ export const SeriesScreen = ({
           seasonPlayed={seasonPlayed}
           isFavorite={!!shown.isFavorite}
           trailerUrl={shown.remoteTrailers?.[0]?.url}
+          trackButtons={
+            startDetail
+              ? {
+                  showAudio: tracks.hasAudioChoice,
+                  showSubtitles: tracks.hasSubtitles,
+                  refs: pickers.refs,
+                  onSource: () => pickers.setOpen('source'),
+                  onAudio: () => pickers.setOpen('audio'),
+                  onSubtitles: () => pickers.setOpen('subtitles'),
+                }
+              : undefined
+          }
           pillRef={pillRef}
           onFocusArea={leaveEpisodes}
-          onResume={() => startEpisode && playback.playEpisode(startEpisode)}
+          onResume={resume}
           onRandom={playback.playRandom}
           onShuffle={playback.playShuffled}
           onMarkSeason={markSeason}
@@ -265,6 +316,9 @@ export const SeriesScreen = ({
           onPick={playback.pickVersion}
           onClose={playback.closePicker}
         />
+      ) : null}
+      {startDetail ? (
+        <TrackPickers detail={startDetail} tracks={tracks} pickers={pickers} />
       ) : null}
       <PosterMenuLayer
         accent={colors.fill.accent}

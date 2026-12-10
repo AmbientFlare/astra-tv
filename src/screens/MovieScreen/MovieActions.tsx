@@ -4,6 +4,10 @@ import {t} from '../../i18n';
 import type {JellyfinMediaItem} from '../../services/jellyfin/types';
 import {ResumePill} from '../../components/detail/ResumePill';
 import {RoundButton} from '../../components/RoundButton';
+import {
+  TrackButtonId,
+  TrackButtons,
+} from '../../components/detail/TrackButtons';
 import {isLiveItem} from '../../services/jellyfin/liveTv';
 
 interface MovieActionsProps {
@@ -28,14 +32,7 @@ interface MovieActionsProps {
   onFocusArea?(): void;
 }
 
-type ButtonId =
-  | 'restart'
-  | 'watched'
-  | 'favorite'
-  | 'trailer'
-  | 'source'
-  | 'audio'
-  | 'subtitles';
+type ButtonId = 'restart' | 'watched' | 'favorite' | 'trailer' | TrackButtonId;
 
 /** The Resume pill, then the round buttons beside the movie's other actions. */
 export const MovieActions = ({
@@ -117,34 +114,16 @@ export const MovieActions = ({
             {...track('trailer')}
           />
         ) : null}
-        <RoundButton
-          icon="☰"
-          label={t('detail.source')}
-          onPress={onSource}
-          ref={sourceRef}
-          testID="movie-source-button"
-          {...track('source')}
+        <TrackButtons
+          testIDPrefix="movie"
+          showAudio={showAudio}
+          showSubtitles={showSubtitles}
+          refs={{source: sourceRef, audio: audioRef, subtitles: subtitlesRef}}
+          track={track}
+          onSource={onSource}
+          onAudio={onAudio}
+          onSubtitles={onSubtitles}
         />
-        {showAudio ? (
-          <RoundButton
-            icon="♪"
-            label={t('detail.audio')}
-            onPress={onAudio}
-            ref={audioRef}
-            testID="movie-audio-button"
-            {...track('audio')}
-          />
-        ) : null}
-        {showSubtitles ? (
-          <RoundButton
-            icon="CC"
-            label={t('detail.subtitles')}
-            onPress={onSubtitles}
-            ref={subtitlesRef}
-            testID="movie-subtitles-button"
-            {...track('subtitles')}
-          />
-        ) : null}
       </View>
     </View>
   );
