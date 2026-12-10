@@ -2,6 +2,7 @@ import React, {
   createContext,
   PropsWithChildren,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -11,6 +12,7 @@ import {Pressable, StyleSheet, View} from 'react-native';
 import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {AstraRail, RAIL_COLLAPSED, RAIL_EXPANDED} from '@astra/home-native';
 import type {AstraRailHandle} from '@astra/home-native';
+import {FocusedBackdrop} from '../components/FocusedBackdrop';
 import {formatClockTime} from '../services/jellyfin/liveTv';
 import {colors} from '../theme';
 import type {RailItem} from './railItems';
@@ -20,6 +22,12 @@ export interface ShellContextValue {
   focusRail(): void;
   /** What the rail calls to hand focus back to the content. */
   registerContentReturn(fn: () => void): () => void;
+  /**
+   * The page's backdrop, drawn by the shell across the whole screen: the
+   * page itself sits in a box beside the rail. Null while the page has no
+   * picture; undefined when no page wants one.
+   */
+  setBackdrop?(url: string | null | undefined): void;
 }
 
 const noop = () => undefined;
@@ -28,6 +36,19 @@ export const ShellContext = createContext<ShellContextValue>({
   focusRail: noop,
   registerContentReturn: () => noop,
 });
+
+/**
+ * Hands a page's backdrop to the shell. True when the shell draws it; a
+ * page shown outside the shell draws its own.
+ */
+export const useShellBackdrop = (url: string | null | undefined) => {
+  const {setBackdrop} = useContext(ShellContext);
+  useEffect(() => {
+    setBackdrop?.(url ?? null);
+  }, [setBackdrop, url]);
+  useEffect(() => () => setBackdrop?.(undefined), [setBackdrop]);
+  return setBackdrop !== undefined;
+};
 
 /** The safe zone, in dp. */
 export const SAFE_X = 24;
@@ -78,6 +99,7 @@ export const AppShell = ({
   const [expanded, setExpanded] = useState(false);
   const [foldOpen, setFoldOpen] = useState(sessionFoldOpen);
   const [clockText, setClockText] = useState('');
+  const [backdrop, setBackdrop] = useState<string | null | undefined>();
   const railExpanded = useRef(false);
   const lastRailBack = useRef(-Infinity);
 
@@ -157,13 +179,22 @@ export const AppShell = ({
           }
         };
       },
+      setBackdrop,
     }),
     [],
   );
 
   return (
     <ShellContext.Provider value={value}>
-      <View style={styles.root}>
+      <View style={styles.root} testID="app-shell">
+        {backdrop !== undefined ? (
+          <View
+            pointerEvents="none"
+            style={styles.backdrop}
+            testID="shell-backdrop">
+            <FocusedBackdrop imageUrl={backdrop} blurRadius={12} darken />
+          </View>
+        ) : null}
         <TVFocusGuideView
           ref={content}
           autoFocus
@@ -206,6 +237,10 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: SAFE_X,
     paddingVertical: SAFE_Y,
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: colors.surface.screen,
   },
   content: {flex: 1},
   besideRail: {marginLeft: RAIL_COLLAPSED + CONTENT_GAP},

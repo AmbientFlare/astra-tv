@@ -13,6 +13,7 @@ import {
   resetLibrarySessions,
 } from '../src/screens/LibraryScreen';
 import {getItemsPage, JellyfinMediaItem} from '../src/services/jellyfin';
+import {ShellContext} from '../src/navigation/AppShell';
 import {ServerProfile} from '../src/services/storage';
 
 jest.mock('@amazon-devices/react-native-kepler', () => {
@@ -171,6 +172,33 @@ const renderLibrary = async (props: {onPlayItem?: () => void} = {}) => {
 };
 
 describe('LibraryScreen layout', () => {
+  it('beside the rail, hands its backdrop to the shell to draw full screen', async () => {
+    const setBackdrop = jest.fn();
+    const screen = render(
+      <ShellContext.Provider
+        value={{
+          focusRail: jest.fn(),
+          registerContentReturn: () => jest.fn(),
+          setBackdrop,
+        }}>
+        <Harness />
+      </ShellContext.Provider>,
+    );
+    await settle();
+    expect(setBackdrop).toHaveBeenCalled();
+    // No second, inset copy of the picture, and no fill hiding the shell's.
+    expect(screen.queryByTestId('backdrop-overlay')).toBeNull();
+    const root = StyleSheet.flatten(
+      screen.getByTestId('library-screen').props.style,
+    );
+    expect(root.backgroundColor).toBeUndefined();
+  });
+
+  it('draws its own backdrop when shown outside the shell', async () => {
+    const screen = await renderLibrary();
+    expect(screen.getByTestId('backdrop-overlay')).toBeTruthy();
+  });
+
   it('a title copied in from another server shows once', async () => {
     const copy = (id: string, locationType?: string) =>
       ({

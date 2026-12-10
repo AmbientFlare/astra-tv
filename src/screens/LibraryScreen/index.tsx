@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {FocusedBackdrop} from '../../components/FocusedBackdrop';
+import {useShellBackdrop} from '../../navigation/AppShell';
 import {PosterMenuLayer} from '../../components/posterActions/PosterMenuLayer';
 import {usePosterMenu} from '../../components/posterActions/usePosterMenu';
 import type {JellyfinLibrary, JellyfinMediaItem} from '../../services/jellyfin';
@@ -291,13 +292,21 @@ export const LibraryScreen = ({
     mountedRef,
   });
 
+  // Beside the rail the shell draws the picture across the whole screen;
+  // drawn here it would stop at the page's edge, short of the rail.
+  const shellBackdrop = useShellBackdrop(backdropUrl);
+
   const narrowed =
     Boolean(searchTerm) || activeFilterCount(applied.filters) > 0;
   const total = Math.max(totalCount, itemsStartIndex + items.length);
 
   return (
-    <View style={styles.screen} testID="library-screen">
-      <FocusedBackdrop imageUrl={backdropUrl} blurRadius={12} darken />
+    <View
+      style={[styles.screen, !shellBackdrop && styles.opaque]}
+      testID="library-screen">
+      {shellBackdrop ? null : (
+        <FocusedBackdrop imageUrl={backdropUrl} blurRadius={12} darken />
+      )}
       <LibraryPills
         searchActive={Boolean(searchTerm)}
         filterCount={activeFilterCount(libraryFilters)}
@@ -382,11 +391,11 @@ export const LibraryScreen = ({
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: colors.surface.screen,
     paddingLeft: 42,
     paddingRight: 20,
     paddingTop: 16,
   },
+  opaque: {backgroundColor: colors.surface.screen},
   body: {flex: 1, flexDirection: 'row', marginTop: 8},
   count: {
     bottom: 6,
