@@ -271,16 +271,17 @@ export const upsertServerProfile = async (
   ]);
 };
 
-export const getLastUsedServerProfile =
-  async (): Promise<ServerProfile | null> => {
-    const profiles = await readServerProfiles();
+/** The signed-in profile used most recently, from profiles already read. */
+export const lastUsedServerProfile = (
+  profiles: ServerProfile[],
+): ServerProfile | null =>
+  profiles
+    .filter((profile) => profile.accessToken)
+    .sort((left, right) => right.lastUsed - left.lastUsed)[0] ?? null;
 
-    return (
-      profiles
-        .filter((profile) => profile.accessToken)
-        .sort((left, right) => right.lastUsed - left.lastUsed)[0] ?? null
-    );
-  };
+export const getLastUsedServerProfile =
+  async (): Promise<ServerProfile | null> =>
+    lastUsedServerProfile(await readServerProfiles());
 
 const parseAppState = (rawState: string | null): AppStateConfig => {
   if (!rawState) {

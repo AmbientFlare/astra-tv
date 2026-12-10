@@ -66,9 +66,7 @@ import {
 } from '../services/jellyfin';
 import {
   defaultUserPreferences,
-  getLastUsedServerProfile,
-  getUserPreferences,
-  readServerProfiles,
+  lastUsedServerProfile,
   ServerProfile,
   shouldShowSupportCard,
   upsertServerProfile,
@@ -82,13 +80,9 @@ import {
 } from '../services/serverCapabilities';
 import {defaultServerCapabilities} from '../services/serverCapabilities/defaults';
 import type {ServerCapabilities} from '../services/serverCapabilities/types';
-import {
-  getLocale,
-  readStoredLocale,
-  setActiveLocale,
-  t,
-  useChangeLanguage,
-} from '../i18n';
+import {getLocale, setActiveLocale, t, useChangeLanguage} from '../i18n';
+import {takeLaunchReads} from '../services/startup/launchReads';
+import {afterLaunch} from '../services/startup/afterLaunch';
 import {ConnectionNotice} from '../components/ConnectionNotice';
 import {useConnectionLoss} from '../services/network/connection';
 import {accentHex, colors} from '../theme';
@@ -259,6 +253,8 @@ export const RootNavigator = () => {
 
   // A previous run that was ended mid-film left its session open on the
   // server, which keeps that transcode until it hears the session stopped.
+  // Not urgent, so it waits until the launch has drawn rather than adding a
+  // read and a request to Home's.
   const leftoverServerUrl = serverProfile?.serverUrl;
   const leftoverAccessToken = serverProfile?.accessToken;
   const leftoverUserId = serverProfile?.userId;
@@ -266,19 +262,21 @@ export const RootNavigator = () => {
     if (!leftoverServerUrl || !leftoverAccessToken || !leftoverUserId) {
       return;
     }
-    closeLeftoverSession(
-      {serverUrl: leftoverServerUrl, userId: leftoverUserId},
-      (report) =>
-        reportPlaybackStopped(leftoverServerUrl, leftoverAccessToken, report),
-    )
-      .then((closed) => {
-        if (closed) {
-          trace('report.leftover', 'closed a session left open');
-        }
-      })
-      .catch(() => {
-        // Server unreachable: the note is kept and tried at the next launch.
-      });
+    afterLaunch(() => {
+      closeLeftoverSession(
+        {serverUrl: leftoverServerUrl, userId: leftoverUserId},
+        (report) =>
+          reportPlaybackStopped(leftoverServerUrl, leftoverAccessToken, report),
+      )
+        .then((closed) => {
+          if (closed) {
+            trace('report.leftover', 'closed a session left open');
+          }
+        })
+        .catch(() => {
+          // Server unreachable: the note is kept and tried at the next launch.
+        });
+    });
   }, [leftoverAccessToken, leftoverServerUrl, leftoverUserId]);
 
   const dismissNotice = useCallback(() => {
@@ -843,14 +841,17 @@ export const RootNavigator = () => {
     let mounted = true;
 
     const bootstrap = async () => {
-      const profiles = await readServerProfiles();
-      const storedLocale = await readStoredLocale();
-      const savedPreferences = await getUserPreferences().catch(
-        () => defaultUserPreferences,
-      );
+      // Read together, usually already started by Boot; the last-used profile
+      // comes from the same read of the saved servers.
+      const reads = takeLaunchReads();
+      const [profiles, storedLocale, savedPreferences] = await Promise.all([
+        reads.profiles,
+        reads.storedLocale,
+        reads.preferences.catch(() => defaultUserPreferences),
+      ]);
       const lastUsedProfile =
         savedPreferences.autoSignIn === 'mostRecent'
-          ? await getLastUsedServerProfile()
+          ? lastUsedServerProfile(profiles)
           : null;
       if (!mounted) {
         return;

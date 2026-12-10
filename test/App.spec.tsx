@@ -5,6 +5,8 @@ import * as React from 'react';
 import {App} from '../src/App';
 import {SearchScreen} from '../src/screens/SearchScreen';
 import {onMemoryTrim} from '../src/services/memoryTrim';
+import {closeLeftoverSession} from '../src/services/playbackSession/openSession';
+import {startDiagnostics} from '../src/services/startup/diagnostics';
 import {checkAstraProReceipt} from '../src/services/iap';
 import {
   getItems,
@@ -345,6 +347,8 @@ jest.mock('../src/services/storage', () => ({
     subtitleMode: 'default',
   })),
   incrementLaunchCount: jest.fn(async () => 1),
+  lastUsedServerProfile: jest.requireActual('../src/services/storage')
+    .lastUsedServerProfile,
   readPlaybackPreferences: jest.fn(async () => ({
     hlsSegmentLengthSeconds: 0,
     maxAudioChannels: 6,
@@ -406,9 +410,28 @@ jest.mock('../src/services/serverCapabilities', () => ({
   serverCapabilityKey: (url: string) => url,
 }));
 
+// Work held back until the launch has drawn is collected here and run only by
+// the tests that ask; telemetry and the capability probes never run.
+const mockDeferred: Array<() => void> = [];
+jest.mock('../src/services/startup/afterLaunch', () => ({
+  afterLaunch: (task: () => void) => {
+    mockDeferred.push(task);
+    return () => undefined;
+  },
+  markLaunchSettled: jest.fn(),
+}));
+jest.mock('../src/services/startup/diagnostics', () => ({
+  startDiagnostics: jest.fn(),
+}));
+jest.mock('../src/services/playbackSession/openSession', () => ({
+  ...jest.requireActual('../src/services/playbackSession/openSession'),
+  closeLeftoverSession: jest.fn(async () => false),
+}));
+
 describe('App', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockDeferred.length = 0;
     mockHardwareBackPressHandler = undefined;
     // clearAllMocks resets calls but not implementations, so a test that makes
     // the notice unacknowledged would otherwise leak into the next one and
@@ -491,6 +514,63 @@ describe('App', () => {
       expect(screen.getByTestId('setup-screen')).toBeTruthy(),
     );
     expect(readServerProfiles).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for the saved servers, language and settings together at launch', async () => {
+    let release!: (profiles: never[]) => void;
+    (readServerProfiles as jest.Mock).mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    const screen = render(<App />);
+    // The language and settings are requested while the servers are still
+    // being read, not after.
+    await waitFor(() => expect(readStoredLocale).toHaveBeenCalledTimes(1));
+    expect(getUserPreferences).toHaveBeenCalled();
+    await act(async () => release([]));
+    await waitFor(() =>
+      expect(screen.getByTestId('setup-screen')).toBeTruthy(),
+    );
+  });
+
+  it('reads the saved servers once to sign in the last used profile', async () => {
+    const serverProfile = {
+      accessToken: 'test-token',
+      id: 'test-server',
+      lastUsed: 1,
+      name: 'Test Server',
+      serverUrl: 'http://server.local',
+      userId: 'user-1',
+    };
+    (readServerProfiles as jest.Mock).mockResolvedValueOnce([serverProfile]);
+    const screen = render(<App />);
+    await waitFor(() => expect(screen.getByTestId('home-screen')).toBeTruthy());
+    expect(readServerProfiles).toHaveBeenCalledTimes(1);
+    expect(getLastUsedServerProfile).not.toHaveBeenCalled();
+  });
+
+  it('closes a session left open by the last run only after the launch', async () => {
+    const serverProfile = {
+      accessToken: 'test-token',
+      id: 'test-server',
+      lastUsed: 1,
+      name: 'Test Server',
+      serverUrl: 'http://server.local',
+      userId: 'user-1',
+    };
+    (readServerProfiles as jest.Mock).mockResolvedValueOnce([serverProfile]);
+    const screen = render(<App />);
+    await waitFor(() => expect(screen.getByTestId('home-screen')).toBeTruthy());
+    expect(closeLeftoverSession).not.toHaveBeenCalled();
+    expect(startDiagnostics).not.toHaveBeenCalled();
+
+    act(() => mockDeferred.splice(0).forEach((run) => run()));
+    expect(closeLeftoverSession).toHaveBeenCalledWith(
+      {serverUrl: 'http://server.local', userId: 'user-1'},
+      expect.any(Function),
+    );
+    expect(startDiagnostics).toHaveBeenCalledTimes(1);
   });
 
   it('asks for a language on first run and then shows setup in it', async () => {
