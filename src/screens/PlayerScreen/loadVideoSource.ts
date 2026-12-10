@@ -38,6 +38,18 @@ interface LoadVideoSourceOptions {
   >;
 }
 
+const streamEngine = () => import('../../w3cmedia/shakaplayer/ShakaPlayer');
+
+/**
+ * Starts loading the stream engine without waiting for it. The first start
+ * after launch evaluates the whole Shaka bundle; begun while the player and
+ * PlaybackInfo are still in flight, that work overlaps the wait for them
+ * instead of following it.
+ */
+export const preloadStreamEngine = () => {
+  streamEngine().catch(() => undefined);
+};
+
 /**
  * Points a video element at a resolved stream: a plain file goes straight to
  * the element, an HLS or DASH stream goes through a new Shaka player. Any
@@ -73,7 +85,7 @@ export const loadVideoSource = async (
     return;
   }
 
-  const {ShakaPlayer} = await import('../../w3cmedia/shakaplayer/ShakaPlayer');
+  const {ShakaPlayer} = await streamEngine();
   context?.assertCurrent();
   const sequenceMode =
     shouldUseHlsSequenceMode(stream.outputContainer) ||

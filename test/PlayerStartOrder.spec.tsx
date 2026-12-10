@@ -11,6 +11,9 @@ const deferred = <T,>() => {
   return {promise, resolve, reject};
 };
 const mockVideos: any[] = [];
+// Set by the Shaka module factory, which only runs the first time the player
+// asks for the stream engine.
+let mockEngineLoaded = false;
 let mockLoadGate: Promise<void> | undefined;
 let mockInitialize: () => Promise<void> = async () => undefined;
 const mockManager = {
@@ -111,6 +114,7 @@ jest.mock('../src/services/jellyfin', () => ({
   sanitizeUrlForLog: () => 'redacted',
 }));
 jest.mock('../src/w3cmedia/shakaplayer/ShakaPlayer', () => {
+  mockEngineLoaded = true;
   return {
     ShakaPlayer: jest.fn().mockImplementation(() => ({
       load: jest.fn(() => mockLoadGate ?? Promise.resolve()),
@@ -210,6 +214,22 @@ describe('PlayerScreen start order', () => {
     (getServerCapabilities as jest.Mock).mockResolvedValue(
       defaultServerCapabilities,
     );
+  });
+
+  // First in the file: the module factory only runs once per file.
+  it('loads the stream engine while the stream is still being asked for', async () => {
+    const answer = deferred<any>();
+    (getStreamUrl as jest.Mock).mockReturnValue(answer.promise);
+    expect(mockEngineLoaded).toBe(false);
+    const view = mount();
+    const started = await beginStart(view);
+    const requested = (getStreamUrl as jest.Mock).mock.calls.length;
+    const loadedWhileWaiting = mockEngineLoaded;
+    answer.resolve(stream);
+    await finish(started);
+    view.unmount();
+    expect(requested).toBe(1);
+    expect(loadedWhileWaiting).toBe(true);
   });
 
   it('asks for the stream while the video player is still initializing', async () => {

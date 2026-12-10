@@ -159,7 +159,10 @@ import {usePlaybackDiagnostics} from './usePlaybackDiagnostics';
 import {usePlaybackPreferences} from './usePlaybackPreferences';
 import {useServerTranscodeCapability} from './useServerTranscodeCapability';
 import {attachPlaybackEvents as listenToPlaybackEvents} from './attachPlaybackEvents';
-import {loadVideoSource as loadSourceIntoVideo} from './loadVideoSource';
+import {
+  loadVideoSource as loadSourceIntoVideo,
+  preloadStreamEngine,
+} from './loadVideoSource';
 import {
   ControlsBar,
   CreditsPrompt,
@@ -1886,6 +1889,7 @@ export const PlayerScreen = ({
               : readVersionPick(item.id)
                   .catch(() => undefined)
                   .then((pick) => rememberedSourceFor(item, pick)));
+          preloadStreamEngine();
           const [video, stream] = await settleTogether(
             [playerReady, loadStream(targetTicks, context, sourceId)] as const,
             (failed) => {
