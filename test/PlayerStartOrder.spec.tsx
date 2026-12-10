@@ -124,7 +124,12 @@ jest.mock('../src/w3cmedia/shakaplayer/ShakaPlayer', () => {
 
 import {PlayerScreen} from '../src/screens/PlayerScreen';
 import {readSeriesTrackPick, readVersionPick} from '../src/services/storage';
-import {canServerTranscodeVideo, getStreamUrl} from '../src/services/jellyfin';
+import {
+  canServerTranscodeVideo,
+  getStreamUrl,
+  reportPlaybackStart,
+} from '../src/services/jellyfin';
+import {closeLiveStream} from '../src/services/jellyfin/liveTv';
 import {
   defaultServerCapabilities,
   getServerCapabilities,
@@ -206,6 +211,23 @@ describe('PlayerScreen start order', () => {
     );
   });
 
+  it('asks for the stream while the video player is still initializing', async () => {
+    const initialized = deferred<void>();
+    mockInitialize = () => initialized.promise;
+    const view = mount();
+    const started = await beginStart(view);
+    expect(mockVideos[0].initialize).toHaveBeenCalled();
+    expect(getStreamUrl).toHaveBeenCalledTimes(1);
+    // Nothing is loaded into a player that is not ready yet.
+    expect(mockVideos[0].setSurfaceHandle).not.toHaveBeenCalled();
+    initialized.resolve();
+    await finish(started);
+    expect(mockVideos[0].setSurfaceHandle).toHaveBeenCalledWith('surface');
+    expect(reportPlaybackStart).toHaveBeenCalledTimes(1);
+    expect(view.queryByTestId('player-startup-retry')).toBeNull();
+    view.unmount();
+  });
+
   it('reads the remembered version and the series track pick together', async () => {
     const versionPick = deferred<string | undefined>();
     (readVersionPick as jest.Mock).mockReturnValue(versionPick.promise);
@@ -243,6 +265,36 @@ describe('PlayerScreen start order', () => {
     expect((getStreamUrl as jest.Mock).mock.calls[0][5].forceTranscode).toBe(
       false,
     );
+    view.unmount();
+  });
+
+  it('closes a live stream the request opened when the player fails to start', async () => {
+    const answer = deferred<any>();
+    (getStreamUrl as jest.Mock).mockImplementation(
+      (_server, _token, _id, _user, _ticks, options) => {
+        options.onLiveStreamOpened?.('live-1');
+        return answer.promise;
+      },
+    );
+    mockInitialize = async () => {
+      throw new Error('decoder unavailable');
+    };
+    const channel = {
+      id: 'channel-1',
+      name: 'Sample Channel',
+      type: 'TvChannel',
+    };
+    const view = mount(channel, 'user-1');
+    const started = await beginStart(view);
+    // The failure waits for the stream request rather than releasing under it.
+    expect(closeLiveStream).not.toHaveBeenCalled();
+    answer.resolve({...stream, itemId: channel.id, liveStreamId: 'live-1'});
+    await finish(started);
+    expect(closeLiveStream).toHaveBeenCalledWith(
+      expect.objectContaining({serverUrl: 'https://server'}),
+      'live-1',
+    );
+    expect(reportPlaybackStart).not.toHaveBeenCalled();
     view.unmount();
   });
 });

@@ -172,6 +172,7 @@ import type {PlayerRefs} from './playerRefs';
 import {releaseNativePlayer} from './releaseNativePlayer';
 import {closeOutSessionTelemetry, emitStreamDecision} from './sessionTelemetry';
 import {usePlaybackWatchdog} from './usePlaybackWatchdog';
+import {settleTogether} from './settleTogether';
 import {rememberedSourceFor} from './versionPick';
 
 /** Pause before restarting after a restart that failed to start. */
@@ -1852,19 +1853,26 @@ export const PlayerScreen = ({
           mediaTimelineOffsetSeconds.current = 0;
           pendingAdaptiveResumeSeconds.current = null;
           applyPosition(target);
+          // The native player and the stream request do not depend on each
+          // other, so the server answers PlaybackInfo while the decoder
+          // starts. Both settle before anything goes on, or fails, as when
+          // one followed the other.
           startStage = 'player';
-          const video = await createFreshVideoPlayer(context);
-          context.assertCurrent();
-          trace(
-            'session.start',
-            'generation=' +
-              context.generation +
-              ' reason=' +
-              reason +
-              ' position=' +
-              target.toFixed(1),
+          const playerReady = createFreshVideoPlayer(context).then(
+            (created) => {
+              context.assertCurrent();
+              trace(
+                'session.start',
+                'generation=' +
+                  context.generation +
+                  ' reason=' +
+                  reason +
+                  ' position=' +
+                  target.toFixed(1),
+              );
+              return created;
+            },
           );
-          startStage = 'stream';
           // A reload keeps the source the server named; the first load opens
           // the chosen version, else the one remembered for this title.
           const sourceId =
@@ -1875,7 +1883,12 @@ export const PlayerScreen = ({
               : readVersionPick(item.id)
                   .catch(() => undefined)
                   .then((pick) => rememberedSourceFor(item, pick)));
-          const stream = await loadStream(targetTicks, context, sourceId);
+          const [video, stream] = await settleTogether(
+            [playerReady, loadStream(targetTicks, context, sourceId)] as const,
+            (failed) => {
+              startStage = failed === 0 ? 'player' : 'stream';
+            },
+          );
           context.assertCurrent();
 
           const previousReports = reportBarrier.current;
