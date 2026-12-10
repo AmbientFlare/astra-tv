@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {FocusedBackdrop} from '../../components/FocusedBackdrop';
 import {useShellBackdrop} from '../../navigation/AppShell';
@@ -12,26 +12,16 @@ import {GRID_COLUMNS, menuCardSize} from './libraryCard';
 import {LibraryGrid, LibraryStatus} from './LibraryGrid';
 import {LibraryPanels} from './LibraryPanels';
 import {LibraryPills, type LibraryPanelId} from './LibraryPills';
-import {
-  activeFilterCount,
-  EMPTY_FILTERS,
-  initialLibraryState,
-  sameEntryState,
-  sessionKey,
-  type LibraryFilters,
-  type LibrarySort,
-  type LibraryView,
-} from './libraryQuery';
+import {activeFilterCount, EMPTY_FILTERS} from './libraryQuery';
 import type {LibraryScreenProps} from './libraryScreenProps';
-import {librarySessions} from './librarySessions';
 import {useAlphaIndex} from './useAlphaIndex';
 import {useCardFocus} from './useCardFocus';
-import {useDebouncedValue} from './useDebouncedValue';
 import {useFilterValues} from './useFilterValues';
 import {useFocusHandoff} from './useFocusHandoff';
 import {useLibraryDetails} from './useLibraryDetails';
 import {useLibraryItems} from './useLibraryItems';
 import {useLibraryKeys} from './useLibraryKeys';
+import {useLibraryQueryState} from './useLibraryQueryState';
 import {useLibrarySearch} from './useLibrarySearch';
 import {useLibraryShuffle} from './useLibraryShuffle';
 import {LoadingOrError} from '../../components/LoadingOrError';
@@ -44,9 +34,6 @@ export {
   resetLibrarySessions,
 } from './librarySessions';
 export {libraryBrowseScope} from './libraryScope';
-
-/** Pause after the last sort or filter change before the grid reloads. */
-const QUERY_DEBOUNCE_MS = 300;
 
 const NO_IDS: string[] = [];
 const NO_LIBRARIES: JellyfinLibrary[] = [];
@@ -66,42 +53,19 @@ export const LibraryScreen = ({
   onTransportKey,
   serverProfile,
 }: LibraryScreenProps) => {
-  // Populated when this library has been browsed already in this run of the
-  // app; the screen then opens on the grid the user left instead of a
-  // spinner. `key={libraryId}` in the navigator guarantees a remount per
-  // library, so this is read once and stays the right session for this mount.
-  //
-  // An entry point that names a sort or filter the session was not left on
-  // opens a new list: the remembered grid was ordered another way.
-  const sessionId = sessionKey(libraryId, scope);
-  const entry = useRef(
-    (() => {
-      const session = librarySessions.get(sessionId);
-      const state = initialLibraryState(session, initialSort, initialFilters);
-      return {
-        state,
-        session:
-          session && sameEntryState(session, state) ? session : undefined,
-      };
-    })(),
-  ).current;
-  const restored = entry.session;
-
-  // What the panels show, as it is changed. The grid follows once the changes
-  // stop: see `applied`.
-  const [sortBy, setSortBy] = useState<LibrarySort>(entry.state.sortBy);
-  const [sortDescending, setSortDescending] = useState(
-    entry.state.sortDescending,
-  );
-  const [libraryFilters, setLibraryFilters] = useState<LibraryFilters>(
-    entry.state.filters,
-  );
-  const [view, setView] = useState<LibraryView>(restored?.view ?? 'posters');
-  const query = useMemo(
-    () => ({sortBy, sortDescending, filters: libraryFilters}),
-    [sortBy, sortDescending, libraryFilters],
-  );
-  const applied = useDebouncedValue(query, QUERY_DEBOUNCE_MS);
+  const {
+    sessionId,
+    restored,
+    sortBy,
+    setSortBy,
+    sortDescending,
+    setSortDescending,
+    libraryFilters,
+    setLibraryFilters,
+    view,
+    setView,
+    applied,
+  } = useLibraryQueryState({libraryId, scope, initialSort, initialFilters});
 
   const search = useLibrarySearch(restored?.searchTerm ?? '');
   const searchTerm = search.term;
