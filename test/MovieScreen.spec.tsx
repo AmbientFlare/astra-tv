@@ -303,7 +303,9 @@ describe('MovieScreen', () => {
     await act(async () => {
       fireEvent.press(screen.getByTestId('resume-pill'));
     });
+    // Track numbers belong to one source, so the play names that source too.
     expect(onPlay).toHaveBeenCalledWith(expect.objectContaining({id: 'm1'}), {
+      mediaSourceId: 'v1',
       audioStreamIndex: 2,
     });
 
@@ -339,6 +341,7 @@ describe('MovieScreen', () => {
       fireEvent.press(screen.getByTestId('resume-pill'));
     });
     expect(onPlay).toHaveBeenCalledWith(expect.objectContaining({id: 'm1'}), {
+      mediaSourceId: 'v1',
       subtitleStreamIndex: -1,
     });
   });
@@ -385,6 +388,7 @@ describe('MovieScreen', () => {
       fireEvent.press(screen.getByTestId('movie-restart-button'));
     });
     expect(onPlay).toHaveBeenCalledWith(expect.objectContaining({id: 'm1'}), {
+      mediaSourceId: 'v1',
       audioStreamIndex: 2,
       fromStart: true,
     });

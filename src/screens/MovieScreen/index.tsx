@@ -87,8 +87,14 @@ export const MovieScreen = ({
   const play = useCallback(
     async (fromStart: boolean) => {
       const stored = await readVersionPick(detail.id).catch(() => undefined);
+      const chosenTrack =
+        tracks.audioIndex !== undefined || tracks.subtitleIndex !== undefined;
+      // Track numbers belong to one source, so a chosen track names its
+      // source rather than trusting the server to pick the same one.
       const mediaSourceId =
-        tracks.pickedSourceId ?? rememberedSourceFor(detail, stored);
+        tracks.pickedSourceId ??
+        rememberedSourceFor(detail, stored) ??
+        (chosenTrack ? tracks.source?.Id : undefined);
       if (stored && !mediaSourceId) {
         // The movie no longer has that version; let the default play.
         await clearVersionPick(detail.id).catch(() => undefined);
@@ -108,6 +114,7 @@ export const MovieScreen = ({
       detail,
       onPlay,
       tracks.pickedSourceId,
+      tracks.source,
       tracks.audioIndex,
       tracks.subtitleIndex,
     ],
