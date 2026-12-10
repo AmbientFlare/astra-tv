@@ -105,6 +105,9 @@ export const usePerson = ({
   const mountedRef = useRef(true);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refreshedRef = useRef<string | null>(null);
+  // Only the latest load lands: a retry, or the library list changing, can
+  // start one while an older one is still out.
+  const requestRef = useRef(0);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -160,6 +163,8 @@ export const usePerson = ({
   );
 
   const load = useCallback(async () => {
+    const request = ++requestRef.current;
+    const current = () => mountedRef.current && requestRef.current === request;
     if (timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
@@ -185,7 +190,7 @@ export const usePerson = ({
             ),
         ),
       ]);
-      if (!mountedRef.current) {
+      if (!current()) {
         return;
       }
       setPerson(personResult);
@@ -193,7 +198,7 @@ export const usePerson = ({
       setState('ready');
       refreshOnce(personResult);
     } catch {
-      if (mountedRef.current) {
+      if (current()) {
         setState('error');
       }
     }

@@ -181,6 +181,64 @@ describe('usePerson', () => {
     expect(hook.result.current.state).toBe('ready');
   });
 
+  it('an older, slower load never overwrites a newer one', async () => {
+    mockPerson.mockResolvedValue(person({overview: 'x'}));
+    let releaseOld: (items: JellyfinMediaItem[]) => void = () => undefined;
+    mockTitles
+      .mockReturnValueOnce(
+        new Promise<JellyfinMediaItem[]>((resolve) => {
+          releaseOld = resolve;
+        }),
+      )
+      .mockResolvedValue([title('visible')]);
+    const none: string[] = [];
+    const hidden = ['lib-b'];
+    const hook = renderHook(
+      ({hiddenIds}: {hiddenIds: string[]}) =>
+        usePerson({
+          hiddenLibraryIds: hiddenIds,
+          libraries,
+          personId: 'p1',
+          personName: 'Ada Example',
+          serverProfile: profile,
+        }),
+      {initialProps: {hiddenIds: none}},
+    );
+    await flush();
+
+    // A library is hidden while the first, unscoped load is still out.
+    hook.rerender({hiddenIds: hidden});
+    await flush();
+    expect(hook.result.current.titles.map((t) => t.id)).toEqual(['visible']);
+
+    await act(async () => releaseOld([title('visible'), title('secret')]));
+    await flush();
+    expect(hook.result.current.titles.map((t) => t.id)).toEqual(['visible']);
+    expect(hook.result.current.state).toBe('ready');
+  });
+
+  it('a retry is not undone by the load it replaced', async () => {
+    let failOld: (error: Error) => void = () => undefined;
+    mockPerson
+      .mockReturnValueOnce(
+        new Promise<JellyfinPerson>((_resolve, reject) => {
+          failOld = reject;
+        }),
+      )
+      .mockResolvedValue(person({overview: 'Back.'}));
+    const hook = render();
+    await flush();
+    await act(async () => {
+      hook.result.current.retry();
+    });
+    await flush();
+    expect(hook.result.current.state).toBe('ready');
+
+    await act(async () => failOld(new Error('down')));
+    await flush();
+    expect(hook.result.current.state).toBe('ready');
+  });
+
   it('hidden-library titles are left out', async () => {
     mockPerson.mockResolvedValue(person({overview: 'x'}));
     mockTitles.mockImplementation(async (_s, _t, _u, _p, parentId?: string) =>
