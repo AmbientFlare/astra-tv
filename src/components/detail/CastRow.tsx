@@ -1,6 +1,5 @@
 import React, {useState} from 'react';
 import {
-  Image,
   LayoutChangeEvent,
   ScrollView,
   StyleSheet,
@@ -11,12 +10,13 @@ import {AstraPressTarget} from '@astra/home-native';
 import {t} from '../../i18n';
 import type {JellyfinMediaItem} from '../../services/jellyfin/types';
 import {colors} from '../../theme';
-import {initials} from './initials';
+import {PersonPhoto, ringSize} from './PersonPhoto';
 
 export type CastPerson = NonNullable<JellyfinMediaItem['people']>[number];
 
 const MAX_PEOPLE = 20;
 const PHOTO = 52;
+const RING = ringSize(PHOTO);
 
 const typeOf = (person: CastPerson) =>
   (person.type ?? person.Type ?? '').toLowerCase();
@@ -80,21 +80,20 @@ const CastCard = ({
       onPress={() => onSelectPerson(person)}
       style={styles.card}
       testID={`cast-card-${key}`}>
-      <View style={[styles.photo, focused ? styles.photoFocused : null]}>
-        {person.imageUrl ? (
-          <Image
-            resizeMode="cover"
-            source={{uri: person.imageUrl}}
-            style={styles.image}
-            testID={`cast-photo-${key}`}
-          />
-        ) : (
-          <Text style={styles.initials} testID={`cast-initials-${key}`}>
-            {initials(name)}
-          </Text>
-        )}
-      </View>
-      <Text numberOfLines={1} style={styles.name}>
+      <PersonPhoto
+        focused={focused}
+        imageUrl={person.imageUrl}
+        name={name}
+        size={PHOTO}
+        testIDs={{
+          ring: `cast-ring-${key}`,
+          photo: `cast-photo-${key}`,
+          initials: `cast-initials-${key}`,
+        }}
+      />
+      <Text
+        numberOfLines={1}
+        style={[styles.name, focused ? styles.nameFocused : null]}>
         {name}
       </Text>
       {role ? (
@@ -140,22 +139,8 @@ export const CastRow = ({
 const styles = StyleSheet.create({
   row: {gap: 4},
   heading: {color: colors.text.primary, fontSize: 13, fontWeight: '700'},
-  list: {gap: 14, paddingVertical: 4},
-  card: {width: PHOTO},
-  photo: {
-    alignItems: 'center',
-    backgroundColor: colors.surface.initials,
-    borderColor: colors.border.screen,
-    borderRadius: PHOTO / 2,
-    borderWidth: 2,
-    height: PHOTO,
-    justifyContent: 'center',
-    overflow: 'hidden',
-    width: PHOTO,
-  },
-  photoFocused: {borderColor: colors.border.focus},
-  image: {height: PHOTO, width: PHOTO},
-  initials: {color: colors.text.secondary, fontSize: 16, fontWeight: '700'},
+  list: {gap: 6, paddingVertical: 2},
+  card: {alignItems: 'center', width: RING + 4},
   name: {
     color: colors.text.primary,
     fontSize: 10,
@@ -163,5 +148,6 @@ const styles = StyleSheet.create({
     marginTop: 3,
     textAlign: 'center',
   },
+  nameFocused: {fontWeight: '800'},
   role: {color: colors.text.secondary, fontSize: 9, textAlign: 'center'},
 });

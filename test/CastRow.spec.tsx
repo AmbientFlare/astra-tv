@@ -1,7 +1,9 @@
 import React from 'react';
+import {StyleSheet} from 'react-native';
 import {fireEvent, render} from '@testing-library/react-native';
 import {CastRow} from '../src/components/detail/CastRow';
 import {initials} from '../src/components/detail/initials';
+import {colors} from '../src/theme';
 
 const person = (name: string, type: string, extra = {}) => ({
   id: `p-${name}`,
@@ -111,5 +113,24 @@ describe('CastRow', () => {
       />,
     );
     expect(crew.toJSON()).toBeNull();
+  });
+
+  it('a focused photo gets a white ring outside the picture', () => {
+    const view = render(
+      <CastRow
+        people={[person('Ada Example', 'Actor', {imageUrl: 'http://x/a.jpg'})]}
+        onSelectPerson={jest.fn()}
+      />,
+    );
+    const ring = () =>
+      StyleSheet.flatten(
+        view.getByTestId('cast-ring-p-Ada Example').props.style,
+      );
+    expect(ring().borderColor).toBe('transparent');
+    fireEvent(view.getByTestId('cast-card-p-Ada Example'), 'focus');
+    expect(ring().borderColor).toBe(colors.text.primary);
+    expect(ring().borderWidth).toBeGreaterThanOrEqual(3);
+    fireEvent(view.getByTestId('cast-card-p-Ada Example'), 'blur');
+    expect(ring().borderColor).toBe('transparent');
   });
 });

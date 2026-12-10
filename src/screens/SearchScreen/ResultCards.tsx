@@ -1,7 +1,7 @@
 import React, {useState} from 'react';
-import {Image, StyleSheet, Text, View} from 'react-native';
+import {StyleSheet, Text} from 'react-native';
 import {AstraPressTarget} from '@astra/home-native';
-import {initials} from '../../components/detail/initials';
+import {PersonPhoto, ringSize} from '../../components/detail/PersonPhoto';
 import type {JellyfinPerson} from '../../services/jellyfin';
 import type {JellyfinMediaItem} from '../../services/jellyfin/types';
 import type {LiveTvChannel} from '../../services/jellyfin/liveTv';
@@ -160,22 +160,17 @@ export const PersonCard = ({
       onPress={() => onSelect(person)}
       style={styles.person}
       testID={`search-person-${person.id}`}>
-      <View style={[styles.photo, focused ? styles.photoFocused : null]}>
-        {person.imageUrl ? (
-          <Image
-            resizeMode="cover"
-            source={{uri: person.imageUrl}}
-            style={styles.image}
-            testID={`search-person-photo-${person.id}`}
-          />
-        ) : (
-          <Text
-            style={styles.initials}
-            testID={`search-person-initials-${person.id}`}>
-            {initials(person.name)}
-          </Text>
-        )}
-      </View>
+      <PersonPhoto
+        focused={focused}
+        imageUrl={person.imageUrl}
+        name={person.name}
+        size={PHOTO}
+        testIDs={{
+          ring: `search-person-ring-${person.id}`,
+          photo: `search-person-photo-${person.id}`,
+          initials: `search-person-initials-${person.id}`,
+        }}
+      />
       <Text numberOfLines={1} style={styles.name}>
         {person.name}
       </Text>
@@ -188,21 +183,7 @@ export const rowHeader = (labelKey: Parameters<typeof t>[0], count: number) =>
   `${t(labelKey)} ${count}`;
 
 const styles = StyleSheet.create({
-  person: {width: PHOTO},
-  photo: {
-    alignItems: 'center',
-    backgroundColor: colors.surface.initials,
-    borderColor: colors.border.screen,
-    borderRadius: PHOTO / 2,
-    borderWidth: 3,
-    height: PHOTO,
-    justifyContent: 'center',
-    overflow: 'hidden',
-    width: PHOTO,
-  },
-  photoFocused: {borderColor: colors.border.focus},
-  image: {height: PHOTO, width: PHOTO},
-  initials: {color: colors.text.secondary, fontSize: 20, fontWeight: '700'},
+  person: {alignItems: 'center', width: ringSize(PHOTO)},
   name: {
     color: colors.text.primary,
     fontSize: CAPTION_SIZE,
