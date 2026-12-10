@@ -11,11 +11,11 @@ import {GRID_COLUMNS, libraryCard} from './libraryCard';
 import type {LibraryView} from './libraryQuery';
 
 /** Gap between cards and rows. */
-const GRID_GAP = 12;
+const GRID_GAP = 14;
 /** Room around the cards for the one that grows when focused. */
 const GRID_PAD = 12;
 /** Text size of a card's title and year, for a TV seen from across a room. */
-const CAPTION_SIZE = 22;
+const CAPTION_SIZE = 11;
 /** Used until the grid has been measured. */
 const DEFAULT_WIDTH = 760;
 
@@ -215,15 +215,15 @@ const StatusButton = ({
 
 const styles = StyleSheet.create({
   guide: {flex: 1},
-  grid: {paddingBottom: 72, paddingHorizontal: GRID_PAD, paddingTop: GRID_PAD},
+  grid: {paddingBottom: 40, paddingHorizontal: GRID_PAD, paddingTop: GRID_PAD},
   cell: {marginBottom: GRID_GAP},
-  status: {alignItems: 'center', gap: 16, paddingTop: 48},
-  statusText: {color: colors.text.secondary, fontSize: 22},
+  status: {alignItems: 'center', gap: 10, paddingTop: 32},
+  statusText: {color: colors.text.secondary, fontSize: 13},
   button: {
     backgroundColor: colors.surface.control,
-    borderRadius: 28,
+    borderRadius: 14,
     justifyContent: 'center',
-    minHeight: 56,
-    paddingHorizontal: 24,
+    minHeight: 28,
+    paddingHorizontal: 14,
   },
 });

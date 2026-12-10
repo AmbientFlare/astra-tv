@@ -1,5 +1,5 @@
 import React from 'react';
-import {ScrollView, StyleSheet, Text} from 'react-native';
+import {ScrollView, StyleSheet, Text, View} from 'react-native';
 import {FocusableItem} from '../../components/FocusableItem';
 import {colors} from '../../theme';
 import {ALPHA_KEYS, type AlphaKey} from './alphaIndex';
@@ -22,40 +22,53 @@ export const AlphaBar = ({
   onFocusLetter,
   onPress,
 }: AlphaBarProps) => (
-  <ScrollView
-    style={styles.bar}
-    showsVerticalScrollIndicator={false}
-    testID="library-alpha-bar">
-    {ALPHA_KEYS.map((letter) => (
-      <FocusableItem
-        key={letter}
-        focusRef={(node) => {
-          keyRefs.current[letter] = node;
-        }}
-        onFocus={() => {
-          focusedRef.current = true;
-          onFocusLetter(letter);
-        }}
-        onBlur={() => {
-          focusedRef.current = false;
-        }}
-        onPress={() => onPress(letter)}
-        style={[styles.key, activeLetter === letter && styles.keyActive]}
-        testID={`library-alpha-${letter}`}>
-        <Text style={styles.text}>{letter}</Text>
-      </FocusableItem>
-    ))}
-  </ScrollView>
+  // A fixed column: left to size itself, the bar took half the page and
+  // squeezed the posters into a strip.
+  <View style={styles.column} testID="library-alpha-column">
+    <ScrollView
+      style={styles.bar}
+      showsVerticalScrollIndicator={false}
+      testID="library-alpha-bar">
+      {ALPHA_KEYS.map((letter) => (
+        <FocusableItem
+          key={letter}
+          focusRef={(node) => {
+            keyRefs.current[letter] = node;
+          }}
+          onFocus={() => {
+            focusedRef.current = true;
+            onFocusLetter(letter);
+          }}
+          onBlur={() => {
+            focusedRef.current = false;
+          }}
+          onPress={() => onPress(letter)}
+          style={[styles.key, activeLetter === letter && styles.keyActive]}
+          testID={`library-alpha-${letter}`}>
+          <Text style={styles.text}>{letter}</Text>
+        </FocusableItem>
+      ))}
+    </ScrollView>
+  </View>
+);
+
+/**
+ * The bar's room, held while the bar is hidden: the grid keeps one width, so
+ * its posters are never resized under it.
+ */
+export const AlphaSpacer = () => (
+  <View style={styles.column} testID="library-alpha-column" />
 );
 
 const styles = StyleSheet.create({
-  bar: {marginLeft: 8, width: 48},
+  column: {flexGrow: 0, flexShrink: 0, marginLeft: 6, width: 20},
+  bar: {flex: 1},
   key: {
     alignItems: 'center',
-    borderRadius: 20,
-    height: 40,
+    borderRadius: 8,
+    height: 16,
     justifyContent: 'center',
   },
   keyActive: {backgroundColor: colors.surface.selected},
-  text: {color: colors.text.primary, fontSize: 22, fontWeight: '700'},
+  text: {color: colors.text.primary, fontSize: 10, fontWeight: '700'},
 });

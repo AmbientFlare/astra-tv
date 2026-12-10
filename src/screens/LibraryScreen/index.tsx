@@ -5,7 +5,7 @@ import {PosterMenuLayer} from '../../components/posterActions/PosterMenuLayer';
 import {usePosterMenu} from '../../components/posterActions/usePosterMenu';
 import type {JellyfinLibrary, JellyfinMediaItem} from '../../services/jellyfin';
 import {colors} from '../../theme';
-import {AlphaBar} from './AlphaBar';
+import {AlphaBar, AlphaSpacer} from './AlphaBar';
 import {type AlphaKey, type AlphaOffsets} from './alphaIndex';
 import {GRID_COLUMNS, menuCardSize} from './libraryCard';
 import {LibraryGrid, LibraryStatus} from './LibraryGrid';
@@ -344,7 +344,9 @@ export const LibraryScreen = ({
             onFocusLetter={setActiveLetter}
             onPress={jumpToLetter}
           />
-        ) : null}
+        ) : (
+          <AlphaSpacer />
+        )}
       </View>
       {items.length ? (
         <Text style={styles.count} testID="library-count">
@@ -382,14 +384,14 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.surface.screen,
     paddingLeft: 42,
-    paddingRight: 32,
-    paddingTop: 24,
+    paddingRight: 20,
+    paddingTop: 16,
   },
-  body: {flex: 1, flexDirection: 'row', marginTop: 12},
+  body: {flex: 1, flexDirection: 'row', marginTop: 8},
   count: {
-    bottom: 12,
+    bottom: 6,
     color: colors.text.secondary,
-    fontSize: 22,
+    fontSize: 11,
     fontWeight: '700',
     left: 0,
     position: 'absolute',

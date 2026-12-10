@@ -4,7 +4,7 @@
  * remote does and check what is on screen.
  */
 import 'react-native';
-import {FlatList, View} from 'react-native';
+import {FlatList, StyleSheet, View} from 'react-native';
 import {act, fireEvent, render} from '@testing-library/react-native';
 import React from 'react';
 
@@ -245,6 +245,22 @@ describe('LibraryScreen layout', () => {
     fireEvent.changeText(screen.getByTestId('library-search-input'), 'mov');
     await wait(500);
     expect(screen.queryByTestId('library-alpha-bar')).toBeNull();
+  });
+
+  it('keeps the A–Z column’s room when the bar is hidden, so posters never resize', async () => {
+    // Cards resized under the device's grid left stale copies drawn over
+    // the new ones; the grid keeps one width whatever the bar does.
+    const screen = await renderLibrary();
+    const width = () =>
+      StyleSheet.flatten(screen.getByTestId('library-alpha-column').props.style)
+        .width;
+    const shown = width();
+
+    fireEvent.press(screen.getByTestId('library-sort-button'));
+    fireEvent.press(screen.getByTestId('sort-dateAdded'));
+    await wait(400);
+    expect(screen.queryByTestId('library-alpha-bar')).toBeNull();
+    expect(width()).toBe(shown);
   });
 
   it('count shows position of the focused poster', async () => {

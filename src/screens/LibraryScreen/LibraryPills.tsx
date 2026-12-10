@@ -82,18 +82,18 @@ export const LibraryPills = ({
 };
 
 const styles = StyleSheet.create({
-  row: {flexDirection: 'row', gap: 12, justifyContent: 'flex-end'},
+  row: {flexDirection: 'row', gap: 8, justifyContent: 'flex-end'},
   pill: {
     backgroundColor: colors.surface.control,
     borderColor: 'transparent',
-    borderRadius: 28,
+    borderRadius: 14,
     borderWidth: 1.5,
     justifyContent: 'center',
-    minHeight: 56,
-    paddingHorizontal: 24,
+    minHeight: 28,
+    paddingHorizontal: 12,
   },
-  iconPill: {alignItems: 'center', minWidth: 56, paddingHorizontal: 0},
+  iconPill: {alignItems: 'center', minWidth: 28, paddingHorizontal: 0},
   active: {borderColor: colors.border.focus},
-  text: {color: colors.text.primary, fontSize: 22, fontWeight: '700'},
-  icon: {color: colors.text.primary, fontSize: 30, fontWeight: '700'},
+  text: {color: colors.text.primary, fontSize: 11, fontWeight: '700'},
+  icon: {color: colors.text.primary, fontSize: 15, fontWeight: '700'},
 });
