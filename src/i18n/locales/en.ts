@@ -780,6 +780,7 @@ export const en = {
   'player.continueWatching': 'Continue watching?',
   'player.playingIn': 'Playing in {seconds}s  •  Back to cancel',
   'player.pressNextEpisode': 'Press Next Episode to keep watching',
+  'player.pressUpNext': 'Press Up next to keep watching',
   'player.playNow': 'Play now',
   'player.done': 'Done',
   'player.options': 'Playback Options',

@@ -799,6 +799,7 @@ export const de: Messages = {
   'player.continueWatching': 'Weiterschauen?',
   'player.playingIn': 'Startet in {seconds} s  •  Zurück zum Abbrechen',
   'player.pressNextEpisode': 'Drücke Nächste Folge, um weiterzuschauen',
+  'player.pressUpNext': 'Drücke Als Nächstes, um weiterzuschauen',
   'player.playNow': 'Jetzt abspielen',
   'player.done': 'Fertig',
   'player.options': 'Wiedergabeoptionen',

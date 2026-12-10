@@ -795,6 +795,7 @@ export const it: Messages = {
   'player.playingIn': 'Inizia tra {seconds} s  •  Indietro per annullare',
   'player.pressNextEpisode':
     'Premi Episodio successivo per continuare a guardare',
+  'player.pressUpNext': 'Premi Prossimo per continuare a guardare',
   'player.playNow': 'Riproduci ora',
   'player.done': 'Fine',
   'player.options': 'Opzioni di riproduzione',

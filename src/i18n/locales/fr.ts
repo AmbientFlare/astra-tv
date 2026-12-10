@@ -802,6 +802,7 @@ export const fr: Messages = {
   'player.playingIn': 'Lecture dans {seconds} s  •  Retour pour annuler',
   'player.pressNextEpisode':
     'Appuyez sur Épisode suivant pour continuer à regarder',
+  'player.pressUpNext': 'Appuyez sur À suivre pour continuer à regarder',
   'player.playNow': 'Lire maintenant',
   'player.done': 'Terminé',
   'player.options': 'Options de lecture',
