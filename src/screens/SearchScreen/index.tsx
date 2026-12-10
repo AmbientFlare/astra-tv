@@ -1,6 +1,17 @@
-import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {Keyboard, Pressable, StyleSheet, Text, View} from 'react-native';
-import type {TextInput as TVTextInputType} from '@amazon-devices/react-native-kepler';
+import React, {
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import {Keyboard, StyleSheet, Text, View} from 'react-native';
+import {
+  TVFocusGuideView,
+  type TextInput as TVTextInputType,
+} from '@amazon-devices/react-native-kepler';
+import {FocusableItem} from '../../components/FocusableItem';
+import {ShellContext} from '../../navigation/AppShell';
 import {PosterMenuLayer} from '../../components/posterActions/PosterMenuLayer';
 import {
   PlayOptions,
@@ -17,12 +28,10 @@ import {ServerProfile} from '../../services/storage';
 import {t} from '../../i18n';
 import {colors} from '../../theme';
 import type {CardFocusTarget} from '../HomeScreen/HomeCard';
-import {LetterGrid} from './LetterGrid';
 import {menuShape, menuSize} from './ResultCards';
 import {SearchIdlePane} from './SearchIdlePane';
 import {SearchResultsPane} from './SearchResultsPane';
 import {useIdleContent} from './useIdleContent';
-import {useColumnBridge} from './useColumnBridge';
 import {useSearchState} from './useSearchState';
 
 interface SearchScreenProps {
@@ -52,8 +61,12 @@ export const SearchScreen = ({
   libraries = NO_LIBRARIES,
   hiddenLibraryIds = NO_HIDDEN,
 }: SearchScreenProps) => {
-  const {query, setQuery, results, loading, errorText, pressKey, retry} =
-    useSearchState(serverProfile, libraries, hiddenLibraryIds, hasLiveTv);
+  const {query, setQuery, results, loading, errorText, retry} = useSearchState(
+    serverProfile,
+    libraries,
+    hiddenLibraryIds,
+    hasLiveTv,
+  );
   const {recent, latest, remember, clearRecent} = useIdleContent(
     serverProfile,
     libraries,
@@ -61,22 +74,24 @@ export const SearchScreen = ({
   );
   const searchInputRef = useRef<TVTextInputType>(null);
   const cards = useRef(new Map<string, CardFocusTarget>());
-  // The pane's first focusable, which Right from the letters lands on. Kept
-  // in a ref, not state: a card's ref is re-run on every render, and setting
-  // state from it would render again, for ever. A detach clears it, so an
-  // empty pane leaves Right on the letters.
-  const paneTarget = useRef<CardFocusTarget | null>(null);
-  const bridge = useColumnBridge();
+  // The box opens the system keyboard; focus comes back to it after.
+  const boxRef = useRef<CardFocusTarget | null>(null);
   const [typing, setTyping] = useState(false);
   const openKeyboard = useCallback((node: TVTextInputType | null) => {
     searchInputRef.current = node;
     node?.focus?.();
   }, []);
-  const {returnToKey} = bridge;
   const closeKeyboard = useCallback(() => {
     setTyping(false);
-    returnToKey();
-  }, [returnToKey]);
+    boxRef.current?.requestTVFocus?.();
+  }, []);
+  // Right from the menu lands on the box, not on whatever row sits level
+  // with the menu item.
+  const {registerContentReturn} = useContext(ShellContext);
+  useEffect(
+    () => registerContentReturn(() => boxRef.current?.requestTVFocus?.()),
+    [registerContentReturn],
+  );
   // Back on the system keyboard hides it but leaves the field focused.
   useEffect(() => {
     if (!typing) {
@@ -85,10 +100,6 @@ export const SearchScreen = ({
     const sub = Keyboard.addListener('keyboardDidHide', closeKeyboard);
     return () => sub.remove();
   }, [closeKeyboard, typing]);
-  const paneRef = useCallback((node: CardFocusTarget | null) => {
-    paneTarget.current = node;
-  }, []);
-
   const term = query.trim();
   const searching = term.length >= 2;
 
@@ -104,11 +115,10 @@ export const SearchScreen = ({
   });
   const shown = posterMenu.patchItems(latest);
 
-  const done = useCallback(() => {
-    dismissInput();
+  const submit = useCallback(() => {
     remember(term);
-    (paneTarget.current as any)?.requestTVFocus?.();
-  }, [dismissInput, remember, term]);
+    closeKeyboard();
+  }, [closeKeyboard, remember, term]);
   const pickRecent = useCallback(
     (picked: string) => {
       setQuery(picked);
@@ -149,23 +159,32 @@ export const SearchScreen = ({
   const menuItem = posterMenu.layer.menu?.item;
   return (
     <View style={styles.screen} testID="search-screen">
-      <View style={styles.left}>
-        <View style={styles.box} testID="search-box">
+      {/* Nothing sits right of the box; without the trap the device drops
+          Right into the row below. */}
+      <TVFocusGuideView
+        style={styles.boxGuide}
+        testID="search-box-guide"
+        trapFocusRight
+        trapFocusUp>
+        <FocusableItem
+          focusRef={boxRef}
+          focusedStyle={styles.boxFocused}
+          onPress={() => setTyping(true)}
+          style={styles.box}
+          testID="search-box">
           {query ? (
             <Text numberOfLines={1} style={styles.term} testID="search-term">
               {query}
             </Text>
-          ) : null}
-          <View style={styles.caret} testID="search-caret" />
-          {query ? null : (
+          ) : (
             <Text numberOfLines={1} style={styles.placeholder}>
               {t('search.placeholder')}
             </Text>
           )}
-          {/* The system keyboard's field, behind the box: the keyboard key
-              mounts it and it opens the keyboard; what it types lands in the
-              term. It is gone otherwise, so Up from the letters can't land
-              on it (the device ignores focusable on a text input). */}
+          {/* The system keyboard's field: pressing the box mounts it and it
+            opens the keyboard; what it types lands in the term. It is gone
+            otherwise, so Up from the results can't land on it and pop the
+            keyboard open (the device ignores focusable on a text input). */}
           {typing ? (
             <TVTextInput
               autoCorrect={false}
@@ -174,7 +193,7 @@ export const SearchScreen = ({
               keyboardType="default"
               onBlur={closeKeyboard}
               onChangeText={setQuery}
-              onSubmitEditing={closeKeyboard}
+              onSubmitEditing={submit}
               placeholder={t('search.placeholder')}
               ref={openKeyboard}
               style={styles.hiddenInput}
@@ -182,38 +201,13 @@ export const SearchScreen = ({
               value={query}
             />
           ) : null}
-        </View>
-        <LetterGrid
-          onDone={done}
-          onKey={pressKey}
-          onKeyFocus={bridge.onKeyFocus}
-          onKeyboard={() => setTyping(true)}
-        />
-      </View>
-      {/* Focus crosses the gap between the columns through two strips:
-          Right from the letters lands on the first and goes on to the pane;
-          Left from the pane (Retry included) lands on the second and goes
-          back to the last key, never to the side menu. */}
-      <Pressable
-        accessible={false}
-        focusable
-        onFocus={() => bridge.toPane(paneTarget.current)}
-        style={[styles.strip, styles.toPane]}
-        testID="search-to-pane"
-      />
-      <Pressable
-        accessible={false}
-        focusable
-        onFocus={bridge.returnToKey}
-        style={[styles.strip, styles.toKeys]}
-        testID="search-to-keys"
-      />
+        </FocusableItem>
+      </TVFocusGuideView>
       <View style={styles.right}>
         {searching ? (
           <SearchResultsPane
             cards={cards}
             errorText={errorText}
-            firstRef={paneRef}
             hasLiveTv={hasLiveTv}
             loading={loading}
             onMenuItem={openMenu}
@@ -242,7 +236,6 @@ export const SearchScreen = ({
         ) : (
           <SearchIdlePane
             cards={cards}
-            firstRef={paneRef}
             latest={shown}
             onClearRecent={clearRecent}
             onMenuItem={openMenu}
@@ -263,41 +256,30 @@ export const SearchScreen = ({
   );
 };
 
-const SCREEN_PADDING = 40;
-const LEFT_WIDTH = 313;
-const COLUMN_GAP = 32;
-
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    flexDirection: 'row',
     backgroundColor: colors.surface.screen,
-    gap: COLUMN_GAP,
-    paddingHorizontal: SCREEN_PADDING,
-    paddingTop: 32,
+    gap: 12,
+    paddingHorizontal: 28,
+    paddingTop: 20,
   },
-  left: {width: LEFT_WIDTH, gap: 14},
   right: {flex: 1},
-  strip: {position: 'absolute', top: 0, bottom: 0, width: 1},
-  toPane: {left: SCREEN_PADDING + LEFT_WIDTH + 8},
-  toKeys: {left: SCREEN_PADDING + LEFT_WIDTH + COLUMN_GAP - 8},
+  boxGuide: {alignSelf: 'flex-start'},
   box: {
     alignItems: 'center',
     backgroundColor: colors.surface.card,
     borderColor: colors.border.subtle,
-    borderRadius: 8,
-    borderWidth: 2,
+    borderRadius: 18,
+    borderWidth: 1,
     flexDirection: 'row',
-    height: 44,
+    gap: 8,
+    height: 36,
     paddingHorizontal: 14,
+    width: 340,
   },
-  term: {color: colors.text.primary, fontSize: 20, fontWeight: '600'},
-  placeholder: {color: colors.text.faint, fontSize: 18},
-  caret: {
-    backgroundColor: colors.fill.accent,
-    height: 24,
-    marginHorizontal: 2,
-    width: 3,
-  },
+  boxFocused: {borderColor: colors.text.primary, borderWidth: 2},
+  term: {color: colors.text.primary, flex: 1, fontSize: 13, fontWeight: '600'},
+  placeholder: {color: colors.text.faint, flex: 1, fontSize: 13},
   hiddenInput: {height: 1, opacity: 0, position: 'absolute', width: 1},
 });

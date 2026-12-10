@@ -72,21 +72,3 @@ export const createSearchRunner = (
     },
   };
 };
-
-export const CHARACTER_KEYS = [
-  ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
-  ...'0123456789',
-  'space',
-  'backspace',
-  'clear',
-  'keyboard',
-];
-export const applyKey = (query: string, key: string): string => {
-  if (key === 'backspace') return query.slice(0, -1);
-  if (key === 'clear') return '';
-  if (key === 'space') return `${query} `;
-  if (key === 'keyboard') return query;
-  return CHARACTER_KEYS.includes(key.toUpperCase()) && key.length === 1
-    ? query + key.toUpperCase()
-    : query;
-};

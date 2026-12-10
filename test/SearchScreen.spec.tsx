@@ -3,6 +3,8 @@ import {Keyboard, ScrollView} from 'react-native';
 import {act, fireEvent, render, waitFor} from '@testing-library/react-native';
 
 import {SearchScreen} from '../src/screens/SearchScreen';
+import {ShellContext} from '../src/navigation/AppShell';
+import {FocusableItem} from '../src/components/FocusableItem';
 import {searchMedia} from '../src/screens/SearchScreen/searchMedia';
 import {getLatestItems} from '../src/services/jellyfin';
 import {searchPeople} from '../src/services/jellyfin/search';
@@ -22,16 +24,6 @@ jest.mock('../src/services/jellyfin/search', () => ({
   searchPeople: jest.fn(),
   searchChannels: jest.fn(),
 }));
-// The real bridge, with toPane recorded: jest has no focus to observe.
-const mockToPane = jest.fn();
-jest.mock('../src/screens/SearchScreen/useColumnBridge', () => {
-  const actual = jest.requireActual(
-    '../src/screens/SearchScreen/useColumnBridge',
-  );
-  return {
-    useColumnBridge: () => ({...actual.useColumnBridge(), toPane: mockToPane}),
-  };
-});
 jest.mock('../src/services/jellyfin', () => ({
   ...jest.requireActual('../src/services/jellyfin'),
   getLatestItems: jest.fn(),
@@ -54,10 +46,13 @@ const item = (
   extra: Partial<JellyfinMediaItem> = {},
 ): JellyfinMediaItem => ({id, name: `Sample ${id}`, type, ...extra});
 
+// Typing goes through the system keyboard: Select on the box opens it,
+// and what it types lands in the term.
 const typeTerm = (screen: ReturnType<typeof render>, term: string) => {
-  for (const letter of term) {
-    fireEvent.press(screen.getByTestId(`search-key-${letter}`));
+  if (!screen.queryByTestId('search-input')) {
+    fireEvent.press(screen.getByTestId('search-box'));
   }
+  fireEvent.changeText(screen.getByTestId('search-input'), term);
 };
 
 const settle = async () => {
@@ -119,28 +114,6 @@ describe('SearchScreen', () => {
     expect(await readRecentSearches(key)).toEqual([]);
   });
 
-  it('Right goes to the first recent search', async () => {
-    await addRecentSearch(key, 'harbor');
-    const {screen} = await open();
-
-    fireEvent(screen.getByTestId('search-to-pane'), 'focus');
-
-    expect(mockToPane).toHaveBeenLastCalledWith(expect.anything());
-  });
-
-  // Nothing to land on (no recent searches, nothing recently added): Right
-  // must stay on the letters, not on the gone pill's stale node.
-  it('Right with nothing in the pane stays on the letters', async () => {
-    await addRecentSearch(key, 'harbor');
-    const {screen} = await open();
-    fireEvent.press(screen.getByTestId('search-recent-clear'));
-    await settle();
-
-    fireEvent(screen.getByTestId('search-to-pane'), 'focus');
-
-    expect(mockToPane).toHaveBeenLastCalledWith(null);
-  });
-
   it('selecting a recent search runs it and moves it to the top', async () => {
     await addRecentSearch(key, 'harbor');
     await addRecentSearch(key, 'lantern');
@@ -192,7 +165,7 @@ describe('SearchScreen', () => {
   });
 
   // The device does not scroll the pane after focus, so a row below the
-  // screen would be unreachable and Down would jump back to the letters.
+  // screen would be unreachable.
   it('brings a lower row to the top when one of its cards takes focus', async () => {
     (searchMedia as jest.Mock).mockResolvedValue([item('m1', 'Movie')]);
     (searchPeople as jest.Mock).mockResolvedValue([
@@ -228,7 +201,7 @@ describe('SearchScreen', () => {
     expect(scroll.scrollTo).toHaveBeenCalledWith({y: 584, animated: true});
   });
 
-  // Down from the last row stays in the pane instead of jumping to a key.
+  // Down from the last row stays in the results.
   it('Down from the last row stays in the results', async () => {
     (searchMedia as jest.Mock).mockResolvedValue([item('m1', 'Movie')]);
     const {screen} = await open();
@@ -240,30 +213,74 @@ describe('SearchScreen', () => {
     );
   });
 
-  // Focus guides with nothing inside are not landed on by the device, so a
-  // focusable strip in the gap carries focus between the two columns.
-  it('focusable strips sit between the letters and the results', async () => {
+  // Like Moonfin and Jellyfin's own apps: no on-screen letters, the page
+  // is results; the box opens the system keyboard.
+  it('has no letter grid, only a search box over the results', async () => {
     const {screen} = await open();
-    expect(screen.getByTestId('search-to-pane').props.focusable).toBe(true);
-    expect(screen.getByTestId('search-to-keys').props.focusable).toBe(true);
-    expect(screen.queryByTestId('search-grid-exit')).toBeNull();
+    expect(screen.queryByTestId('search-grid')).toBeNull();
+    expect(screen.queryByTestId(/^search-key-/)).toBeNull();
+    expect(screen.getByTestId('search-box')).toBeTruthy();
   });
 
-  // Up from the top row must not land on the keyboard's hidden field and
-  // open the system keyboard (the device ignores focusable on a text
-  // input), so the field is only there while the keyboard key has it open.
-  it('the keyboard field is only there once the keyboard key is pressed', async () => {
+  // Up from the results must not land on a text field and pop the keyboard
+  // open (the device ignores focusable on a text input), so the field is
+  // only there once the box is pressed.
+  // Right from the menu goes to the box, not to whatever row sits level
+  // with the menu item.
+  it('coming in from the menu lands on the search box', async () => {
+    let comeBack: (() => void) | undefined;
+    const shell = {
+      focusRail: jest.fn(),
+      registerContentReturn: jest.fn((fn: () => void) => {
+        comeBack = fn;
+        return () => {};
+      }),
+    };
+    const screen = render(
+      <ShellContext.Provider value={shell}>
+        <SearchScreen onSelectItem={jest.fn()} serverProfile={profile} />
+      </ShellContext.Provider>,
+    );
+    await settle();
+    const box = {requestTVFocus: jest.fn()};
+    screen
+      .UNSAFE_getAllByType(FocusableItem)
+      .find(
+        (node) => node.props.testID === 'search-box',
+      )!.props.focusRef.current = box;
+
+    comeBack?.();
+
+    expect(box.requestTVFocus).toHaveBeenCalled();
+  });
+
+  // Nothing sits to the right of the box, and the device would otherwise
+  // drop Right into the row below.
+  it('Right and Up from the search box stay on it', async () => {
+    const {screen} = await open();
+    const guide = screen.getByTestId('search-box-guide');
+    expect(guide.props.trapFocusRight).toBe(true);
+    expect(guide.props.trapFocusUp).toBe(true);
+  });
+
+  it('the keyboard field is only there once the box is pressed', async () => {
     const {screen} = await open();
     expect(screen.queryByTestId('search-input')).toBeNull();
 
-    fireEvent.press(screen.getByTestId('search-key-keyboard'));
+    fireEvent.press(screen.getByTestId('search-box'));
 
     expect(screen.getByTestId('search-input')).toBeTruthy();
   });
 
+  it('what the keyboard types shows in the box', async () => {
+    const {screen} = await open();
+    typeTerm(screen, 'harbor');
+    expect(screen.getByTestId('search-term').props.children).toBe('harbor');
+  });
+
   it('the keyboard field goes away when it loses focus', async () => {
     const {screen} = await open();
-    fireEvent.press(screen.getByTestId('search-key-keyboard'));
+    fireEvent.press(screen.getByTestId('search-box'));
 
     fireEvent(screen.getByTestId('search-input'), 'blur');
 
@@ -280,7 +297,7 @@ describe('SearchScreen', () => {
         return {remove: jest.fn()} as any;
       });
     const {screen} = await open();
-    fireEvent.press(screen.getByTestId('search-key-keyboard'));
+    fireEvent.press(screen.getByTestId('search-box'));
 
     act(() => handlers.keyboardDidHide?.());
 
@@ -297,7 +314,7 @@ describe('SearchScreen', () => {
     );
   });
 
-  it('failed search shows Retry and the letters still work', async () => {
+  it('failed search shows Retry and typing still works', async () => {
     (searchMedia as jest.Mock).mockRejectedValue(new Error('offline'));
     (searchPeople as jest.Mock).mockRejectedValue(new Error('offline'));
     const {screen} = await open();
@@ -308,7 +325,7 @@ describe('SearchScreen', () => {
     );
     expect(screen.getByText('Retry')).toBeTruthy();
 
-    fireEvent.press(screen.getByTestId('search-key-C'));
+    typeTerm(screen, 'ABC');
     expect(screen.getByTestId('search-term').props.children).toBe('ABC');
 
     (searchMedia as jest.Mock).mockResolvedValue([item('m1', 'Movie')]);
@@ -330,7 +347,7 @@ describe('SearchScreen', () => {
 
     typeTerm(screen, 'AB');
     await waitFor(() => expect(pending.AB).toBeDefined());
-    fireEvent.press(screen.getByTestId('search-key-C'));
+    typeTerm(screen, 'ABC');
     await waitFor(() => expect(pending.ABC).toBeDefined());
 
     await act(async () => {
@@ -355,7 +372,7 @@ describe('SearchScreen', () => {
     expect(screen.queryByTestId('search-mic-button')).toBeNull();
   });
 
-  it('Done and selecting a result save the term', async () => {
+  it('submitting on the keyboard and selecting a result save the term', async () => {
     (searchMedia as jest.Mock).mockResolvedValue([item('m1', 'Movie')]);
     const {screen, onSelectItem} = await open();
 
@@ -363,7 +380,8 @@ describe('SearchScreen', () => {
     await waitFor(() =>
       expect(screen.getByTestId('search-card-m1')).toBeTruthy(),
     );
-    fireEvent.press(screen.getByTestId('search-key-done'));
+    fireEvent(screen.getByTestId('search-input'), 'submitEditing');
+    expect(screen.queryByTestId('search-input')).toBeNull();
     await waitFor(async () =>
       expect(await readRecentSearches(key)).toEqual(['SA']),
     );

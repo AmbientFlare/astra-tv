@@ -35,7 +35,6 @@ interface SearchResultsPaneProps {
   hasLiveTv: boolean;
   cards: CardMap;
   /** The pane's first focusable, where Right from the letters lands. */
-  firstRef: (node: CardFocusTarget | null) => void;
   onRetry(): void;
   onSelectItem(item: JellyfinMediaItem): void;
   onSelectPerson(person: JellyfinPerson): void;
@@ -53,7 +52,6 @@ export const SearchResultsPane = ({
   errorText,
   hasLiveTv,
   cards,
-  firstRef,
   onRetry,
   onSelectItem,
   onSelectPerson,
@@ -73,13 +71,11 @@ export const SearchResultsPane = ({
     index: number,
     channels: LiveTvChannel[],
   ) => {
-    const first = index === 0 ? firstRef : undefined;
     const onFocus = () => keep.lead(category);
     if (category === 'people') {
       const person = entry as JellyfinPerson;
       return (
         <PersonCard
-          firstRef={first}
           onFocus={onFocus}
           onSelect={onSelectPerson}
           person={person}
@@ -91,7 +87,6 @@ export const SearchResultsPane = ({
       return (
         <ChannelCard
           channel={channel}
-          firstRef={first}
           onFocus={onFocus}
           onSelect={(picked) => onSelectChannel(picked, channels)}
         />
@@ -100,7 +95,6 @@ export const SearchResultsPane = ({
     return (
       <ResultCard
         cards={cards}
-        firstRef={first}
         item={entry as JellyfinMediaItem}
         onFocus={onFocus}
         onMenu={onMenuItem}
@@ -126,7 +120,6 @@ export const SearchResultsPane = ({
           <View style={styles.errorRow} testID="search-error">
             <Text style={styles.error}>{errorText}</Text>
             <FocusableItem
-              focusRef={firstRef}
               onPress={onRetry}
               style={styles.retry}
               testID="search-retry">
@@ -177,20 +170,20 @@ export const SearchResultsPane = ({
 
 const styles = StyleSheet.create({
   guide: {flex: 1},
-  content: {gap: 16, paddingBottom: 32},
-  row: {gap: 8},
-  heading: {color: colors.text.primary, fontSize: 18, fontWeight: '700'},
-  list: {paddingVertical: 6},
-  gap: {width: 12},
-  status: {color: colors.text.secondary, fontSize: 17},
-  errorRow: {alignItems: 'center', flexDirection: 'row', gap: 14},
-  error: {color: colors.text.error, fontSize: 17},
+  content: {gap: 12, paddingBottom: 24},
+  row: {gap: 6},
+  heading: {color: colors.text.primary, fontSize: 13, fontWeight: '700'},
+  list: {paddingVertical: 4},
+  gap: {width: 10},
+  status: {color: colors.text.secondary, fontSize: 13},
+  errorRow: {alignItems: 'center', flexDirection: 'row', gap: 10},
+  error: {color: colors.text.error, fontSize: 13},
   retry: {
     backgroundColor: colors.surface.control,
-    borderRadius: 18,
-    height: 36,
+    borderRadius: 14,
+    height: 28,
     justifyContent: 'center',
-    paddingHorizontal: 18,
+    paddingHorizontal: 14,
   },
-  retryText: {color: colors.text.primary, fontSize: 16, fontWeight: '600'},
+  retryText: {color: colors.text.primary, fontSize: 12, fontWeight: '600'},
 });

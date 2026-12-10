@@ -4,7 +4,6 @@ import {searchChannels, searchPeople} from '../../services/jellyfin/search';
 import type {ServerProfile} from '../../services/storage';
 import {t} from '../../i18n';
 import {
-  applyKey,
   combineSearch,
   createSearchRunner,
   SEARCH_DEBOUNCE_MS,
@@ -79,11 +78,7 @@ export const useSearchState = (
     };
   }, [query, revision, runner]);
 
-  const pressKey = useCallback(
-    (key: string) => setQuery((current) => applyKey(current, key)),
-    [],
-  );
   const retry = useCallback(() => setRevision((value) => value + 1), []);
 
-  return {query, setQuery, results, loading, errorText, pressKey, retry};
+  return {query, setQuery, results, loading, errorText, retry};
 };

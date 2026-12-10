@@ -12,7 +12,6 @@ interface SearchIdlePaneProps {
   latest: JellyfinMediaItem[];
   cards: CardMap;
   /** The pane's first focusable, where Right from the letters lands. */
-  firstRef: (node: CardFocusTarget | null) => void;
   onPickRecent(term: string): void;
   onClearRecent(): void;
   onSelectItem(item: JellyfinMediaItem): void;
@@ -26,7 +25,6 @@ export const SearchIdlePane = ({
   recent,
   latest,
   cards,
-  firstRef,
   onPickRecent,
   onClearRecent,
   onSelectItem,
@@ -37,9 +35,8 @@ export const SearchIdlePane = ({
       <View style={styles.section}>
         <Text style={styles.heading}>{t('search.recent')}</Text>
         <View style={styles.pills}>
-          {recent.map((term, index) => (
+          {recent.map((term) => (
             <FocusableItem
-              focusRef={index === 0 ? firstRef : undefined}
               key={term}
               onPress={() => onPickRecent(term)}
               style={styles.pill}
@@ -67,12 +64,9 @@ export const SearchIdlePane = ({
           horizontal
           ItemSeparatorComponent={separator}
           keyExtractor={(item) => item.id}
-          renderItem={({item, index}) => (
+          renderItem={({item}) => (
             <ResultCard
               cards={cards}
-              firstRef={
-                index === 0 && recent.length === 0 ? firstRef : undefined
-              }
               item={item}
               onMenu={onMenuItem}
               onSelect={onSelectItem}
@@ -86,19 +80,19 @@ export const SearchIdlePane = ({
 );
 
 const styles = StyleSheet.create({
-  content: {gap: 20, paddingBottom: 32},
-  section: {gap: 8},
-  heading: {color: colors.text.primary, fontSize: 18, fontWeight: '700'},
-  pills: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
+  content: {gap: 14, paddingBottom: 24},
+  section: {gap: 6},
+  heading: {color: colors.text.primary, fontSize: 13, fontWeight: '700'},
+  pills: {flexDirection: 'row', flexWrap: 'wrap', gap: 6},
   pill: {
     backgroundColor: colors.surface.control,
-    borderRadius: 18,
-    height: 36,
+    borderRadius: 14,
+    height: 28,
     justifyContent: 'center',
-    maxWidth: 280,
-    paddingHorizontal: 18,
+    maxWidth: 240,
+    paddingHorizontal: 14,
   },
-  pillText: {color: colors.text.primary, fontSize: 16, fontWeight: '600'},
-  list: {paddingVertical: 6},
-  gap: {width: 12},
+  pillText: {color: colors.text.primary, fontSize: 12, fontWeight: '600'},
+  list: {paddingVertical: 4},
+  gap: {width: 10},
 });

@@ -12,9 +12,9 @@ import {CARD_SIZES, CardFocusTarget, HomeCard} from '../HomeScreen/HomeCard';
 import {libraryCard} from '../LibraryScreen/libraryCard';
 
 /** Text size of a card's title and caption, for a TV seen from across a room. */
-const CAPTION_SIZE = 15;
-export const CARD_SCALE = 1.15;
-const PHOTO = 88;
+const CAPTION_SIZE = 11;
+export const CARD_SCALE = 0.8;
+const PHOTO = 64;
 
 /** Cards by item id, for the poster pop-up to anchor on and hand focus back to. */
 export type CardMap = React.MutableRefObject<Map<string, CardFocusTarget>>;
@@ -202,7 +202,7 @@ const styles = StyleSheet.create({
   },
   photoFocused: {borderColor: colors.border.focus},
   image: {height: PHOTO, width: PHOTO},
-  initials: {color: colors.text.secondary, fontSize: 26, fontWeight: '700'},
+  initials: {color: colors.text.secondary, fontSize: 20, fontWeight: '700'},
   name: {
     color: colors.text.primary,
     fontSize: CAPTION_SIZE,

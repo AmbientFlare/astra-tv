@@ -1,6 +1,4 @@
 import {
-  applyKey,
-  CHARACTER_KEYS,
   combineSearch,
   createSearchRunner,
   groupResults,
@@ -79,12 +77,5 @@ describe('searchModel', () => {
         {status: 'fulfilled', value: [channel]},
       ]),
     ).toThrow(offline);
-  });
-
-  it('applies character bar keys', () => {
-    expect(applyKey('ab', 'backspace')).toBe('a');
-    expect(applyKey('ab', 'clear')).toBe('');
-    expect(applyKey('a', 'space')).toBe('a ');
-    expect(CHARACTER_KEYS).toHaveLength(40);
   });
 });
