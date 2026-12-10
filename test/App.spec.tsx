@@ -574,6 +574,7 @@ describe('App', () => {
         }}
       />,
     );
+    fireEvent.press(screen.getByTestId('search-key-keyboard'));
 
     expect(screen.getByTestId('search-input').props).toMatchObject({
       showSoftInputOnFocus: true,

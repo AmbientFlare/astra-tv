@@ -14,7 +14,12 @@ jest.mock('@amazon-devices/react-native-kepler', () => {
 });
 
 const setup = () => {
-  const props = {onKey: jest.fn(), onKeyboard: jest.fn(), onDone: jest.fn()};
+  const props = {
+    onKey: jest.fn(),
+    onKeyboard: jest.fn(),
+    onDone: jest.fn(),
+    onKeyFocus: jest.fn(),
+  };
   const screen = render(<LetterGrid {...props} />);
   return {...props, ...screen};
 };
@@ -43,6 +48,14 @@ describe('LetterGrid', () => {
     const gap = StyleSheet.flatten(getByTestId('search-grid').props.style)
       .gap as number;
     expect(7 * keyHeight + 6 * gap).toBeLessThanOrEqual(388 - 16);
+  });
+
+  // The search screen sends Left from the results back to this key.
+  it('reports the key that takes focus', () => {
+    const {getByTestId, onKeyFocus} = setup();
+    fireEvent(getByTestId('search-key-B'), 'focus');
+    expect(onKeyFocus).toHaveBeenCalledTimes(1);
+    expect(onKeyFocus.mock.calls[0][0]).toBeTruthy();
   });
 
   it('pressing B calls onKey with B', () => {

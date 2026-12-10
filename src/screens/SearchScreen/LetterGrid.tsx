@@ -1,6 +1,5 @@
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
-import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {FocusableItem} from '../../components/FocusableItem';
 import {t} from '../../i18n';
 import {colors} from '../../theme';
@@ -20,9 +19,8 @@ interface LetterGridProps {
   onDone: () => void;
   /** For screens that hand focus back with requestTVFocus (first key). */
   focusRef?: React.Ref<any>;
-  /** Where Right from the last column goes, as a TVFocusGuideView
-      destinations list; the results pane, in the search screen. */
-  destinations?: any[];
+  /** Called with the key that takes focus, so focus can come back to it. */
+  onKeyFocus?: (node: any) => void;
 }
 
 const Key = ({
@@ -32,6 +30,7 @@ const Key = ({
   span = 1,
   preferred,
   focusRef,
+  onKeyFocus,
 }: {
   label: string;
   keyName: string;
@@ -39,17 +38,33 @@ const Key = ({
   span?: number;
   preferred?: boolean;
   focusRef?: React.Ref<any>;
+  onKeyFocus?: (node: any) => void;
 }) => {
   const [focused, setFocused] = React.useState(false);
+  const node = React.useRef<any>(null);
+  const setNode = React.useCallback(
+    (value: any) => {
+      node.current = value;
+      if (typeof focusRef === 'function') {
+        focusRef(value);
+      } else if (focusRef) {
+        (focusRef as React.MutableRefObject<any>).current = value;
+      }
+    },
+    [focusRef],
+  );
   return (
     <FocusableItem
       accessibilityLabel={label}
       focus="none"
-      focusRef={focusRef}
+      focusRef={setNode}
       focusedStyle={styles.keyFocused}
       hasTVPreferredFocus={preferred}
       onBlur={() => setFocused(false)}
-      onFocus={() => setFocused(true)}
+      onFocus={() => {
+        setFocused(true);
+        onKeyFocus?.(node.current);
+      }}
       onPress={onPress}
       style={[styles.key, {width: KEY_WIDTH * span + KEY_GAP * (span - 1)}]}
       testID={`search-key-${keyName}`}>
@@ -68,7 +83,7 @@ export const LetterGrid = ({
   onKeyboard,
   onDone,
   focusRef,
-  destinations,
+  onKeyFocus,
 }: LetterGridProps) => {
   const rows: string[][] = [];
   for (let i = 0; i < CHARACTERS.length; i += COLUMNS) {
@@ -84,6 +99,7 @@ export const LetterGrid = ({
               key={key}
               keyName={key}
               label={key}
+              onKeyFocus={onKeyFocus}
               onPress={() => onKey(key)}
               preferred={rowIndex === 0 && index === 0}
             />
@@ -93,27 +109,36 @@ export const LetterGrid = ({
       <View style={styles.row} testID={`search-row-${rows.length}`}>
         <Key
           keyName="space"
+          onKeyFocus={onKeyFocus}
           label={t('search.space')}
           onPress={() => onKey('space')}
           span={2}
         />
-        <Key keyName="backspace" label="⌫" onPress={() => onKey('backspace')} />
+        <Key
+          keyName="backspace"
+          onKeyFocus={onKeyFocus}
+          label="⌫"
+          onPress={() => onKey('backspace')}
+        />
         <Key
           keyName="clear"
+          onKeyFocus={onKeyFocus}
           label={t('search.clear')}
           onPress={() => onKey('clear')}
         />
-        <Key keyName="keyboard" label="⌨" onPress={onKeyboard} />
-        <Key keyName="done" label={t('player.done')} onPress={onDone} />
+        <Key
+          keyName="keyboard"
+          onKeyFocus={onKeyFocus}
+          label="⌨"
+          onPress={onKeyboard}
+        />
+        <Key
+          keyName="done"
+          onKeyFocus={onKeyFocus}
+          label={t('player.done')}
+          onPress={onDone}
+        />
       </View>
-      {/* A strip past the last column: Right lands here and the guide hands
-          focus to the results pane, as Home does between the rail and rows. */}
-      <TVFocusGuideView
-        destinations={destinations}
-        pointerEvents="none"
-        style={styles.exit}
-        testID="search-grid-exit"
-      />
     </View>
   );
 };
@@ -139,11 +164,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   labelFocused: {color: colors.text.onAccent},
-  exit: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    right: -KEY_GAP,
-    width: 1,
-  },
 });

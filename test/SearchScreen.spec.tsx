@@ -1,5 +1,5 @@
 import React from 'react';
-import {ScrollView} from 'react-native';
+import {Keyboard, ScrollView} from 'react-native';
 import {act, fireEvent, render, waitFor} from '@testing-library/react-native';
 
 import {SearchScreen} from '../src/screens/SearchScreen';
@@ -22,6 +22,16 @@ jest.mock('../src/services/jellyfin/search', () => ({
   searchPeople: jest.fn(),
   searchChannels: jest.fn(),
 }));
+// The real bridge, with toPane recorded: jest has no focus to observe.
+const mockToPane = jest.fn();
+jest.mock('../src/screens/SearchScreen/useColumnBridge', () => {
+  const actual = jest.requireActual(
+    '../src/screens/SearchScreen/useColumnBridge',
+  );
+  return {
+    useColumnBridge: () => ({...actual.useColumnBridge(), toPane: mockToPane}),
+  };
+});
 jest.mock('../src/services/jellyfin', () => ({
   ...jest.requireActual('../src/services/jellyfin'),
   getLatestItems: jest.fn(),
@@ -107,6 +117,28 @@ describe('SearchScreen', () => {
 
     expect(screen.queryByTestId('search-recent-harbor')).toBeNull();
     expect(await readRecentSearches(key)).toEqual([]);
+  });
+
+  it('Right goes to the first recent search', async () => {
+    await addRecentSearch(key, 'harbor');
+    const {screen} = await open();
+
+    fireEvent(screen.getByTestId('search-to-pane'), 'focus');
+
+    expect(mockToPane).toHaveBeenLastCalledWith(expect.anything());
+  });
+
+  // Nothing to land on (no recent searches, nothing recently added): Right
+  // must stay on the letters, not on the gone pill's stale node.
+  it('Right with nothing in the pane stays on the letters', async () => {
+    await addRecentSearch(key, 'harbor');
+    const {screen} = await open();
+    fireEvent.press(screen.getByTestId('search-recent-clear'));
+    await settle();
+
+    fireEvent(screen.getByTestId('search-to-pane'), 'focus');
+
+    expect(mockToPane).toHaveBeenLastCalledWith(null);
   });
 
   it('selecting a recent search runs it and moves it to the top', async () => {
@@ -206,6 +238,54 @@ describe('SearchScreen', () => {
     expect(screen.getByTestId('search-results-guide').props.trapFocusDown).toBe(
       true,
     );
+  });
+
+  // Focus guides with nothing inside are not landed on by the device, so a
+  // focusable strip in the gap carries focus between the two columns.
+  it('focusable strips sit between the letters and the results', async () => {
+    const {screen} = await open();
+    expect(screen.getByTestId('search-to-pane').props.focusable).toBe(true);
+    expect(screen.getByTestId('search-to-keys').props.focusable).toBe(true);
+    expect(screen.queryByTestId('search-grid-exit')).toBeNull();
+  });
+
+  // Up from the top row must not land on the keyboard's hidden field and
+  // open the system keyboard (the device ignores focusable on a text
+  // input), so the field is only there while the keyboard key has it open.
+  it('the keyboard field is only there once the keyboard key is pressed', async () => {
+    const {screen} = await open();
+    expect(screen.queryByTestId('search-input')).toBeNull();
+
+    fireEvent.press(screen.getByTestId('search-key-keyboard'));
+
+    expect(screen.getByTestId('search-input')).toBeTruthy();
+  });
+
+  it('the keyboard field goes away when it loses focus', async () => {
+    const {screen} = await open();
+    fireEvent.press(screen.getByTestId('search-key-keyboard'));
+
+    fireEvent(screen.getByTestId('search-input'), 'blur');
+
+    expect(screen.queryByTestId('search-input')).toBeNull();
+  });
+
+  // Back on the system keyboard closes it without blurring the field.
+  it('the keyboard field goes away when the system keyboard hides', async () => {
+    const handlers: Record<string, () => void> = {};
+    const spy = jest
+      .spyOn(Keyboard, 'addListener')
+      .mockImplementation((event: any, handler: any) => {
+        handlers[event] = handler;
+        return {remove: jest.fn()} as any;
+      });
+    const {screen} = await open();
+    fireEvent.press(screen.getByTestId('search-key-keyboard'));
+
+    act(() => handlers.keyboardDidHide?.());
+
+    expect(screen.queryByTestId('search-input')).toBeNull();
+    spy.mockRestore();
   });
 
   it('no results shows the no-results line', async () => {
