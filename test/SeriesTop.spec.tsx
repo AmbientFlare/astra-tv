@@ -45,6 +45,6 @@ describe('SeriesTop', () => {
     expect(view.getByText('Sample Episode')).toBeTruthy();
     expect(view.getByText('The synopsis of the episode.')).toBeTruthy();
     expect(view.queryByText('A series about invented people.')).toBeNull();
-    expect(view.getByTestId('detail-overview').props.numberOfLines).toBe(3);
+    expect(view.getByTestId('detail-overview').props.numberOfLines).toBe(2);
   });
 });

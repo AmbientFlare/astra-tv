@@ -5,6 +5,7 @@ import {DetailBackdrop} from '../../components/detail/DetailBackdrop';
 import {DetailHeader} from '../../components/detail/DetailHeader';
 import {movieInfoParts} from '../../components/detail/infoLine';
 import {qualityBadges} from '../../components/detail/qualityBadges';
+import {useKeepInView} from '../../components/detail/useKeepInView';
 import {
   SimilarRow,
   SIMILAR_CARD_SIZE,
@@ -115,11 +116,16 @@ export const MovieScreen = ({
     (person) => (person.type ?? '').toLowerCase() === 'director',
   );
   const people = (detail.people ?? []) as CastPerson[];
+  const keep = useKeepInView();
 
   return (
     <View style={styles.screen} testID="movie-screen">
       <DetailBackdrop backdropUrl={detail.backdropUrl} />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        ref={keep.scrollRef}
+        contentContainerStyle={styles.content}
+        testID="movie-scroll"
+        {...keep.scrollProps}>
         <DetailHeader
           item={detail}
           infoParts={movieInfoParts(detail, new Date())}
@@ -153,9 +159,12 @@ export const MovieScreen = ({
           }
           onTrailer={(url) => Linking.openURL(url)}
           onVersion={() => setPickerOpen(true)}
+          onFocusArea={keep.top}
         />
         <CastRow
           people={people}
+          onLayout={keep.layout('cast')}
+          onFocusArea={() => keep.reveal('cast')}
           onSelectPerson={(person) => {
             const id = person.id ?? person.Id;
             if (id) {
@@ -166,6 +175,8 @@ export const MovieScreen = ({
         <SimilarRow
           items={similarShown}
           cards={cards}
+          onLayout={keep.layout('similar')}
+          onFocusArea={() => keep.reveal('similar')}
           onSelectItem={(similarItem) => onSelectItem?.(similarItem)}
           onMenuItem={(similarItem, target) =>
             posterMenu.openMenu('similar', similarItem, target)
@@ -191,6 +202,6 @@ export const MovieScreen = ({
 
 const styles = StyleSheet.create({
   screen: {flex: 1, backgroundColor: colors.surface.screen},
-  content: {gap: 24, paddingBottom: 48, paddingHorizontal: 64, paddingTop: 64},
+  content: {gap: 16, paddingBottom: 48, paddingHorizontal: 64, paddingTop: 32},
   director: {color: colors.text.secondary, fontSize: 20},
 });

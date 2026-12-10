@@ -4,8 +4,8 @@ import type {JellyfinMediaItem} from '../../services/jellyfin/types';
 import {colors} from '../../theme';
 
 const LOGO_SIZES = {
-  large: {width: 520, height: 160},
-  small: {width: 260, height: 80},
+  large: {width: 360, height: 100},
+  small: {width: 220, height: 60},
 } as const;
 
 interface DetailHeaderProps {
@@ -98,7 +98,7 @@ export const DetailHeader = ({
 };
 
 const styles = StyleSheet.create({
-  block: {gap: 12, maxWidth: 900},
+  block: {gap: 8, maxWidth: 900},
   logo: {alignSelf: 'flex-start'},
   title: {color: colors.text.primary, fontSize: 56, fontWeight: '700'},
   info: {alignItems: 'center', flexDirection: 'row', gap: 12},

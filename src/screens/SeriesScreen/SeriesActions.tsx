@@ -145,8 +145,13 @@ export const SeriesActions = ({
 };
 
 const styles = StyleSheet.create({
-  // Room under the buttons for the focused one's label.
-  block: {gap: 20, paddingBottom: 40},
+  // One row, with room under it for the focused button's label.
+  block: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 24,
+    paddingBottom: 32,
+  },
   // The pill's height, held until there is a pill so nothing jumps.
   pillSpace: {height: 56},
   buttons: {flexDirection: 'row', gap: 24},

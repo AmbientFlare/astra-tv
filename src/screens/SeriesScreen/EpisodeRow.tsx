@@ -15,8 +15,8 @@ import {colors} from '../../theme';
 import {formatRuntimeShort} from '../../utils/duration';
 import type {EpisodesState} from './useSeriesData';
 
-const CARD_WIDTH = 384;
-const CARD_HEIGHT = 216;
+const CARD_WIDTH = 240;
+const CARD_HEIGHT = 135;
 
 /** What the pop-up needs of a card: where it is on screen. */
 export type EpisodeTarget = {

@@ -1,5 +1,5 @@
 import React from 'react';
-import {Linking, View} from 'react-native';
+import {Linking, ScrollView, View} from 'react-native';
 import {act, fireEvent, render} from '@testing-library/react-native';
 
 import {useKeplerBackHandler} from '@amazon-devices/react-native-kepler';
@@ -79,6 +79,17 @@ const movie = (extra: Partial<JellyfinMediaItem> = {}) =>
     mediaSources: [source('v1')],
     ...extra,
   } as JellyfinMediaItem);
+
+const layoutOf = (y: number, height: number) => ({
+  nativeEvent: {layout: {x: 0, y, width: 900, height}},
+});
+
+const pageScroll = (screen: ReturnType<typeof render>, testID: string) =>
+  screen
+    .UNSAFE_getAllByType(ScrollView)
+    .find((node) => node.props.testID === testID)!.instance as {
+    scrollTo: jest.Mock;
+  };
 
 const settle = async () => {
   await act(async () => {
@@ -209,8 +220,9 @@ describe('MovieScreen', () => {
       mockRequestFocus.mockClear();
 
       fireEvent.press(screen.getByLabelText('Play another version…'));
-      const handler = (useKeplerBackHandler as jest.Mock).mock.results[0]
-        .value.addEventListener.mock.calls.slice(-1)[0][1];
+      const handler = (
+        useKeplerBackHandler as jest.Mock
+      ).mock.results[0].value.addEventListener.mock.calls.slice(-1)[0][1];
       act(() => {
         handler();
         jest.advanceTimersByTime(130);
@@ -307,6 +319,22 @@ describe('MovieScreen', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('scrolls the cast row into view when a cast card takes focus', async () => {
+    const {screen} = await open(
+      movie({people: [{id: 'p1', name: 'Invented Person', type: 'Actor'}]}),
+    );
+    const scroll = pageScroll(screen, 'movie-scroll');
+    scroll.scrollTo = jest.fn();
+    fireEvent(screen.getByTestId('movie-scroll'), 'onLayout', layoutOf(0, 540));
+    fireEvent(screen.getByTestId('cast-row'), 'onLayout', layoutOf(600, 180));
+
+    fireEvent(screen.getByTestId('cast-card-p1'), 'onFocusChange', {
+      nativeEvent: {focused: true},
+    });
+
+    expect(scroll.scrollTo).toHaveBeenCalledWith({y: 256, animated: true});
   });
 
   it('says so when the movie is gone from the server', async () => {

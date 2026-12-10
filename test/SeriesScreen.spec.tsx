@@ -1,4 +1,5 @@
 import React from 'react';
+import {ScrollView} from 'react-native';
 import {act, fireEvent, render} from '@testing-library/react-native';
 
 import {useKeplerBackHandler} from '@amazon-devices/react-native-kepler';
@@ -171,6 +172,26 @@ const open = async (
   return {screen, onPlay};
 };
 
+const layoutOf = (y: number, height: number) => ({
+  nativeEvent: {layout: {x: 0, y, width: 900, height}},
+});
+
+const pageScroll = (screen: ReturnType<typeof render>) => {
+  const scroll = screen
+    .UNSAFE_getAllByType(ScrollView)
+    .find((node) => node.props.testID === 'series-scroll')!.instance as {
+    scrollTo: jest.Mock;
+  };
+  scroll.scrollTo = jest.fn();
+  fireEvent(screen.getByTestId('series-scroll'), 'onLayout', layoutOf(0, 540));
+  fireEvent(
+    screen.getByTestId('series-episodes'),
+    'onLayout',
+    layoutOf(440, 210),
+  );
+  return scroll;
+};
+
 const focusCard = (screen: ReturnType<typeof render>, id: string) =>
   fireEvent(screen.getByTestId(`episode-card-${id}`), 'onFocusChange', {
     nativeEvent: {focused: true},
@@ -189,6 +210,26 @@ beforeEach(() => {
 });
 
 describe('SeriesScreen', () => {
+  it('scrolls the episodes into view when one takes focus', async () => {
+    const {screen} = await open();
+    const scroll = pageScroll(screen);
+
+    focusCard(screen, 'e11');
+
+    expect(scroll.scrollTo).toHaveBeenCalledWith({y: 126, animated: true});
+  });
+
+  it('scrolls back to the top when a button takes focus', async () => {
+    const {screen} = await open();
+    const scroll = pageScroll(screen);
+    focusCard(screen, 'e11');
+    scroll.scrollTo.mockClear();
+
+    fireEvent(screen.getByTestId('series-random-button'), 'focus');
+
+    expect(scroll.scrollTo).toHaveBeenCalledWith({y: 0, animated: true});
+  });
+
   it('opening an episode selects its season and focuses it, showing it on top', async () => {
     const {screen} = await open({focusEpisodeId: 'e22'});
 

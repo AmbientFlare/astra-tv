@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Linking, ScrollView, StyleSheet, View} from 'react-native';
+import {useKeepInView} from '../../components/detail/useKeepInView';
 import {CastRow, CastPerson} from '../../components/detail/CastRow';
 import {DetailBackdrop} from '../../components/detail/DetailBackdrop';
 import {
@@ -72,6 +73,11 @@ export const SeriesScreen = ({
   );
 
   const focus = useSeriesFocus(episodes, focusEpisodeId);
+  const keep = useKeepInView();
+  const leaveEpisodes = () => {
+    focus.leaveEpisodes();
+    keep.top();
+  };
   useFocusSeason(
     focusEpisodeId,
     initialSeasonId,
@@ -181,7 +187,11 @@ export const SeriesScreen = ({
   return (
     <View style={styles.screen} testID="series-screen">
       <DetailBackdrop backdropUrl={shown.backdropUrl} />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        ref={keep.scrollRef}
+        contentContainerStyle={styles.content}
+        testID="series-scroll"
+        {...keep.scrollProps}>
         <SeriesTop
           series={shown}
           episode={focus.focused}
@@ -195,7 +205,7 @@ export const SeriesScreen = ({
           isFavorite={!!shown.isFavorite}
           trailerUrl={shown.remoteTrailers?.[0]?.url}
           pillRef={pillRef}
-          onFocusArea={focus.leaveEpisodes}
+          onFocusArea={leaveEpisodes}
           onResume={() => startEpisode && playback.playEpisode(startEpisode)}
           onRandom={playback.playRandom}
           onShuffle={playback.playShuffled}
@@ -206,23 +216,30 @@ export const SeriesScreen = ({
         <SeasonPills
           seasons={seasons}
           selectedId={seasonId}
-          onFocusPill={focus.leaveEpisodes}
+          onFocusPill={leaveEpisodes}
           onSelect={(entry) => data.selectSeason(entry.id)}
         />
-        <EpisodeRow
-          episodes={episodesShown}
-          cards={episodeCards}
-          state={data.episodesState}
-          initialFocusId={focus.initialFocusId}
-          onFocusEpisode={focus.focusEpisode}
-          onSelectEpisode={playback.playEpisode}
-          onMenuEpisode={(episode, target) =>
-            posterMenu.openMenu('episode', episode, target)
-          }
-          onRetry={data.retry}
-        />
+        <View onLayout={keep.layout('episodes')} testID="series-episodes">
+          <EpisodeRow
+            episodes={episodesShown}
+            cards={episodeCards}
+            state={data.episodesState}
+            initialFocusId={focus.initialFocusId}
+            onFocusEpisode={(episode) => {
+              focus.focusEpisode(episode);
+              keep.reveal('episodes');
+            }}
+            onSelectEpisode={playback.playEpisode}
+            onMenuEpisode={(episode, target) =>
+              posterMenu.openMenu('episode', episode, target)
+            }
+            onRetry={data.retry}
+          />
+        </View>
         <CastRow
           people={people}
+          onLayout={keep.layout('cast')}
+          onFocusArea={() => keep.reveal('cast')}
           onSelectPerson={(person) => {
             const id = person.id ?? person.Id;
             if (id) {
@@ -233,6 +250,8 @@ export const SeriesScreen = ({
         <SimilarRow
           items={posterMenu.patchItems(data.similar)}
           cards={cards}
+          onLayout={keep.layout('similar')}
+          onFocusArea={() => keep.reveal('similar')}
           onSelectItem={(item) => onSelectItem?.(item)}
           onMenuItem={(item, target) =>
             posterMenu.openMenu('similar', item, target)
@@ -249,7 +268,15 @@ export const SeriesScreen = ({
       ) : null}
       <PosterMenuLayer
         accent={colors.fill.accent}
-        size={SIMILAR_CARD_SIZE}
+        // An episode card is drawn as it was measured.
+        size={
+          posterMenu.layer.menu?.key === 'similar'
+            ? SIMILAR_CARD_SIZE
+            : undefined
+        }
+        artFor={(item) =>
+          item.type === 'Episode' ? item.imageUrl ?? item.thumbUrl : undefined
+        }
         {...posterMenu.layer}
       />
     </View>
@@ -258,5 +285,5 @@ export const SeriesScreen = ({
 
 const styles = StyleSheet.create({
   screen: {flex: 1, backgroundColor: colors.surface.screen},
-  content: {gap: 24, paddingBottom: 48, paddingHorizontal: 64, paddingTop: 64},
+  content: {gap: 16, paddingBottom: 48, paddingHorizontal: 64, paddingTop: 32},
 });

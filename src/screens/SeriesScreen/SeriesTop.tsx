@@ -6,8 +6,13 @@ import type {JellyfinMediaItem} from '../../services/jellyfin/types';
 import {colors} from '../../theme';
 import {episodeInfoParts, episodeLabel, seriesInfoParts} from './seriesModel';
 
-/** Room for the taller of the two layouts, so the page below never jumps. */
-const TOP_HEIGHT = 380;
+/**
+ * Room for the taller of the two layouts, so the page below never jumps.
+ * With the buttons and seasons under it, the episodes start on the first
+ * screen; once they are scrolled into view, the lower part of this block
+ * stays showing, which is where an episode's details sit.
+ */
+const TOP_HEIGHT = 260;
 
 interface SeriesTopProps {
   series: JellyfinMediaItem;
@@ -45,13 +50,13 @@ export const SeriesTop = ({series, seasonCount, episode}: SeriesTopProps) => {
         }}
         logoSize="small"
         heading={
-          <View>
+          <View style={styles.heading}>
             <Text style={styles.label} testID="series-top-episode-label">
               {episodeLabel(episode)}
             </Text>
             <Text
               numberOfLines={1}
-              style={styles.name}
+              style={[styles.name, styles.nameFill]}
               testID="series-top-episode-name">
               {episode.name}
             </Text>
@@ -59,7 +64,7 @@ export const SeriesTop = ({series, seasonCount, episode}: SeriesTopProps) => {
         }
         infoParts={episodeInfoParts(episode, new Date())}
         badges={badges}
-        overviewLines={3}
+        overviewLines={2}
       />
     </View>
   );
@@ -67,6 +72,10 @@ export const SeriesTop = ({series, seasonCount, episode}: SeriesTopProps) => {
 
 const styles = StyleSheet.create({
   top: {height: TOP_HEIGHT, justifyContent: 'flex-end'},
+  // The episode's number and name share a line, so its details fit in the
+  // part of this block left showing while the episodes are in view.
+  heading: {alignItems: 'baseline', flexDirection: 'row', gap: 12},
   label: {color: colors.text.secondary, fontSize: 20, fontWeight: '700'},
-  name: {color: colors.text.primary, fontSize: 32, fontWeight: '700'},
+  name: {color: colors.text.primary, fontSize: 28, fontWeight: '700'},
+  nameFill: {flexShrink: 1},
 });

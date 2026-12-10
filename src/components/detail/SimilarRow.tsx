@@ -1,5 +1,11 @@
 import React from 'react';
-import {FlatList, StyleSheet, Text, View} from 'react-native';
+import {
+  FlatList,
+  LayoutChangeEvent,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import {t} from '../../i18n';
 import type {JellyfinMediaItem} from '../../services/jellyfin/types';
 import {colors} from '../../theme';
@@ -27,6 +33,9 @@ interface SimilarRowProps {
   onSelectItem(item: JellyfinMediaItem): void;
   /** Hold or Menu on a card; the target is that card, for the menu to anchor on. */
   onMenuItem(item: JellyfinMediaItem, target: CardFocusTarget | null): void;
+  /** A card took focus, so the page can bring the row on screen. */
+  onFocusArea?(): void;
+  onLayout?(event: LayoutChangeEvent): void;
 }
 
 const keyExtractor = (item: JellyfinMediaItem) => item.id;
@@ -39,12 +48,14 @@ export const SimilarRow = ({
   cards,
   onSelectItem,
   onMenuItem,
+  onFocusArea,
+  onLayout,
 }: SimilarRowProps) => {
   if (items.length === 0) {
     return null;
   }
   return (
-    <View style={styles.row} testID="similar-row">
+    <View onLayout={onLayout} style={styles.row} testID="similar-row">
       <Text style={styles.heading}>{heading ?? t('detail.moreLikeThis')}</Text>
       <FlatList
         contentContainerStyle={styles.list}
@@ -65,6 +76,7 @@ export const SimilarRow = ({
               }
             }}
             imageScale={CARD_SCALE}
+            onFocus={onFocusArea}
             onLongPress={() =>
               onMenuItem(item, cards.current.get(item.id) ?? null)
             }

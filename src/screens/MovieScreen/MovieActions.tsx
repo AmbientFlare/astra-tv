@@ -17,6 +17,8 @@ interface MovieActionsProps {
   onToggleFavorite(): void;
   onTrailer(url: string): void;
   onVersion(): void;
+  /** Something in the row took focus. */
+  onFocusArea?(): void;
 }
 
 type ButtonId = 'restart' | 'watched' | 'favorite' | 'trailer' | 'version';
@@ -32,18 +34,27 @@ export const MovieActions = ({
   onToggleFavorite,
   onTrailer,
   onVersion,
+  onFocusArea,
 }: MovieActionsProps) => {
   const [focused, setFocused] = useState<ButtonId | null>(null);
   const trailer = item.remoteTrailers?.[0];
   const track = (id: ButtonId) => ({
     focused: focused === id,
-    onFocus: () => setFocused(id),
+    onFocus: () => {
+      setFocused(id);
+      onFocusArea?.();
+    },
     onBlur: () => setFocused((now) => (now === id ? null : now)),
   });
 
   return (
     <View style={styles.block}>
-      <ResumePill item={item} focusRef={pillRef} onPress={onPlay} />
+      <ResumePill
+        item={item}
+        focusRef={pillRef}
+        onFocus={onFocusArea}
+        onPress={onPlay}
+      />
       <View style={styles.buttons}>
         {(item.resumePositionTicks ?? 0) > 0 ? (
           <RoundButton
@@ -102,7 +113,12 @@ export const MovieActions = ({
 };
 
 const styles = StyleSheet.create({
-  // Room under the buttons for the focused one's label.
-  block: {gap: 20, paddingBottom: 40},
+  // One row, with room under it for the focused button's label.
+  block: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 24,
+    paddingBottom: 32,
+  },
   buttons: {flexDirection: 'row', gap: 24},
 });

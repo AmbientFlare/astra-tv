@@ -1,5 +1,12 @@
 import React, {useState} from 'react';
-import {Image, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {
+  Image,
+  LayoutChangeEvent,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import {AstraPressTarget} from '@astra/home-native';
 import {t} from '../../i18n';
 import type {JellyfinMediaItem} from '../../services/jellyfin/types';
@@ -43,14 +50,19 @@ const roleOf = (person: CastPerson) => {
 interface CastRowProps {
   people: CastPerson[];
   onSelectPerson(person: CastPerson): void;
+  /** A card took focus, so the page can bring the row on screen. */
+  onFocusArea?(): void;
+  onLayout?(event: LayoutChangeEvent): void;
 }
 
 const CastCard = ({
   person,
   onSelectPerson,
+  onFocusArea,
 }: {
   person: CastPerson;
   onSelectPerson(person: CastPerson): void;
+  onFocusArea?(): void;
 }) => {
   const [focused, setFocused] = useState(false);
   const key = keyOf(person);
@@ -61,7 +73,10 @@ const CastCard = ({
       accessibilityRole="button"
       accessibilityLabel={role ? `${name}, ${role}` : name}
       onBlur={() => setFocused(false)}
-      onFocus={() => setFocused(true)}
+      onFocus={() => {
+        setFocused(true);
+        onFocusArea?.();
+      }}
       onPress={() => onSelectPerson(person)}
       style={styles.card}
       testID={`cast-card-${key}`}>
@@ -92,13 +107,18 @@ const CastCard = ({
 };
 
 /** Round photos of the director, writers and cast, with name and role. */
-export const CastRow = ({people, onSelectPerson}: CastRowProps) => {
+export const CastRow = ({
+  people,
+  onSelectPerson,
+  onFocusArea,
+  onLayout,
+}: CastRowProps) => {
   const shown = castPeople(people);
   if (shown.length === 0) {
     return null;
   }
   return (
-    <View style={styles.row} testID="cast-row">
+    <View onLayout={onLayout} style={styles.row} testID="cast-row">
       <Text style={styles.heading}>{t('detail.castCrew')}</Text>
       <ScrollView
         contentContainerStyle={styles.list}
@@ -109,6 +129,7 @@ export const CastRow = ({people, onSelectPerson}: CastRowProps) => {
             key={keyOf(person)}
             person={person}
             onSelectPerson={onSelectPerson}
+            onFocusArea={onFocusArea}
           />
         ))}
       </ScrollView>
