@@ -25,6 +25,7 @@ import {
   MusicSession,
   MusicTrack,
 } from '../../services/jellyfin/music';
+import {sizedImageUrl} from '../../services/jellyfin/imageSize';
 import {audioPlayback} from '../../services/audioPlayer';
 import {ServerProfile} from '../../services/storage';
 import {formatTotalRuntime, metaLine} from '../../utils/duration';
@@ -41,6 +42,9 @@ interface MusicCollectionScreenProps {
   serverProfile: ServerProfile;
   title: string;
 }
+
+/** An album tile's cover, in dp. */
+const COVER = 90;
 
 export const MusicCollectionScreen = ({
   collectionId,
@@ -217,7 +221,10 @@ export const MusicCollectionScreen = ({
                 style={styles.tile}
                 testID={`collection-album-${album.id}`}>
                 {album.imageUrl ? (
-                  <Image source={{uri: album.imageUrl}} style={styles.cover} />
+                  <Image
+                    source={{uri: sizedImageUrl(album.imageUrl, COVER)}}
+                    style={styles.cover}
+                  />
                 ) : (
                   <View style={[styles.cover, styles.placeholder]}>
                     <Text style={styles.placeholderText}>
@@ -270,12 +277,12 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
     paddingHorizontal: 11,
   },
-  tile: {margin: 4, width: 90},
+  tile: {margin: 4, width: COVER},
   cover: {
     backgroundColor: colors.surface.card,
     borderRadius: 4,
-    height: 90,
-    width: 90,
+    height: COVER,
+    width: COVER,
   },
   placeholder: {alignItems: 'center', justifyContent: 'center'},
   placeholderText: {color: colors.text.accent, fontSize: 22, fontWeight: '700'},

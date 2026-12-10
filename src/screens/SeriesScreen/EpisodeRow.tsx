@@ -10,6 +10,7 @@ import {
 import {AstraPressTarget} from '@astra/home-native';
 import {t} from '../../i18n';
 import {audioIdleGate} from '../../services/audioIdleGate';
+import {sizedImageUrl} from '../../services/jellyfin/imageSize';
 import type {JellyfinMediaItem} from '../../services/jellyfin/types';
 import {colors} from '../../theme';
 import {formatRuntimeShort} from '../../utils/duration';
@@ -110,7 +111,7 @@ const EpisodeCard = React.memo(function EpisodeCard({
         {art ? (
           <Image
             resizeMode="cover"
-            source={{uri: art}}
+            source={{uri: sizedImageUrl(art, CARD_WIDTH, CARD_HEIGHT)}}
             style={[styles.image, episode.isPlayed && styles.watched]}
             testID={`episode-art-${episode.id}`}
           />

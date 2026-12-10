@@ -7,6 +7,7 @@ import {
   genreSessionKey,
   genreSessions,
   loadGenreTiles,
+  takeGenreSession,
   type GenreTileModel,
 } from './genreData';
 
@@ -36,8 +37,7 @@ export const useGenres = ({
     [librariesKey, hiddenKey],
   );
   const key = genreSessionKey(serverProfile, parentIds);
-  const session = genreSessions.get(key) ?? {};
-  genreSessions.set(key, session);
+  const session = takeGenreSession(key);
 
   const [tiles, setTiles] = useState<GenreTileModel[] | null>(
     session.tiles ?? null,

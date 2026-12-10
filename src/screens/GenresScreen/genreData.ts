@@ -174,6 +174,30 @@ export interface GenreSession {
 
 export const genreSessions = new Map<string, GenreSession>();
 
+/**
+ * Enough for every set of libraries a viewer moves between, and a bound in
+ * case they change hidden libraries often: each new set is a new key.
+ */
+export const GENRE_SESSION_LIMIT = 6;
+
+/**
+ * The remembered page for a key, made if new. The one used is moved to the
+ * newest place, so past the limit the least recently used goes first.
+ */
+export const takeGenreSession = (key: string): GenreSession => {
+  const session = genreSessions.get(key) ?? {};
+  genreSessions.delete(key);
+  genreSessions.set(key, session);
+  while (genreSessions.size > GENRE_SESSION_LIMIT) {
+    const oldest = genreSessions.keys().next();
+    if (oldest.done) {
+      break;
+    }
+    genreSessions.delete(oldest.value);
+  }
+  return session;
+};
+
 export const genreSessionKey = (
   serverProfile: ServerProfile,
   parentIds: string[] | null,

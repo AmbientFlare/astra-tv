@@ -16,6 +16,7 @@
  */
 import {buildUrl, getAuthHeaders, getJson, itemFields} from './index';
 import {tokenQuery} from './http';
+import {imagePixels} from './imageSize';
 import {getDeviceId} from '../deviceIdentity';
 
 export interface MusicSession {
@@ -144,8 +145,14 @@ interface RawPage {
 /**
  * Album/artist art at a size appropriate for a grid. Deliberately small — a
  * windowed list only ever shows ~20 at a time, and there is no filesystem API
- * on Vega to cache larger ones.
+ * on Vega to cache larger ones. Each kind is asked for at the largest size it
+ * is drawn; smaller tiles ask for their own size (see sizedImageUrl).
  */
+/** The artist page's portrait, 120 dp, is the largest artist art drawn. */
+const ARTIST_ART = imagePixels(120);
+/** The album page's cover, 130 dp, is the largest album art drawn. */
+const ALBUM_ART = imagePixels(130);
+
 const imageUrlFor = (
   session: MusicSession,
   itemId: string | undefined,
@@ -207,7 +214,12 @@ const mapArtist =
   (item: RawItem): MusicArtist => ({
     id: item.Id ?? '',
     name: item.Name ?? 'Unknown Artist',
-    imageUrl: imageUrlFor(session, item.Id, 400, item.ImageTags?.Primary),
+    imageUrl: imageUrlFor(
+      session,
+      item.Id,
+      ARTIST_ART,
+      item.ImageTags?.Primary,
+    ),
     backdropUrl:
       item.Id && item.BackdropImageTags?.[0]
         ? buildUrl(session.serverUrl, `/Items/${item.Id}/Images/Backdrop/0`, {
@@ -228,7 +240,7 @@ const mapAlbum =
     name: item.Name ?? 'Unknown Album',
     albumArtist: item.AlbumArtist ?? item.AlbumArtists?.[0]?.Name,
     albumArtistId: item.AlbumArtists?.[0]?.Id,
-    imageUrl: imageUrlFor(session, item.Id, 300, item.ImageTags?.Primary),
+    imageUrl: imageUrlFor(session, item.Id, ALBUM_ART, item.ImageTags?.Primary),
     productionYear: item.ProductionYear,
     trackCount: item.ChildCount,
     runTimeTicks: item.RunTimeTicks,
