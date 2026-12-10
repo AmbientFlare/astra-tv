@@ -463,6 +463,21 @@ describe('quick actions on a card', () => {
   };
   const hold = (card: ReactTestInstance, reason = 'hold') =>
     fireEvent(card, 'longPress', {nativeEvent: {reason}});
+  // The menu takes a row press only after a fresh Select key-down.
+  const pressRow = async (
+    screen: ReturnType<typeof render>,
+    testID: string,
+  ) => {
+    const row = await screen.findByTestId(testID);
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000);
+    act(() =>
+      keyHandlers.forEach((handler) =>
+        handler({eventType: 'select', eventKeyAction: 0} as never),
+      ),
+    );
+    now.mockRestore();
+    fireEvent.press(row);
+  };
 
   const film = {id: 'f1', name: 'Sample Film', type: 'Movie'};
 
@@ -486,7 +501,7 @@ describe('quick actions on a card', () => {
     const loads = jest.mocked(getLatestItems).mock.calls.length;
     expect(screen.UNSAFE_queryAllByProps({countPill: '✓'})).toHaveLength(0);
     hold(card);
-    fireEvent.press(await screen.findByTestId('poster-action-markWatched'));
+    await pressRow(screen, 'poster-action-markWatched');
     await waitFor(() =>
       expect(
         screen.UNSAFE_queryAllByProps({countPill: '✓'}).length,
@@ -507,7 +522,7 @@ describe('quick actions on a card', () => {
     jest.mocked(setPlayed).mockRejectedValueOnce(new Error('refused'));
     const {screen, card} = await renderMusicRow(film);
     hold(card);
-    fireEvent.press(await screen.findByTestId('poster-action-markWatched'));
+    await pressRow(screen, 'poster-action-markWatched');
     expect(await screen.findByText("Couldn't update. Try again.")).toBeTruthy();
     expect(screen.getByTestId('poster-action-menu')).toBeTruthy();
     expect(screen.UNSAFE_queryAllByProps({countPill: '✓'})).toHaveLength(0);
@@ -539,7 +554,7 @@ describe('quick actions on a card', () => {
       {onPlayItem},
     );
     hold(card);
-    fireEvent.press(await screen.findByTestId('poster-action-resumeNext'));
+    await pressRow(screen, 'poster-action-resumeNext');
     expect(onPlayItem).toHaveBeenCalledWith(
       expect.objectContaining({id: 'e1'}),
       undefined,
@@ -559,7 +574,7 @@ describe('quick actions on a card', () => {
       {onPlayItem},
     );
     hold(card);
-    fireEvent.press(await screen.findByTestId('poster-action-version'));
+    await pressRow(screen, 'poster-action-version');
     fireEvent.press(await screen.findByTestId('version-option-src-b'));
     await waitFor(() => expect(onPlayItem).toHaveBeenCalled());
     expect(writeVersionPick).toHaveBeenCalledWith('f1', 'src-b');

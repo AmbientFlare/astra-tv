@@ -9,6 +9,7 @@ import {
 import {
   TVFocusGuideView,
   useKeplerBackHandler,
+  useTVEventHandler,
 } from '@amazon-devices/react-native-kepler';
 
 import {colors} from '../../theme';
@@ -29,11 +30,13 @@ interface PosterActionMenuProps {
   onClose: () => void;
 }
 
-const PANEL_WIDTH = 250;
+const PANEL_WIDTH = 340;
 const GAP = 16;
 const MARGIN = 24;
 const ROW_HEIGHT = 56;
 const PANEL_PADDING = 16;
+/** Select key-downs closer together than this are one held press. */
+const REPEAT_GAP_MS = 250;
 
 /**
  * The action list beside a focused poster, over a dimmed screen. The caller
@@ -49,6 +52,24 @@ export const PosterActionMenu = ({
   const {height: screenHeight, width: screenWidth} = useWindowDimensions();
   const firstRef = useRef<any>(null);
   const [focusedId, setFocusedId] = useState<PosterActionId | null>(null);
+  // A hold on Select opens the menu while the key is still down, and its
+  // release would press the first row. A row takes a press only after a
+  // Select key-down that is not part of a held press: one that comes a
+  // moment after the last Select event, counting the opening as one.
+  const lastSelectAt = useRef(Date.now());
+  const freshSelect = useRef(false);
+
+  useTVEventHandler((event?: {eventType?: string; eventKeyAction?: number}) => {
+    const type = event?.eventType ?? '';
+    const key = type.replace(/_up$/, '');
+    if (key !== 'select' && key !== 'enter') return;
+    const now = Date.now();
+    const isUp = event?.eventKeyAction === 1 || type.endsWith('_up');
+    if (!isUp && now - lastSelectAt.current >= REPEAT_GAP_MS) {
+      freshSelect.current = true;
+    }
+    lastSelectAt.current = now;
+  });
 
   useEffect(() => {
     const subscription = keplerBackHandler.addEventListener(
@@ -102,7 +123,11 @@ export const PosterActionMenu = ({
               ref={index === 0 ? firstRef : undefined}
               onBlur={() => setFocusedId(null)}
               onFocus={() => setFocusedId(action.id)}
-              onPress={() => onSelect(action.id)}
+              onPress={() => {
+                if (!freshSelect.current) return;
+                freshSelect.current = false;
+                onSelect(action.id);
+              }}
               style={[styles.row, focused && styles.rowFocused]}
               testID={`poster-action-${action.id}`}>
               <Text

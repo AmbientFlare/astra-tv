@@ -6,6 +6,9 @@ import {PosterActionMenu} from '../src/components/posterActions/PosterActionMenu
 import type {PosterAction} from '../src/components/posterActions/actions';
 
 const mockBackListeners: Array<() => boolean> = [];
+let mockTvHandler:
+  | ((event: {eventType?: string; eventKeyAction?: number}) => void)
+  | null = null;
 
 jest.mock('@amazon-devices/react-native-kepler', () => {
   const MockReact = require('react');
@@ -13,6 +16,9 @@ jest.mock('@amazon-devices/react-native-kepler', () => {
   return {
     TVFocusGuideView: (props: Record<string, unknown>) =>
       MockReact.createElement(View, props),
+    useTVEventHandler: (handler: typeof mockTvHandler) => {
+      mockTvHandler = handler;
+    },
     useKeplerBackHandler: () => ({
       addEventListener: (_event: string, listener: () => boolean) => {
         mockBackListeners.push(listener);
@@ -69,9 +75,25 @@ const renderMenu = (
     />,
   );
 
+const selectKey = (atMs: number, phase: 'down' | 'up') => {
+  jest.setSystemTime(atMs);
+  act(() => {
+    mockTvHandler?.({
+      eventType: 'select',
+      eventKeyAction: phase === 'up' ? 1 : 0,
+    });
+  });
+};
+
 beforeEach(() => {
+  jest.useFakeTimers({now: 0});
+  mockTvHandler = null;
   mockRequestFocus.mockClear();
   mockBackListeners.length = 0;
+});
+
+afterEach(() => {
+  jest.useRealTimers();
 });
 
 describe('PosterActionMenu', () => {
@@ -115,9 +137,55 @@ describe('PosterActionMenu', () => {
     const onSelect = jest.fn();
     const screen = renderMenu(nearLeft, onSelect);
 
+    selectKey(800, 'down');
     fireEvent.press(screen.getByTestId('poster-action-markWatched'));
 
     expect(onSelect).toHaveBeenCalledWith('markWatched');
+  });
+
+  it('ignores the release of the Select hold that opened it', () => {
+    const onSelect = jest.fn();
+    const screen = renderMenu(nearLeft, onSelect);
+
+    // Still held: the remote repeats the key-down, then lets go.
+    selectKey(60, 'down');
+    selectKey(120, 'down');
+    selectKey(450, 'up');
+    fireEvent.press(screen.getByTestId('poster-action-play'));
+
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('takes a fresh Select press after the hold is released', () => {
+    const onSelect = jest.fn();
+    const screen = renderMenu(nearLeft, onSelect);
+
+    selectKey(60, 'down');
+    selectKey(450, 'up');
+    selectKey(1200, 'down');
+    fireEvent.press(screen.getByTestId('poster-action-play'));
+
+    expect(onSelect).toHaveBeenCalledWith('play');
+  });
+
+  it('takes the raw enter key name too', () => {
+    const onSelect = jest.fn();
+    const screen = renderMenu(nearLeft, onSelect);
+
+    jest.setSystemTime(900);
+    act(() => mockTvHandler?.({eventType: 'enter', eventKeyAction: 0}));
+    fireEvent.press(screen.getByTestId('poster-action-play'));
+
+    expect(onSelect).toHaveBeenCalledWith('play');
+  });
+
+  it('is wide enough for a long label on one line', () => {
+    const screen = renderMenu(nearLeft);
+    const panel = StyleSheet.flatten(
+      screen.getByTestId('poster-action-menu').props.style,
+    );
+
+    expect(panel.width).toBeGreaterThanOrEqual(320);
   });
 
   it('sits right of the poster when there is room', () => {
