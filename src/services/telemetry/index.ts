@@ -36,7 +36,20 @@ let generation = 0;
 // nothing streams. Never on together with operator telemetry.
 let crashReports = false;
 export const isTelemetryArmed = () => transport !== undefined;
-const capturing = () => crashReports || transport !== undefined;
+// Set once the launch's crash capture is running, before the rest of
+// telemetry starts: the tail is stored, but nothing is sent yet.
+let earlyCapture = false;
+interface HeldEvent {
+  ev: string;
+  detail?: Record<string, unknown>;
+  urgent: boolean;
+  ts: number;
+}
+// Launch events kept until telemetry starts. The launch is a few seconds, so
+// this is far more than it needs; a flood beyond it is dropped.
+const HELD_MAX = 200;
+let held: HeldEvent[] | undefined;
+const capturing = () => crashReports || earlyCapture || transport !== undefined;
 /** The player's heartbeat runs for crash context even when nothing streams. */
 export const isPlaybackSampling = capturing;
 // Every trace rewrites the stored tail (crashTail coalesces the writes), so a
@@ -65,6 +78,9 @@ export const emit = (
   urgent = false,
 ): void => {
   if (!transport) {
+    if (held && held.length < HELD_MAX) {
+      held.push({ev, detail, urgent, ts: Date.now()});
+    }
     return;
   }
   try {
@@ -89,17 +105,69 @@ export const emitError = (
 export const flushTelemetry = (): Promise<void> =>
   transport?.flush() ?? Promise.resolve();
 
-const startCrashReports = async (mine: number): Promise<void> => {
-  if (!(await readCrashReportsEnabled()) || mine !== generation) {
-    return;
+type PriorTail = Awaited<ReturnType<typeof prepareCrashTail>>;
+interface LaunchCapture {
+  mode: 'off' | 'operator' | 'crash-reports';
+  prior?: PriorTail;
+}
+let capture: Promise<LaunchCapture> | undefined;
+
+const launchCapture = (): Promise<LaunchCapture> => {
+  if (capture) {
+    return capture;
   }
-  const prior = await prepareCrashTail();
-  if (mine !== generation) {
-    return;
-  }
+  installJsErrorCapture(persistNow);
+  const mine = generation;
+  capture = (async (): Promise<LaunchCapture> => {
+    if (!TELEMETRY_ENABLED) {
+      reason = 'disabled';
+      return {mode: 'off'};
+    }
+    const configured = Boolean(TELEMETRY_ENDPOINT && TELEMETRY_TOKEN);
+    const operator = configured && (await readManualGate());
+    if (!operator) {
+      reason = configured ? 'manual-off' : 'not-configured';
+    }
+    const wanted = operator || (await readCrashReportsEnabled());
+    if (!wanted || mine !== generation) {
+      return {mode: 'off'};
+    }
+    const prior = await prepareCrashTail();
+    if (mine !== generation) {
+      return {mode: 'off'};
+    }
+    earlyCapture = true;
+    if (operator) {
+      held = [];
+    }
+    // Every trace rewrites the stored tail; with operator telemetry it is
+    // also an event, held until telemetry starts.
+    setTraceSink((entry) => {
+      if (operator) {
+        emit(entry.label, {detail: entry.detail}, immediate.has(entry.label));
+      }
+      void persistNow();
+    });
+    startCrashTailPersistence(() => ({sid: getTelemetrySession()}));
+    return {mode: operator ? 'operator' : 'crash-reports', prior};
+  })().catch((): LaunchCapture => {
+    reason = 'initialization-failed';
+    return {mode: 'off'};
+  });
+  return capture;
+};
+
+/**
+ * The part of telemetry that runs at launch: the fatal-error hook and the
+ * stored crash tail, so a crash before Home has drawn is still kept. No
+ * request is made and no identity is read; launch events are held in memory
+ * until bootstrapTelemetry starts the rest.
+ */
+export const startCrashCapture = (): Promise<void> =>
+  launchCapture().then(() => undefined);
+
+const startCrashReports = (prior: PriorTail): void => {
   crashReports = true;
-  setTraceSink(() => void persistNow());
-  startCrashTailPersistence(() => ({sid: getTelemetrySession()}));
   void startStats({cleanExit: prior ? prior.cleanExit : null});
   if (!prior) {
     return;
@@ -118,31 +186,26 @@ const startCrashReports = async (mine: number): Promise<void> => {
   });
 };
 
+/**
+ * The rest of telemetry, after Home has drawn: identity, the transport, the
+ * launch's held events and the previous run's crash report. Starts the crash
+ * capture first if launch did not.
+ */
 export const bootstrapTelemetry = (): Promise<void> => {
   if (bootstrap) {
     return bootstrap;
   }
-  installJsErrorCapture(persistNow);
   const mine = generation;
   bootstrap = (async () => {
-    if (!TELEMETRY_ENABLED) {
-      reason = 'disabled';
+    const {mode, prior} = await launchCapture();
+    if (mode === 'off' || mine !== generation) {
       return;
     }
-    const operator =
-      Boolean(TELEMETRY_ENDPOINT && TELEMETRY_TOKEN) &&
-      (await readManualGate());
-    if (!operator) {
-      reason =
-        TELEMETRY_ENDPOINT && TELEMETRY_TOKEN ? 'manual-off' : 'not-configured';
-      await startCrashReports(mine);
+    if (mode === 'crash-reports') {
+      startCrashReports(prior);
       return;
     }
     await initializeDeviceIdentity();
-    if (mine !== generation) {
-      return;
-    }
-    const prior = await prepareCrashTail();
     if (mine !== generation) {
       return;
     }
@@ -159,10 +222,18 @@ export const bootstrapTelemetry = (): Promise<void> => {
       },
     });
     reason = 'manual-gate';
-    setTraceSink((entry) => {
-      emit(entry.label, {detail: entry.detail}, immediate.has(entry.label));
-      void persistNow();
-    });
+    const launch = held ?? [];
+    held = undefined;
+    for (const event of launch) {
+      try {
+        transport.enqueue(
+          {...makeEvent(event.ev, event.detail), ts: event.ts},
+          event.urgent,
+        );
+      } catch {
+        /* isolated */
+      }
+    }
     emit(
       'app.start',
       {
@@ -175,7 +246,6 @@ export const bootstrapTelemetry = (): Promise<void> => {
     if (prior) {
       emit('app.crashtail', {...prior}, true);
     }
-    startCrashTailPersistence(() => ({sid: getTelemetrySession()}));
   })().catch(() => {
     reason = 'initialization-failed';
   });
@@ -185,6 +255,9 @@ export const bootstrapTelemetry = (): Promise<void> => {
 export const stopTelemetry = (): void => {
   generation += 1;
   crashReports = false;
+  earlyCapture = false;
+  capture = undefined;
+  held = undefined;
   stopStats();
   setTraceSink(null);
   stopCrashTailPersistence();
@@ -222,7 +295,12 @@ export {readCrashReportsEnabled} from './crashReports';
 
 export const telemetryAppState = (active: boolean): void => {
   trace('app.state', active ? 'foreground' : 'background');
-  if (crashReports) {
+  if (!transport) {
+    // Crash reports, or the launch before telemetry has started: the tail
+    // is kept, and nothing is sent.
+    if (!crashReports && !earlyCapture) {
+      return;
+    }
     if (active) {
       void markActive();
       startCrashTailPersistence(() => ({sid: getTelemetrySession()}));
@@ -230,11 +308,10 @@ export const telemetryAppState = (active: boolean): void => {
       stopCrashTailPersistence();
       void persistCrashTail(getTelemetrySession());
       void markCleanExit();
-      backgroundStats();
+      if (crashReports) {
+        backgroundStats();
+      }
     }
-    return;
-  }
-  if (!transport) {
     return;
   }
   if (active) {
