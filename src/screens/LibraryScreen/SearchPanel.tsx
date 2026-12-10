@@ -52,12 +52,12 @@ const styles = StyleSheet.create({
   input: {
     backgroundColor: colors.surface.card,
     borderColor: colors.border.focus,
-    borderRadius: 28,
+    borderRadius: 18,
     borderWidth: 1.5,
     marginBottom: 8,
     marginHorizontal: 8,
-    minHeight: 56,
-    paddingHorizontal: 16,
+    minHeight: 36,
+    paddingHorizontal: 14,
   },
-  inputText: {color: colors.text.primary, fontSize: 22},
+  inputText: {color: colors.text.primary, fontSize: 13},
 });

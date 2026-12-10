@@ -8,6 +8,7 @@ import {CastRow} from '../src/components/detail/CastRow';
 import {SIMILAR_CARD_SIZE} from '../src/components/detail/SimilarRow';
 import {SeasonPills} from '../src/screens/SeriesScreen/SeasonPills';
 import {EpisodeRow} from '../src/screens/SeriesScreen/EpisodeRow';
+import {SearchPanel} from '../src/screens/LibraryScreen/SearchPanel';
 
 // The movie and series pages fit on one 960x540 screen: title, overview,
 // buttons, cast and More Like This, at the scale of other TV apps (about
@@ -93,5 +94,19 @@ describe('detail page scale', () => {
     expect(
       flat(screen.getByTestId('episode-frame-e1')).width,
     ).toBeLessThanOrEqual(160);
+  });
+
+  it('the library search box matches the search page box', () => {
+    const screen = render(
+      <SearchPanel
+        draft=""
+        onChangeDraft={jest.fn()}
+        onClear={jest.fn()}
+        onClose={jest.fn()}
+        onSubmit={jest.fn()}
+      />,
+    );
+    const input = screen.getByTestId('library-search-input');
+    expect(flat(input).minHeight).toBeLessThanOrEqual(36);
   });
 });
