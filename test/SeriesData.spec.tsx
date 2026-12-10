@@ -6,6 +6,7 @@ import 'react-native';
 import {act, renderHook} from '@testing-library/react-native';
 
 import {useSeriesData} from '../src/screens/SeriesScreen/useSeriesData';
+import {useStartEpisode} from '../src/screens/SeriesScreen/useSeriesFocus';
 import {
   getEpisodes,
   getItemDetails,
@@ -331,6 +332,43 @@ describe('useSeriesData', () => {
     expect(mockedSeasons).toHaveBeenCalledTimes(1);
   });
 
+  it('handed another series, drops the last one before asking for anything', async () => {
+    mockedSeasons.mockResolvedValue([season('s1', 2)]);
+    mockedEpisodes.mockResolvedValue([episode('e1')]);
+    mockedNextUp.mockResolvedValue(episode('e1'));
+    mockedSimilar.mockResolvedValue([item('x1', 'Series')]);
+    const hook = renderHook(
+      ({seriesId}: {seriesId: string}) =>
+        useSeriesData({seriesId, serverProfile: profile}),
+      {initialProps: {seriesId: 'series-1'}},
+    );
+    await settle();
+    expect(hook.result.current.seasonId).toBe('s1');
+
+    const never = () => new Promise<never>(() => undefined);
+    mockedDetails.mockReturnValue(never());
+    mockedNextUp.mockReturnValue(never());
+    mockedSimilar.mockReturnValue(never());
+    mockedSeasons.mockReturnValue(never());
+    mockedEpisodes.mockClear();
+    hook.rerender({seriesId: 'series-2'});
+    await settle();
+
+    expect(hook.result.current.series).toBeNull();
+    expect(hook.result.current.nextUp).toBeNull();
+    expect(hook.result.current.nextUpSettled).toBe(false);
+    expect(hook.result.current.similar).toEqual([]);
+    expect(hook.result.current.seasonId).toBeNull();
+    // The last series' season is never asked for under the new one.
+    expect(mockedEpisodes).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+      'series-2',
+      's1',
+    );
+  });
+
   it('does not update state after unmount', async () => {
     const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
     const hook = render();
@@ -339,5 +377,23 @@ describe('useSeriesData', () => {
     await tick();
     expect(mockedSeasons).toHaveBeenCalledTimes(1);
     spy.mockRestore();
+  });
+});
+
+describe('useStartEpisode', () => {
+  it("never offers the last series' first episode for the next one", async () => {
+    const firstList = jest.fn(async () => [episode('a1')]);
+    const nextList = jest.fn(() => new Promise<JellyfinMediaItem[]>(() => {}));
+    const hook = renderHook(
+      ({list}: {list: () => Promise<JellyfinMediaItem[]>}) =>
+        useStartEpisode(null, true, list),
+      {initialProps: {list: firstList}},
+    );
+    await settle();
+    expect(hook.result.current?.id).toBe('a1');
+
+    hook.rerender({list: nextList});
+    await settle();
+    expect(hook.result.current).toBeNull();
   });
 });

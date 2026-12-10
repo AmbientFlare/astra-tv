@@ -146,7 +146,11 @@ export const SeriesScreen = ({
       accessToken: serverProfile.accessToken,
       userId: serverProfile.userId,
     },
-    (patch) => setSeriesPatch((current) => ({...current, ...patch})),
+    // A patch for another series starts over rather than adding to it.
+    (patch) =>
+      setSeriesPatch((current) =>
+        current.id === patch.id ? {...current, ...patch} : patch,
+      ),
   );
 
   const posterMenu = usePosterMenu({
@@ -159,7 +163,10 @@ export const SeriesScreen = ({
         ?.requestTVFocus?.(),
   });
 
-  const shown = series ? {...series, ...seriesPatch} : null;
+  // Only this series' own changes lay over it.
+  const shown = series
+    ? {...series, ...(seriesPatch.id === series.id ? seriesPatch : {})}
+    : null;
   const season = seasons.find((entry) => entry.id === seasonId);
   const seasonPlayed = !!season?.isPlayed;
 

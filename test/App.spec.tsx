@@ -176,6 +176,30 @@ jest.mock('../src/screens/MovieScreen', () => {
     },
   };
 });
+// The same for the series page.
+jest.mock('../src/screens/SeriesScreen', () => {
+  const MockReact = require('react');
+  const {Pressable, Text, View} = require('react-native');
+  return {
+    SeriesScreen: ({seriesId, onSelectItem}: any) => {
+      const [mountedWith] = MockReact.useState(seriesId);
+      return MockReact.createElement(
+        View,
+        null,
+        MockReact.createElement(Pressable, {
+          testID: 'mock-series-similar',
+          onPress: () =>
+            onSelectItem({
+              id: 'series-2',
+              name: 'Other Sample Show',
+              type: 'Series',
+            }),
+        }),
+        MockReact.createElement(Text, null, `series page for ${mountedWith}`),
+      );
+    },
+  };
+});
 jest.mock('../src/screens/PlayerScreen', () => {
   const MockReact = require('react');
   const {View} = require('react-native');
@@ -997,6 +1021,27 @@ describe('App', () => {
 
       fireEvent.press(screen.getByTestId('mock-movie-similar'));
       expect(await screen.findByText('movie page for m2')).toBeTruthy();
+    });
+
+    it('a series picked from More like this gets a fresh series page', async () => {
+      jest
+        .mocked(getItems)
+        .mockResolvedValue([
+          {id: 'series-1', name: 'Sample Show', type: 'Series'},
+        ] as any);
+      const screen = render(<App />);
+      const rail = await waitFor(
+        () =>
+          screen
+            .getAllByTestId('native-host')
+            .find(({props}) => typeof props.items === 'string')!,
+      );
+      fireEvent(rail, 'onSelect', {nativeEvent: {id: 'lib:view-1'}});
+      fireEvent.press(await screen.findByTestId('media-card-Sample Show'));
+      expect(await screen.findByText('series page for series-1')).toBeTruthy();
+
+      fireEvent.press(screen.getByTestId('mock-series-similar'));
+      expect(await screen.findByText('series page for series-2')).toBeTruthy();
     });
 
     it.each([['removed'], ['view-1']])(

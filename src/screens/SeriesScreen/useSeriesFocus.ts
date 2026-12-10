@@ -83,7 +83,12 @@ export const useStartEpisode = (
   nextUpSettled: boolean,
   allEpisodes: () => Promise<JellyfinMediaItem[]>,
 ) => {
-  const [first, setFirst] = useState<JellyfinMediaItem | null>(null);
+  // Tagged with the list it came from, so another series' first episode is
+  // never offered.
+  const [first, setFirst] = useState<{
+    from: () => Promise<JellyfinMediaItem[]>;
+    episode: JellyfinMediaItem | null;
+  } | null>(null);
   useEffect(() => {
     if (nextUp || !nextUpSettled) {
       return undefined;
@@ -92,11 +97,13 @@ export const useStartEpisode = (
     allEpisodes()
       .then((list) => {
         if (active) {
-          setFirst(
-            list.find((episode) => episode.parentIndexNumber !== 0) ??
+          setFirst({
+            from: allEpisodes,
+            episode:
+              list.find((episode) => episode.parentIndexNumber !== 0) ??
               list[0] ??
               null,
-          );
+          });
         }
       })
       .catch(() => undefined);
@@ -104,5 +111,8 @@ export const useStartEpisode = (
       active = false;
     };
   }, [allEpisodes, nextUp, nextUpSettled]);
-  return nextUp ?? (nextUpSettled ? first : null);
+  return (
+    nextUp ??
+    (nextUpSettled && first?.from === allEpisodes ? first.episode : null)
+  );
 };

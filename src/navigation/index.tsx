@@ -1203,6 +1203,8 @@ export const RootNavigator = () => {
   if (current.route === 'series' && serverProfile) {
     return withExitPrompt(
       <SeriesScreen
+        // A pick from More like this is a new page, not this one reused.
+        key={current.seriesId}
         seriesId={current.seriesId}
         initialSeasonId={current.initialSeasonId}
         focusEpisodeId={current.focusEpisodeId}

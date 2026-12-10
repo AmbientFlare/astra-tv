@@ -52,6 +52,23 @@ export const useSeriesData = ({
   const initialSeasonRef = useRef(initialSeasonId);
   initialSeasonRef.current = initialSeasonId;
 
+  // Handed another series, drop the last one's before this render commits,
+  // so no effect asks for its season under the new series and nothing of it
+  // shows or plays while the new one loads.
+  const [loadedFor, setLoadedFor] = useState(seriesId);
+  if (loadedFor !== seriesId) {
+    setLoadedFor(seriesId);
+    setSeries(null);
+    setSeriesError(null);
+    setSeasons([]);
+    setSeasonId(null);
+    setEpisodes([]);
+    setEpisodesState('loading');
+    setNextUp(null);
+    setNextUpSettled(false);
+    setSimilar([]);
+  }
+
   useEffect(() => {
     let active = true;
     getItemDetails(

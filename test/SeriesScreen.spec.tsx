@@ -11,7 +11,7 @@ import {
   getSeriesNextUp,
   getSimilarItems,
 } from '../src/services/jellyfin';
-import {setPlayed} from '../src/services/jellyfin/reporting';
+import {setFavorite, setPlayed} from '../src/services/jellyfin/reporting';
 import type {JellyfinMediaItem} from '../src/services/jellyfin/types';
 import {readVersionPick, ServerProfile} from '../src/services/storage';
 
@@ -448,6 +448,49 @@ describe('SeriesScreen', () => {
     expect(
       screen.getByText('This item is no longer on the server.'),
     ).toBeTruthy();
+  });
+
+  it('handed another series, nothing of the last one stays', async () => {
+    (getSeriesNextUp as jest.Mock).mockResolvedValue(episode(1, 2));
+    const {screen, onPlay} = await open();
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('series-favorite-button'));
+    });
+    expect(setFavorite).toHaveBeenLastCalledWith(
+      profile.serverUrl,
+      profile.accessToken,
+      profile.userId,
+      'series-1',
+      true,
+    );
+
+    // The next series answers its details; its next up is still out.
+    (getItemDetails as jest.Mock).mockResolvedValue(
+      series({id: 'series-2', name: 'Other Sample Show'}),
+    );
+    (getSeriesNextUp as jest.Mock).mockReturnValue(new Promise(() => {}));
+    screen.rerender(
+      <SeriesScreen
+        seriesId="series-2"
+        onPlay={onPlay}
+        onSelectItem={jest.fn()}
+        onSelectPerson={jest.fn()}
+        serverProfile={profile}
+      />,
+    );
+    await settle();
+
+    expect(screen.queryByTestId('resume-pill')).toBeNull();
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('series-favorite-button'));
+    });
+    expect(setFavorite).toHaveBeenLastCalledWith(
+      profile.serverUrl,
+      profile.accessToken,
+      profile.userId,
+      'series-2',
+      true,
+    );
   });
 
   it('no episode detail route remains', () => {
