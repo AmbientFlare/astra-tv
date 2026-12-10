@@ -5,6 +5,7 @@
  */
 import React from 'react';
 import {act, render} from '@testing-library/react-native';
+import {CastRow} from '../src/components/detail/CastRow';
 import {SimilarRow} from '../src/components/detail/SimilarRow';
 import type {JellyfinMediaItem} from '../src/services/jellyfin';
 
@@ -28,11 +29,31 @@ jest.mock('../src/screens/HomeScreen/HomeCard', () => {
   };
 });
 
+// A cast card is a press target; the stand-in has no memo of its own, so
+// its count goes up each time the card around it draws again.
+jest.mock('@astra/home-native', () => {
+  const MockReact = require('react');
+  const actual = jest.requireActual('@astra/home-native');
+  return {
+    ...actual,
+    AstraPressTarget: MockReact.forwardRef((props: any, ref: any) => {
+      mockCount(props.testID, props);
+      return MockReact.createElement(actual.AstraPressTarget, {...props, ref});
+    }),
+  };
+});
+
 const items: JellyfinMediaItem[] = Array.from({length: 5}, (_, index) => ({
   id: `item-${index}`,
   name: `Sample Movie ${index}`,
   type: 'Movie',
   imageUrl: `http://media.invalid/${index}.jpg`,
+}));
+
+const people = Array.from({length: 4}, (_, index) => ({
+  id: `person-${index}`,
+  name: `Ada Example ${index}`,
+  type: 'Actor',
 }));
 
 const cards = {current: new Map()};
@@ -98,5 +119,53 @@ describe('similar row redraws', () => {
     expect(onMenuItem).toHaveBeenCalledWith(items[2], node);
     act(() => card.focusRef(null));
     expect(cards.current.has('item-2')).toBe(false);
+  });
+});
+
+describe('cast row redraws', () => {
+  it('leaves the people who stay alone when the page draws again', () => {
+    const screen = render(
+      <CastRow
+        people={people}
+        onSelectPerson={() => undefined}
+        onFocusArea={() => undefined}
+      />,
+    );
+    const before = new Map(mockRenders);
+    expect(before.get('cast-card-person-2')).toBe(1);
+
+    // A fresh list with the same people, as a series page builds per episode.
+    screen.rerender(
+      <CastRow
+        people={[...people]}
+        onSelectPerson={() => undefined}
+        onFocusArea={() => undefined}
+      />,
+    );
+    expect(redrawnSince(before)).toEqual([]);
+  });
+
+  it("calls the page's latest handlers with the card's person", () => {
+    const first = jest.fn();
+    const screen = render(
+      <CastRow people={people} onSelectPerson={first} onFocusArea={first} />,
+    );
+    const onSelectPerson = jest.fn();
+    const onFocusArea = jest.fn();
+    screen.rerender(
+      <CastRow
+        people={people}
+        onSelectPerson={onSelectPerson}
+        onFocusArea={onFocusArea}
+      />,
+    );
+    const card = mockLatestProps.get('cast-card-person-1')!;
+    act(() => {
+      card.onFocus();
+      card.onPress();
+    });
+    expect(first).not.toHaveBeenCalled();
+    expect(onFocusArea).toHaveBeenCalled();
+    expect(onSelectPerson).toHaveBeenCalledWith(people[1]);
   });
 });
