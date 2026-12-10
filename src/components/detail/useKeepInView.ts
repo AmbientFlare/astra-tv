@@ -68,6 +68,24 @@ export const useKeepInView = () => {
     [scrollTo],
   );
 
+  /**
+   * Brings a section to the top of the screen, so whatever follows it
+   * shows below: the device only moves focus Down to something it can see.
+   */
+  const lead = useCallback(
+    (name: string) => {
+      const section = sections.current.get(name);
+      if (!section || viewport.current <= 0) {
+        return;
+      }
+      const y = Math.max(0, section.y - MARGIN);
+      if (Math.abs(y - offset.current) >= 1) {
+        scrollTo(y);
+      }
+    },
+    [scrollTo],
+  );
+
   const top = useCallback(() => {
     if (offset.current !== 0) {
       scrollTo(0);
@@ -98,5 +116,5 @@ export const useKeepInView = () => {
     [],
   );
 
-  return {scrollRef, scrollProps, layout, reveal, top};
+  return {scrollRef, scrollProps, layout, reveal, lead, top};
 };

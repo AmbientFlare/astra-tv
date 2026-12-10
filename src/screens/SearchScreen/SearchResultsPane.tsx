@@ -1,4 +1,5 @@
 import React from 'react';
+import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {FlatList, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {FocusableItem} from '../../components/FocusableItem';
 import type {JellyfinMediaItem, JellyfinPerson} from '../../services/jellyfin';
@@ -63,8 +64,8 @@ export const SearchResultsPane = ({
     ? []
     : results.rows.filter((row) => hasLiveTv || row.category !== 'channels');
   const settled = !loading && !errorText && results.term === term;
-  // The pane does not follow focus on the device, so each row asks to be
-  // shown when one of its cards takes focus.
+  // The pane does not follow focus on the device, so a row that takes focus
+  // is brought to the top, with the next row showing below it.
   const keep = useKeepInView();
   const renderCell = (
     category: SearchCategory,
@@ -73,7 +74,7 @@ export const SearchResultsPane = ({
     channels: LiveTvChannel[],
   ) => {
     const first = index === 0 ? firstRef : undefined;
-    const onFocus = () => keep.reveal(category);
+    const onFocus = () => keep.lead(category);
     if (category === 'people') {
       const person = entry as JellyfinPerson;
       return (
@@ -108,67 +109,74 @@ export const SearchResultsPane = ({
     );
   };
   return (
-    <ScrollView
-      ref={keep.scrollRef}
-      {...keep.scrollProps}
-      contentContainerStyle={styles.content}
-      testID="search-results">
-      {loading ? (
-        <Text style={styles.status}>{t('search.searching')}</Text>
-      ) : null}
-      {errorText ? (
-        <View style={styles.errorRow} testID="search-error">
-          <Text style={styles.error}>{errorText}</Text>
-          <FocusableItem
-            focusRef={firstRef}
-            onPress={onRetry}
-            style={styles.retry}
-            testID="search-retry">
-            <Text style={styles.retryText}>{t('common.retry')}</Text>
-          </FocusableItem>
-        </View>
-      ) : null}
-      {settled && rows.length === 0 ? (
-        <Text style={styles.status} testID="search-empty">
-          {t('search.noResultsFor', {term})}
-        </Text>
-      ) : null}
-      {rows.map((row, rowIndex) => {
-        const channels =
-          row.category === 'channels' ? (row.items as LiveTvChannel[]) : [];
-        return (
-          <View
-            key={row.category}
-            onLayout={keep.layout(row.category)}
-            style={styles.row}
-            testID={`search-row-${row.category}`}>
-            <Text style={styles.heading}>
-              {rowHeader(categoryLabels[row.category], row.items.length)}
-            </Text>
-            <FlatList
-              contentContainerStyle={styles.list}
-              data={row.items}
-              horizontal
-              ItemSeparatorComponent={separator}
-              keyExtractor={(entry) => (entry as {id: string}).id}
-              renderItem={({item: entry, index}) =>
-                renderCell(
-                  row.category,
-                  entry,
-                  rowIndex === 0 ? index : -1,
-                  channels,
-                )
-              }
-              showsHorizontalScrollIndicator={false}
-            />
+    // Down from the last row stays here rather than landing on a key.
+    <TVFocusGuideView
+      style={styles.guide}
+      testID="search-results-guide"
+      trapFocusDown>
+      <ScrollView
+        ref={keep.scrollRef}
+        {...keep.scrollProps}
+        contentContainerStyle={styles.content}
+        testID="search-results">
+        {loading ? (
+          <Text style={styles.status}>{t('search.searching')}</Text>
+        ) : null}
+        {errorText ? (
+          <View style={styles.errorRow} testID="search-error">
+            <Text style={styles.error}>{errorText}</Text>
+            <FocusableItem
+              focusRef={firstRef}
+              onPress={onRetry}
+              style={styles.retry}
+              testID="search-retry">
+              <Text style={styles.retryText}>{t('common.retry')}</Text>
+            </FocusableItem>
           </View>
-        );
-      })}
-    </ScrollView>
+        ) : null}
+        {settled && rows.length === 0 ? (
+          <Text style={styles.status} testID="search-empty">
+            {t('search.noResultsFor', {term})}
+          </Text>
+        ) : null}
+        {rows.map((row, rowIndex) => {
+          const channels =
+            row.category === 'channels' ? (row.items as LiveTvChannel[]) : [];
+          return (
+            <View
+              key={row.category}
+              onLayout={keep.layout(row.category)}
+              style={styles.row}
+              testID={`search-row-${row.category}`}>
+              <Text style={styles.heading}>
+                {rowHeader(categoryLabels[row.category], row.items.length)}
+              </Text>
+              <FlatList
+                contentContainerStyle={styles.list}
+                data={row.items}
+                horizontal
+                ItemSeparatorComponent={separator}
+                keyExtractor={(entry) => (entry as {id: string}).id}
+                renderItem={({item: entry, index}) =>
+                  renderCell(
+                    row.category,
+                    entry,
+                    rowIndex === 0 ? index : -1,
+                    channels,
+                  )
+                }
+                showsHorizontalScrollIndicator={false}
+              />
+            </View>
+          );
+        })}
+      </ScrollView>
+    </TVFocusGuideView>
   );
 };
 
 const styles = StyleSheet.create({
+  guide: {flex: 1},
   content: {gap: 24, paddingBottom: 48},
   row: {gap: 12},
   heading: {color: colors.text.primary, fontSize: 24, fontWeight: '700'},

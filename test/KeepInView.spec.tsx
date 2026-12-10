@@ -64,6 +64,29 @@ describe('useKeepInView', () => {
     expect(scrollTo).toHaveBeenCalledWith({y: 116, animated: true});
   });
 
+  // A row brought to the top leaves room for the next one to peek in, which
+  // the device needs before Down can reach it.
+  it('brings a section to the top of the screen', () => {
+    const {keep, scrollTo} = setup();
+
+    act(() => keep.lead('episodes'));
+
+    expect(scrollTo).toHaveBeenCalledWith({y: 424, animated: true});
+  });
+
+  it('leaves a section already at the top where it is', () => {
+    const {keep, scrollTo} = setup();
+    act(() => {
+      keep.scrollProps.onScroll({
+        nativeEvent: {contentOffset: {x: 0, y: 424}},
+      } as never);
+    });
+
+    act(() => keep.lead('episodes'));
+
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
   it('goes back to the top', () => {
     const {keep, scrollTo} = setup();
     act(() => {
