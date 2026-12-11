@@ -28,6 +28,7 @@ kepler_add_library(${LIB_NAME} SHARED
   kepler/press/AstraPressTargetViewManager.cpp
   kepler/rail/AstraRailViewManager.cpp
   kepler/player/AstraPlayerChromeViewManager.cpp
+  kepler/player/AstraPlayerOptionsViewManager.cpp
   kepler/player/AstraSeekBarViewManager.cpp
   kepler/player/PlayerDraw.cpp
   kepler/stage/AstraStageViewManager.cpp

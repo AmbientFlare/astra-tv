@@ -41,3 +41,5 @@ export {AstraPlayerChrome} from './AstraPlayerChrome';
 export type {AstraPlayerChromeProps, ChromeHoldKind} from './AstraPlayerChrome';
 export {AstraSeekBar, SEEKBAR_HEIGHT} from './AstraSeekBar';
 export type {AstraSeekBarProps, SeekBarThumb} from './AstraSeekBar';
+export {AstraPlayerOptions} from './AstraPlayerOptions';
+export type {AstraPlayerOptionsProps} from './AstraPlayerOptions';

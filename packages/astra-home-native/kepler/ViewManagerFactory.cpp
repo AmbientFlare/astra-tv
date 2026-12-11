@@ -4,6 +4,7 @@
 #include "guide/AstraGuideGridViewManager.h"
 #include "pace/AstraKeyPaceViewManager.h"
 #include "player/AstraPlayerChromeViewManager.h"
+#include "player/AstraPlayerOptionsViewManager.h"
 #include "player/AstraSeekBarViewManager.h"
 #include "press/AstraPressTargetViewManager.h"
 #include "rail/AstraRailViewManager.h"
@@ -54,6 +55,10 @@ apmf::Ptr<IViewManager> ViewManagerFactory::makeViewManager(
   if (name == "AstraSeekBar") {
     return apmf::Ptr<AstraSeekBarViewManager>::Make(viewModule,
                                                     graphicsModule);
+  }
+  if (name == "AstraPlayerOptions") {
+    return apmf::Ptr<AstraPlayerOptionsViewManager>::Make(viewModule,
+                                                          graphicsModule);
   }
   throw apmf::InvalidArgumentError("Unknown Astra native component");
 }
