@@ -149,6 +149,59 @@ describe('librarySearchTerm', () => {
 });
 
 describe('LibraryScreen search and genre filter', () => {
+  it('applies 4K/HDR on the server and remembers the poster/backdrop view per library', async () => {
+    const first = render(<Harness />);
+    await settle();
+    fireEvent.press(first.getByTestId('library-filter-4k-hdr'));
+    await settle();
+    expect(lastRequest().is4K).toBe(true);
+
+    fireEvent.press(first.getByTestId('library-view-toggle'));
+    expect(first.getByText('View: Backdrops')).toBeTruthy();
+    first.unmount();
+    const restored = render(<Harness />);
+    await settle();
+    expect(restored.getByText('View: Backdrops')).toBeTruthy();
+  });
+
+  it('loads count boundaries on demand and jumps the A–Z rail to that offset', async () => {
+    const titles = Array.from({length: 50}, (_, index) =>
+      movie(`Title ${index}`),
+    );
+    mockedPage.mockImplementation(
+      async (_url, _token, _library, _user, options) => {
+        if (options?.nameLessThan) {
+          return {
+            items: [],
+            totalRecordCount:
+              options.nameLessThan === 'Z'
+                ? 49
+                : {A: 3, B: 3, C: 10}[options.nameLessThan] ?? 49,
+          };
+        }
+        if (options?.startIndex === 49)
+          return {items: [movie('Z Sample')], totalRecordCount: 50};
+        return {items: titles.slice(0, 10), totalRecordCount: 50};
+      },
+    );
+    const screen = render(<Harness />);
+    await settle();
+
+    expect(mockedPage).toHaveBeenCalledTimes(1);
+    fireEvent.press(screen.getByTestId('library-alpha-button'));
+    await settle();
+    fireEvent.press(screen.getByTestId('library-alpha-Z'));
+    await settle();
+
+    expect(lastRequest()).toMatchObject({
+      startIndex: 49,
+      limit: 100,
+      sortBy: 'name',
+    });
+    expect(screen.getByText('50 | 50')).toBeTruthy();
+    expect(screen.getByTestId('media-card-Z Sample')).toBeTruthy();
+  });
+
   it('starts unfiltered', async () => {
     const screen = render(<Harness />);
     await settle();

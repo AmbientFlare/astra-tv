@@ -279,6 +279,16 @@ class Stick:
         )
         return ' '.join((_ocr(full, psm=11) + ' ' + _ocr(centre, psm=6)).split())
 
+    def screen_text_left(self, name: str) -> str:
+        """OCR the left third, where the expanded Home rail is drawn."""
+        image = self.shot(name)
+        width, height = image.size
+        left = image.crop((0, 0, int(width * 0.34), height))
+        left = left.resize((int(1920 * 0.34), 1080))
+        return ' '.join(
+            _ocr(ImageOps.invert(ImageOps.grayscale(left)), psm=11).split()
+        )
+
     def stats(self, name: str) -> Stats:
         image = self.shot(name)
         width, height = image.size

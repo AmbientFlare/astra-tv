@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {FlatList, StyleSheet, Text, View} from 'react-native';
+import {FlatList, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {FlashList} from '@shopify/flash-list';
 import {
   TVFocusGuideView,
   useTVEventHandler,
@@ -11,7 +12,6 @@ import {LoadingOrError} from '../../components/LoadingOrError';
 import {
   channelItemLabel,
   formatUnplayedBadge,
-  MediaCard,
 } from '../../components/MediaCard';
 import {PreferenceRadioGroup} from '../../components/PreferenceRadioGroup';
 import {TVTextInput} from '../../components/TVTextInput';
@@ -34,6 +34,17 @@ import {
 } from '../../services/storage';
 import {t} from '../../i18n';
 import {colors} from '../../theme';
+import {AstraStage} from '@astra/home-native';
+import {HomeCard} from '../HomeScreen/HomeCard';
+import {toStageItem} from '../HomeScreen/stageItem';
+import {
+  ALPHA_KEYS,
+  fetchAlphaOffsets,
+  letterForIndex,
+  type AlphaKey,
+  type AlphaOffsets,
+} from './alphaIndex';
+import {type LibraryView} from './libraryQuery';
 
 interface LibraryScreenProps {
   libraryId: string;
@@ -54,6 +65,7 @@ interface LibraryScreenProps {
 
 const sortOptions = (): Array<{label: string; value: JellyfinSortBy}> => [
   {label: t('settings.name'), value: 'name'},
+  {label: t('library.random'), value: 'random'},
   {label: t('library.dateAdded'), value: 'dateAdded'},
   {label: t('library.releaseDate'), value: 'releaseDate'},
   {label: t('library.rating'), value: 'rating'},
@@ -153,12 +165,8 @@ export const librarySearchTerm = (draft: string) => {
 /** Rows of cards left below focus at which the next page is fetched. */
 const PAGE_AHEAD_ROWS = 4;
 
-/** Cards per row, and the gap the grid styles put between rows. */
-const GRID_COLUMNS = 3;
-const GRID_ROW_GAP = 13;
-
-/** Unscaled card height, from MediaCard's own style. */
-const CARD_HEIGHT = 206;
+/** Gap between cards and rows. */
+const GRID_GAP = 8;
 
 /**
  * What a library grid looked like when it was last left. The navigation stack
@@ -181,6 +189,10 @@ interface LibrarySession {
   sortDescending: boolean;
   filterUnwatched: boolean;
   filterFavorites: boolean;
+  filterFourKHdr: boolean;
+  view: LibraryView;
+  itemsStartIndex: number;
+  nextPageStartIndex: number;
   /** The applied search, '' for none. */
   searchTerm: string;
   genre: JellyfinGenre | null;
@@ -307,6 +319,27 @@ export const LibraryScreen = ({
   const [filterFavorites, setFilterFavorites] = useState(
     restored?.filterFavorites ?? false,
   );
+  const [filterFourKHdr, setFilterFourKHdr] = useState(
+    restored?.filterFourKHdr ?? false,
+  );
+  const [view, setView] = useState<LibraryView>(restored?.view ?? 'posters');
+  const [gridWidth, setGridWidth] = useState(480);
+  const [itemsStartIndex, setItemsStartIndex] = useState(
+    restored?.itemsStartIndex ?? 0,
+  );
+  const nextPageStartRef = useRef(
+    restored?.nextPageStartIndex ??
+      (restored?.itemsStartIndex ?? 0) + (restored?.items.length ?? 0),
+  );
+  const [alphaOffsets, setAlphaOffsets] = useState<AlphaOffsets | null>(null);
+  const [alphaLoading, setAlphaLoading] = useState(false);
+  const alphaRequestRef = useRef<Promise<AlphaOffsets | null> | null>(null);
+  const alphaGenerationRef = useRef(0);
+  const [activeLetter, setActiveLetter] = useState<AlphaKey>('#');
+  const gridRef = useRef<any>(null);
+  const alphaRefs = useRef<Partial<Record<AlphaKey, any>>>({});
+  const alphaFocusedRef = useRef(false);
+  const focusAfterJumpRef = useRef(false);
   const [searchTerm, setSearchTerm] = useState(restored?.searchTerm ?? '');
   /** What is in the search field; applied to the grid after a pause. */
   const [searchDraft, setSearchDraft] = useState(restored?.searchTerm ?? '');
@@ -337,6 +370,7 @@ export const LibraryScreen = ({
    * background refresh must not move focus out from under the user.
    */
   const initialFocusIndex = useRef(restored?.focusedIndex ?? 0).current;
+  const initialStartIndex = useRef(restored?.itemsStartIndex ?? 0).current;
   /**
    * Cleared by the first load. While set, that load is a refresh of something
    * already on screen: no spinner, no reset to the top, and a failure leaves
@@ -525,7 +559,11 @@ export const LibraryScreen = ({
 
     librarySessions.set(libraryId, {
       filterFavorites,
+      filterFourKHdr,
       filterUnwatched,
+      itemsStartIndex,
+      nextPageStartIndex: nextPageStartRef.current,
+      view,
       focusedIndex,
       genre,
       itemDetails,
@@ -544,16 +582,20 @@ export const LibraryScreen = ({
     }
   }, [
     filterFavorites,
+    filterFourKHdr,
     filterUnwatched,
     focusedIndex,
     genre,
     itemDetails,
+    itemsStartIndex,
+    isLoading,
     items,
     libraryId,
     searchTerm,
     sortBy,
     sortDescending,
     totalCount,
+    view,
   ]);
 
   useEffect(() => {
@@ -635,7 +677,7 @@ export const LibraryScreen = ({
         filterUnwatched ? 'IsUnplayed' : null,
         filterFavorites ? 'IsFavorite' : null,
       ].filter(Boolean) as Array<'IsFavorite' | 'IsUnplayed'>,
-    [filterFavorites, filterUnwatched],
+    [filterFavorites, filterFourKHdr, filterUnwatched],
   );
 
   const genreIds = useMemo(() => (genre ? [genre.id] : undefined), [genre]);
@@ -648,11 +690,25 @@ export const LibraryScreen = ({
       refreshingRestoredRef.current = false;
       loadGenerationRef.current += 1;
       const generation = loadGenerationRef.current;
+      alphaGenerationRef.current += 1;
+      alphaRequestRef.current = null;
+
+      // Jellyfin has no stable seed for SortBy=Random. Keep the already
+      // fetched random pages when restoring this in-memory session.
+      if (
+        refreshingRestored &&
+        sortBy === 'random' &&
+        itemsRef.current.length
+      ) {
+        setLoading(false);
+        return;
+      }
 
       if (!refreshingRestored) {
         setLoading(true);
       }
       setErrorText(null);
+      setAlphaOffsets(null);
 
       try {
         // A refresh re-fetches as far as the user had already scrolled, so
@@ -666,6 +722,7 @@ export const LibraryScreen = ({
             ? Math.max(LIBRARY_PAGE_SIZE, initialFocusIndex + 1)
             : LIBRARY_PAGE_SIZE;
         const remembered = itemsRef.current;
+        const startIndex = refreshingRestored ? initialStartIndex : 0;
         const page = await getItemsPage(
           serverProfile.serverUrl,
           serverProfile.accessToken,
@@ -673,6 +730,7 @@ export const LibraryScreen = ({
           serverProfile.userId,
           {
             filters,
+            is4K: filterFourKHdr,
             genreIds,
             limit,
             imageType: displayPreferences.imageType,
@@ -680,7 +738,7 @@ export const LibraryScreen = ({
             searchTerm,
             sortBy,
             sortDescending,
-            startIndex: 0,
+            startIndex,
           },
         );
         // Only a full page proves there is more beyond it; a short one means
@@ -705,10 +763,13 @@ export const LibraryScreen = ({
             : 0;
 
           setItems(results);
+          setItemsStartIndex(startIndex);
+          nextPageStartRef.current = startIndex + results.length;
           setTotalCount(Math.max(page.totalRecordCount, results.length));
           setFocusedIndex(index);
           setFocusedItem(results[index] ?? null);
           ensureDetails(detailPrefetchIds(results, index));
+          setAlphaOffsets(null);
         }
       } catch (error) {
         // A failed refresh of a restored grid is silent: what is on screen is
@@ -728,9 +789,11 @@ export const LibraryScreen = ({
     [
       displayPreferences.imageType,
       ensureDetails,
+      filterFourKHdr,
       filters,
       genreIds,
       initialFocusIndex,
+      initialStartIndex,
       libraryId,
       libraryType,
       searchTerm,
@@ -750,7 +813,8 @@ export const LibraryScreen = ({
    */
   const loadNextPage = useCallback(async () => {
     const loaded = itemsRef.current.length;
-    if (pageInFlightRef.current || isLoading || loaded >= totalCount) {
+    const startIndex = nextPageStartRef.current;
+    if (pageInFlightRef.current || isLoading || startIndex >= totalCount) {
       return;
     }
 
@@ -764,6 +828,7 @@ export const LibraryScreen = ({
         serverProfile.userId,
         {
           filters,
+          is4K: filterFourKHdr,
           genreIds,
           imageType: displayPreferences.imageType,
           ...libraryBrowseScope(libraryType),
@@ -771,13 +836,14 @@ export const LibraryScreen = ({
           searchTerm,
           sortBy,
           sortDescending,
-          startIndex: loaded,
+          startIndex,
         },
       );
 
       if (!mountedRef.current || generation !== loadGenerationRef.current) {
         return;
       }
+      nextPageStartRef.current = startIndex + page.items.length;
 
       setItems((current) => {
         // Only extend the list this page was asked for. Ids already present
@@ -792,7 +858,7 @@ export const LibraryScreen = ({
       // A short page means the library ended early; trust what came back.
       setTotalCount(
         page.items.length < LIBRARY_PAGE_SIZE
-          ? loaded + page.items.length
+          ? itemsStartIndex + loaded + page.items.length
           : page.totalRecordCount,
       );
     } catch {
@@ -802,9 +868,11 @@ export const LibraryScreen = ({
     }
   }, [
     displayPreferences.imageType,
+    filterFourKHdr,
     filters,
     genreIds,
     isLoading,
+    itemsStartIndex,
     libraryId,
     libraryType,
     searchTerm,
@@ -814,6 +882,179 @@ export const LibraryScreen = ({
     totalCount,
   ]);
 
+  const jumpToOffset = useCallback(
+    async (offset: number, letter?: AlphaKey, focusCard = true) => {
+      if (totalCount <= 0) return;
+      const target = Math.max(0, Math.min(offset, totalCount - 1));
+      if (letter) setActiveLetter(letter);
+      focusAfterJumpRef.current = focusCard;
+      const local = target - itemsStartIndex;
+      if (local >= 0 && local < itemsRef.current.length) {
+        setFocusedIndex(local);
+        setFocusedItem(itemsRef.current[local] ?? null);
+        gridRef.current?.scrollToIndex({
+          index: local,
+          animated: false,
+          viewPosition: 0,
+        });
+        if (focusCard)
+          setTimeout(() => focusedCardRef.current?.requestTVFocus?.(), 100);
+        return;
+      }
+
+      loadGenerationRef.current += 1;
+      const generation = loadGenerationRef.current;
+      setLoading(true);
+      try {
+        const page = await getItemsPage(
+          serverProfile.serverUrl,
+          serverProfile.accessToken,
+          libraryId,
+          serverProfile.userId,
+          {
+            filters,
+            is4K: filterFourKHdr,
+            genreIds,
+            imageType: displayPreferences.imageType,
+            ...libraryBrowseScope(libraryType),
+            searchTerm,
+            sortBy,
+            sortDescending,
+            startIndex: target,
+            limit: LIBRARY_PAGE_SIZE,
+          },
+        );
+        if (!mountedRef.current || generation !== loadGenerationRef.current)
+          return;
+        setItems(page.items);
+        setItemsStartIndex(target);
+        nextPageStartRef.current = target + page.items.length;
+        setTotalCount(page.totalRecordCount);
+        setFocusedIndex(0);
+        setFocusedItem(page.items[0] ?? null);
+        ensureDetails(detailPrefetchIds(page.items, 0));
+        setTimeout(() => {
+          gridRef.current?.scrollToIndex({
+            index: 0,
+            animated: false,
+            viewPosition: 0,
+          });
+        }, 80);
+        if (focusCard)
+          setTimeout(() => focusedCardRef.current?.requestTVFocus?.(), 120);
+      } catch {
+        focusAfterJumpRef.current = false;
+        // The existing list remains visible; a later letter can retry.
+      } finally {
+        if (mountedRef.current && generation === loadGenerationRef.current)
+          setLoading(false);
+      }
+    },
+    [
+      displayPreferences.imageType,
+      ensureDetails,
+      filterFourKHdr,
+      filters,
+      genreIds,
+      libraryId,
+      libraryType,
+      searchTerm,
+      serverProfile,
+      sortBy,
+      sortDescending,
+      totalCount,
+      itemsStartIndex,
+    ],
+  );
+
+  const loadAlphaIndex = useCallback((): Promise<AlphaOffsets | null> => {
+    if (alphaOffsets) return Promise.resolve(alphaOffsets);
+    if (alphaRequestRef.current) return alphaRequestRef.current;
+    if (totalCount <= 0) return Promise.resolve(null);
+    setAlphaLoading(true);
+    const alphaGeneration = alphaGenerationRef.current;
+    const request = fetchAlphaOffsets(
+      async (nameLessThan) =>
+        (
+          await getItemsPage(
+            serverProfile.serverUrl,
+            serverProfile.accessToken,
+            libraryId,
+            serverProfile.userId,
+            {
+              filters,
+              is4K: filterFourKHdr,
+              genreIds,
+              imageType: displayPreferences.imageType,
+              ...libraryBrowseScope(libraryType),
+              sortBy: 'name',
+              sortDescending: false,
+              startIndex: 0,
+              limit: 1,
+              nameLessThan,
+            },
+          )
+        ).totalRecordCount,
+      totalCount,
+    )
+      .then((offsets) => {
+        if (
+          mountedRef.current &&
+          alphaGeneration === alphaGenerationRef.current
+        ) {
+          setAlphaOffsets(offsets);
+          setActiveLetter(
+            letterForIndex(offsets, itemsStartIndex + focusedIndex),
+          );
+          return offsets;
+        }
+        return null;
+      })
+      .catch(() => {
+        if (
+          mountedRef.current &&
+          alphaGeneration === alphaGenerationRef.current
+        ) {
+          setAlphaOffsets(null);
+        }
+        return null;
+      })
+      .finally(() => {
+        if (alphaRequestRef.current === request) {
+          alphaRequestRef.current = null;
+        }
+        if (
+          mountedRef.current &&
+          alphaGeneration === alphaGenerationRef.current
+        ) {
+          setAlphaLoading(false);
+        }
+      });
+    alphaRequestRef.current = request;
+    return request;
+  }, [
+    alphaOffsets,
+    displayPreferences.imageType,
+    filterFourKHdr,
+    filters,
+    genreIds,
+    libraryId,
+    libraryType,
+    serverProfile,
+    totalCount,
+    itemsStartIndex,
+    focusedIndex,
+  ]);
+
+  const jumpToLetter = useCallback(
+    (letter: AlphaKey, focusCard = true) => {
+      loadAlphaIndex().then((offsets) => {
+        if (offsets) jumpToOffset(offsets[letter], letter, focusCard);
+      });
+    },
+    [jumpToOffset, loadAlphaIndex],
+  );
+
   const saveDisplayPreferences = async (
     nextPreferences: DisplayPreferences,
   ) => {
@@ -822,38 +1063,29 @@ export const LibraryScreen = ({
   };
 
   const cardScale = imageSizeScale[displayPreferences.imageSize];
-
-  /**
-   * Both of these are in ROWS, not items. FlatList hands `getItemLayout` and
-   * `initialScrollIndex` straight to VirtualizedList, which -- once
-   * numColumns is set -- counts one entry per row of cards. Measuring in
-   * items instead lands the list at a fraction of the intended offset.
-   *
-   * Without them the list cannot scroll to a card it has not rendered yet,
-   * which is exactly the case on a restore: the remembered card is usually
-   * far below the first window.
-   */
-  const rowHeight = Math.round(CARD_HEIGHT * cardScale) + GRID_ROW_GAP;
-  const getItemLayout = useCallback(
-    (
-      _data: ArrayLike<JellyfinMediaItem> | null | undefined,
-      rowIndex: number,
-    ) => ({
-      index: rowIndex,
-      length: rowHeight,
-      offset: rowHeight * rowIndex,
-    }),
-    [rowHeight],
+  const gridCardWidth = Math.round((view === 'posters' ? 80 : 140) * cardScale);
+  const gridColumns = Math.max(
+    1,
+    Math.floor((gridWidth + GRID_GAP) / (gridCardWidth + GRID_GAP)),
   );
+
   /**
    * Clamped so a library that lost items while the user was away still hands
    * focus to a card that exists rather than to none of them.
    */
   const preferredFocusIndex = Math.max(
-    Math.min(initialFocusIndex, items.length - 1),
+    Math.min(focusedIndex, items.length - 1),
     0,
   );
-  const initialScrollRow = Math.floor(preferredFocusIndex / GRID_COLUMNS);
+
+  useEffect(() => {
+    if (!focusAfterJumpRef.current) return;
+    const timer = setTimeout(() => {
+      focusedCardRef.current?.requestTVFocus?.();
+      focusAfterJumpRef.current = false;
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [items, focusedIndex]);
 
   const handleCardFocus = (item: JellyfinMediaItem, index: number) => {
     if (focusDebounceRef.current) {
@@ -908,6 +1140,48 @@ export const LibraryScreen = ({
     }
 
     const action = normalizeKeyEvent(event.eventType);
+    const alphaEligible = Boolean(
+      sortBy === 'name' && !sortDescending && !searchTerm && totalCount > 0,
+    );
+    const hasAlphaRail = Boolean(alphaEligible && alphaOffsets);
+    if (
+      !menuVisible &&
+      alphaEligible &&
+      action === 'right' &&
+      focusedIndex % gridColumns === gridColumns - 1
+    ) {
+      const focusLetter = (offsets: AlphaOffsets | null) => {
+        const letter = offsets
+          ? letterForIndex(offsets, itemsStartIndex + focusedIndex)
+          : '#';
+        setActiveLetter(letter);
+        setTimeout(() => alphaRefs.current[letter]?.requestTVFocus?.(), 80);
+      };
+      if (alphaOffsets) focusLetter(alphaOffsets);
+      else loadAlphaIndex().then(focusLetter);
+      return;
+    }
+    if (!menuVisible && hasAlphaRail && alphaFocusedRef.current) {
+      const currentPosition = ALPHA_KEYS.indexOf(activeLetter);
+      if (action === 'left') {
+        jumpToLetter(activeLetter, true);
+        return;
+      }
+      if (action === 'up' || action === 'down') {
+        const delta = action === 'up' ? -1 : 1;
+        const nextLetter =
+          ALPHA_KEYS[
+            Math.max(
+              0,
+              Math.min(ALPHA_KEYS.length - 1, currentPosition + delta),
+            )
+          ];
+        setActiveLetter(nextLetter);
+        alphaRefs.current[nextLetter]?.requestTVFocus?.();
+        jumpToLetter(nextLetter, false);
+        return;
+      }
+    }
     if (
       (action === 'play' || action === 'playPause') &&
       !menuVisible &&
@@ -948,7 +1222,10 @@ export const LibraryScreen = ({
             <Text style={styles.title}>{libraryName}</Text>
             <Text style={styles.countText}>
               {items.length
-                ? `${focusedIndex + 1} | ${Math.max(totalCount, items.length)}`
+                ? `${itemsStartIndex + focusedIndex + 1} | ${Math.max(
+                    totalCount,
+                    itemsStartIndex + items.length,
+                  )}`
                 : '0 | 0'}
             </Text>
           </View>
@@ -981,6 +1258,107 @@ export const LibraryScreen = ({
                   : t('library.allGenres')}
               </Text>
             </FocusableItem>
+            <FocusableItem
+              onPress={() => {
+                setPanel('options');
+                setToolbarFocus(null);
+                onMenuVisibleChange(true);
+              }}
+              style={styles.toolbarButton}
+              testID="library-sort-button">
+              <Text numberOfLines={1} style={styles.toolbarButtonText}>
+                {t('library.sortBy')}:{' '}
+                {sortBy === 'name'
+                  ? t('settings.name')
+                  : sortOptions().find((option) => option.value === sortBy)
+                      ?.label}
+              </Text>
+            </FocusableItem>
+            <FocusableItem
+              onPress={() => setSortDescending((value) => !value)}
+              style={styles.toolbarButton}
+              testID="library-sort-direction">
+              <Text style={styles.toolbarButtonText}>
+                {sortDescending ? '↓' : '↑'}{' '}
+                {t(sortDescending ? 'library.descending' : 'library.ascending')}
+              </Text>
+            </FocusableItem>
+            {sortBy === 'name' &&
+            !sortDescending &&
+            !searchTerm &&
+            totalCount > 0 ? (
+              <FocusableItem
+                onPress={() =>
+                  loadAlphaIndex().then((offsets) => {
+                    if (offsets) {
+                      const currentLetter = letterForIndex(
+                        offsets,
+                        itemsStartIndex + focusedIndex,
+                      );
+                      setActiveLetter(currentLetter);
+                      setTimeout(
+                        () =>
+                          alphaRefs.current[currentLetter]?.requestTVFocus?.(),
+                        80,
+                      );
+                    }
+                  })
+                }
+                style={styles.toolbarButton}
+                testID="library-alpha-button">
+                <Text style={styles.toolbarButtonText}>
+                  {alphaLoading ? 'A–Z …' : 'A–Z'}
+                </Text>
+              </FocusableItem>
+            ) : null}
+            <FocusableItem
+              onPress={() =>
+                setView((current) =>
+                  current === 'posters' ? 'backdrops' : 'posters',
+                )
+              }
+              style={styles.toolbarButton}
+              testID="library-view-toggle">
+              <Text numberOfLines={1} style={styles.toolbarButtonText}>
+                {t('library.view')}:{' '}
+                {view === 'posters'
+                  ? t('settings.poster')
+                  : t('library.backdrops')}
+              </Text>
+            </FocusableItem>
+            <FocusableItem
+              onPress={() => setFilterUnwatched((value) => !value)}
+              style={[
+                styles.toolbarButton,
+                filterUnwatched && styles.toolbarButtonActive,
+              ]}
+              testID="library-filter-unwatched">
+              <Text numberOfLines={1} style={styles.toolbarButtonText}>
+                {t('library.unwatchedOnly')}
+              </Text>
+            </FocusableItem>
+            <FocusableItem
+              onPress={() => setFilterFavorites((value) => !value)}
+              style={[
+                styles.toolbarButton,
+                filterFavorites && styles.toolbarButtonActive,
+              ]}
+              testID="library-filter-favorites">
+              <Text numberOfLines={1} style={styles.toolbarButtonText}>
+                {t('library.favoritesOnly')}
+              </Text>
+            </FocusableItem>
+            <FocusableItem
+              onPress={() => setFilterFourKHdr((value) => !value)}
+              style={[
+                styles.toolbarButton,
+                filterFourKHdr && styles.toolbarButtonActive,
+              ]}
+              testID="library-filter-4k-hdr">
+              <Text numberOfLines={1} style={styles.toolbarButtonText}>
+                {t('library.fourKHdr')}
+              </Text>
+            </FocusableItem>
           </TVFocusGuideView>
           <LoadingOrError
             emptyText={
@@ -993,54 +1371,135 @@ export const LibraryScreen = ({
             onRetry={() => loadItems()}
             testID="library-status"
           />
-          <TVFocusGuideView style={styles.gridGuide}>
-            <FlatList
-              columnWrapperStyle={styles.gridRow}
-              contentContainerStyle={styles.grid}
-              data={items}
-              getItemLayout={getItemLayout}
-              horizontal={false}
-              initialScrollIndex={initialScrollRow || undefined}
-              keyExtractor={(item) => item.id}
-              key="vertical"
-              numColumns={GRID_COLUMNS}
-              onEndReached={() => loadNextPage()}
-              onEndReachedThreshold={1}
-              renderItem={({index, item}) => (
-                <MediaCard
-                  badgeText={
-                    item.type === 'Series'
-                      ? formatUnplayedBadge(item.unplayedItemCount)
-                      : undefined
-                  }
-                  focusRef={index === focusedIndex ? focusedCardRef : undefined}
-                  hasTVPreferredFocus={index === preferredFocusIndex}
-                  imageUrl={item.imageUrl}
-                  imageScale={cardScale}
-                  onFocus={() => {
+          <View style={styles.gridWithRail}>
+            <TVFocusGuideView
+              onLayout={(event) =>
+                setGridWidth(Math.max(1, event.nativeEvent.layout.width))
+              }
+              style={styles.gridGuide}>
+              <FlashList
+                ref={gridRef}
+                key={`library-grid-${view}-${gridColumns}`}
+                contentContainerStyle={styles.grid}
+                data={items}
+                horizontal={false}
+                initialScrollIndex={preferredFocusIndex || undefined}
+                keyExtractor={(item) => item.id}
+                numColumns={gridColumns}
+                onEndReached={() => loadNextPage()}
+                onEndReachedThreshold={1}
+                renderItem={({index, item}) => {
+                  const onFocus = () => {
                     setFocusedIndex(index);
                     if (
-                      index >=
-                      items.length - GRID_COLUMNS * PAGE_AHEAD_ROWS
+                      alphaOffsets &&
+                      sortBy === 'name' &&
+                      !sortDescending &&
+                      view === 'posters'
                     ) {
-                      loadNextPage();
+                      setActiveLetter(
+                        letterForIndex(alphaOffsets, itemsStartIndex + index),
+                      );
                     }
+                    if (index >= items.length - gridColumns * PAGE_AHEAD_ROWS)
+                      loadNextPage();
                     handleCardFocus(item, index);
                     queueBackdrop(item.backdropUrl ?? item.imageUrl);
-                  }}
-                  onPress={() => onSelectItem?.(item)}
-                  subtitle={
-                    item.productionYear
-                      ? String(item.productionYear)
-                      : channelItemLabel(item) ?? item.type.toLowerCase()
-                  }
-                  title={item.name}
-                />
-              )}
-            />
-          </TVFocusGuideView>
+                  };
+                  return (
+                    <View
+                      style={[
+                        styles.cardCell,
+                        {
+                          marginRight:
+                            (index + 1) % gridColumns === 0 ? 0 : GRID_GAP,
+                        },
+                      ]}>
+                      <HomeCard
+                        id={item.id}
+                        shape={view === 'posters' ? 'poster' : 'landscape'}
+                        imageScale={cardScale}
+                        accent={colors.fill.accent}
+                        countPill={
+                          item.type === 'Series'
+                            ? formatUnplayedBadge(item.unplayedItemCount)
+                            : undefined
+                        }
+                        focusRef={
+                          index === focusedIndex ? focusedCardRef : undefined
+                        }
+                        imageUrl={
+                          view === 'posters'
+                            ? item.imageUrl
+                            : item.backdropUrl ?? item.imageUrl
+                        }
+                        testID={`media-card-${item.name}`}
+                        preferredFocus={index === preferredFocusIndex}
+                        onFocus={onFocus}
+                        subtitle={
+                          item.productionYear
+                            ? String(item.productionYear)
+                            : channelItemLabel(item) ?? item.type.toLowerCase()
+                        }
+                        title={item.name}
+                        onLongPress={() => onSelectItem?.(item)}
+                        onPress={() => onSelectItem?.(item)}
+                      />
+                    </View>
+                  );
+                }}
+              />
+            </TVFocusGuideView>
+            {sortBy === 'name' &&
+            !sortDescending &&
+            totalCount > 0 &&
+            !searchTerm &&
+            (alphaOffsets || alphaLoading) ? (
+              <ScrollView
+                style={styles.alphaRail}
+                showsVerticalScrollIndicator={false}>
+                {ALPHA_KEYS.map((letter) => (
+                  <FocusableItem
+                    key={letter}
+                    focusRef={(node) => {
+                      alphaRefs.current[letter] = node;
+                    }}
+                    onFocus={() => {
+                      alphaFocusedRef.current = true;
+                      setActiveLetter(letter);
+                    }}
+                    onBlur={() => {
+                      alphaFocusedRef.current = false;
+                    }}
+                    onPress={() => jumpToLetter(letter)}
+                    style={[
+                      styles.alphaKey,
+                      activeLetter === letter && styles.alphaKeyActive,
+                    ]}
+                    testID={`library-alpha-${letter}`}>
+                    <Text style={styles.alphaText}>{letter}</Text>
+                  </FocusableItem>
+                ))}
+              </ScrollView>
+            ) : null}
+          </View>
         </View>
         <View style={styles.rightPane}>
+          <AstraStage
+            item={
+              focusedItem
+                ? toStageItem(focusedItem, {
+                    spoiler: 'off',
+                    badges: true,
+                    isNextUp: false,
+                  })
+                : null
+            }
+            prefetchUrls={[]}
+            variant="strip"
+            accent={colors.fill.accent}
+            notice={null}
+          />
           <LibraryInfoPanel
             accessToken={serverProfile.accessToken}
             item={
@@ -1150,7 +1609,11 @@ export const LibraryScreen = ({
             options={sortOptions()}
             selectedValue={sortBy}
             title={t('library.sortBy')}
-            onSelect={setSortBy}
+            onSelect={(nextSort) => {
+              if (nextSort === sortBy)
+                setSortDescending((descending) => !descending);
+              else setSortBy(nextSort);
+            }}
             preferredFocusValue={sortBy}
           />
           <PreferenceRadioGroup
@@ -1277,7 +1740,18 @@ const styles = StyleSheet.create({
   gridGuide: {
     flex: 1,
   },
+  gridWithRail: {flex: 1, flexDirection: 'row'},
+  alphaRail: {width: 24, marginLeft: 3},
+  alphaKey: {
+    alignItems: 'center',
+    borderRadius: 2,
+    height: 14,
+    justifyContent: 'center',
+  },
+  alphaKeyActive: {backgroundColor: colors.surface.raised},
+  alphaText: {color: colors.text.secondary, fontSize: 8, fontWeight: '700'},
   toolbar: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     gap: 7,
     marginBottom: 11,
@@ -1288,7 +1762,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     borderWidth: 1,
     justifyContent: 'center',
-    maxWidth: 210,
+    maxWidth: 155,
     minHeight: 25,
     paddingHorizontal: 9,
   },
@@ -1322,12 +1796,9 @@ const styles = StyleSheet.create({
     marginBottom: 7,
   },
   grid: {
-    gap: 13,
     paddingBottom: 40,
   },
-  gridRow: {
-    gap: 13,
-  },
+  cardCell: {marginBottom: GRID_GAP},
   overlay: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'flex-end',

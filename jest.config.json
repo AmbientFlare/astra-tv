@@ -18,7 +18,8 @@
   "moduleNameMapper": {
     "^~/(.*)$": "<rootDir>/src/$1",
     "^@amazon-devices/react-native-kepler$": "<rootDir>/test/__mocks__/react-native-kepler.js",
-    "^@amazon-devices/react-native-async-storage__async-storage$": "<rootDir>/test/__mocks__/async-storage.js"
+    "^@amazon-devices/react-native-async-storage__async-storage$": "<rootDir>/test/__mocks__/async-storage.js",
+    "^\\./Astra[A-Za-z]+Spec$": "<rootDir>/test/__mocks__/astra-home-native.tsx"
   },
   "modulePaths": [
     "<rootDir>/src"

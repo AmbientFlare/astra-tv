@@ -1,0 +1,236 @@
+import React, {
+  createContext,
+  PropsWithChildren,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {Pressable, StyleSheet, View} from 'react-native';
+import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
+import {AstraRail, RAIL_COLLAPSED, RAIL_EXPANDED} from '@astra/home-native';
+import type {AstraRailHandle} from '@astra/home-native';
+import {TOP_BAR_HEIGHT, TopBar} from '../components/TopBar';
+import type {NavigationLayout} from '../services/storage/appearance';
+import {colors} from '../theme';
+import type {RailItem} from './railItems';
+
+export interface ShellContextValue {
+  /** Moves focus into the rail, or the top bar's active tab. */
+  focusRail(): void;
+  /** What the rail or bar calls to hand focus back to the content. */
+  registerContentReturn(fn: () => void): () => void;
+  layout: NavigationLayout;
+  /** dp the top bar takes above the content: 0 or 28. */
+  topInset: number;
+}
+
+const noop = () => undefined;
+
+export const ShellContext = createContext<ShellContextValue>({
+  focusRail: noop,
+  registerContentReturn: () => noop,
+  layout: 'left_rail',
+  topInset: 0,
+});
+
+/** The safe zone, in dp. */
+export const SAFE_X = 24;
+export const SAFE_Y = 16;
+/** Between the collapsed rail and the content. */
+const CONTENT_GAP = 16;
+
+// The Vega guide forwards its host view, which exposes this native command.
+type FocusGuideHandle = React.ElementRef<typeof TVFocusGuideView> & {
+  requestTVFocus?(): void;
+};
+
+interface AppShellProps {
+  layout: NavigationLayout;
+  items: readonly RailItem[];
+  activeId: string;
+  accent: string;
+  profileName: string;
+  onSelect(id: string): void;
+  registerBack?: (handler: () => boolean) => () => void;
+}
+
+/**
+ * Primary navigation around the home, library, search, Live TV and music
+ * routes: the native rail, or the top bar, inside the safe zone.
+ */
+export const AppShell = ({
+  layout,
+  items,
+  activeId,
+  accent,
+  profileName,
+  onSelect,
+  registerBack,
+  children,
+}: PropsWithChildren<AppShellProps>) => {
+  const rail = useRef<AstraRailHandle>(null);
+  const activeTab = useRef<any>(null);
+  const content = useRef<FocusGuideHandle>(null);
+  const contentReturn = useRef<(() => void) | null>(null);
+  const previousActiveId = useRef(activeId);
+  const [expanded, setExpanded] = useState(false);
+  const railExpanded = useRef(false);
+  const lastRailBack = useRef(-Infinity);
+  const topBar = layout === 'top_bar';
+
+  const returnToContent = useCallback(() => {
+    if (contentReturn.current) {
+      contentReturn.current();
+    } else {
+      content.current?.requestTVFocus?.();
+    }
+  }, []);
+
+  const onExpandedChange = useCallback((value: boolean) => {
+    railExpanded.current = value;
+    setExpanded(value);
+  }, []);
+
+  const onRailExit = useCallback(
+    (reason: 'right' | 'back') => {
+      if (reason === 'back') {
+        // Vega can deliver the same Back to both the native view and the app.
+        lastRailBack.current = Date.now();
+      }
+      returnToContent();
+    },
+    [returnToContent],
+  );
+
+  const handleBack = useCallback(() => {
+    if (topBar) return false;
+    if (railExpanded.current) {
+      lastRailBack.current = Date.now();
+      onExpandedChange(false);
+      rail.current?.close();
+      returnToContent();
+      return true;
+    }
+    return Date.now() - lastRailBack.current < 120;
+  }, [onExpandedChange, returnToContent, topBar]);
+  useEffect(() => registerBack?.(handleBack), [handleBack, registerBack]);
+
+  useEffect(() => {
+    if (previousActiveId.current !== activeId) {
+      previousActiveId.current = activeId;
+      returnToContent();
+    }
+  }, [activeId, returnToContent]);
+
+  const select = (id: string) => {
+    if (id === activeId) {
+      returnToContent();
+    }
+    onSelect(id);
+  };
+
+  const value = useMemo<ShellContextValue>(
+    () => ({
+      focusRail: () => {
+        if (topBar) {
+          activeTab.current?.requestTVFocus?.();
+        } else {
+          rail.current?.focus();
+        }
+      },
+      registerContentReturn: (fn) => {
+        contentReturn.current = fn;
+        return () => {
+          if (contentReturn.current === fn) {
+            contentReturn.current = null;
+          }
+        };
+      },
+      layout,
+      topInset: topBar ? TOP_BAR_HEIGHT : 0,
+    }),
+    [layout, topBar],
+  );
+
+  return (
+    <ShellContext.Provider value={value}>
+      <View style={styles.root}>
+        {topBar ? (
+          <TopBar
+            items={items}
+            activeId={activeId}
+            accent={accent}
+            onSelect={select}
+            onExitDown={returnToContent}
+            activeRef={activeTab}
+          />
+        ) : null}
+        <TVFocusGuideView
+          ref={content}
+          autoFocus
+          style={[styles.content, !topBar && styles.besideRail]}>
+          {children}
+        </TVFocusGuideView>
+        {!topBar && expanded ? (
+          <View pointerEvents="none" style={styles.scrim} />
+        ) : null}
+        {!topBar ? (
+          // A Left off the content's left edge lands here and goes on into
+          // the rail. The rail itself overlaps the content, so the focus
+          // engine never picks it as the target of a Left.
+          <Pressable
+            accessible={false}
+            focusable
+            onFocus={value.focusRail}
+            style={styles.railEdge}
+            testID="rail-edge"
+          />
+        ) : null}
+        {!topBar ? (
+          <View style={styles.railSlot}>
+            <AstraRail
+              ref={rail}
+              items={items}
+              activeId={activeId}
+              accent={accent}
+              profile={{name: profileName}}
+              onSelect={select}
+              onExit={onRailExit}
+              onExpandedChange={onExpandedChange}
+            />
+          </View>
+        ) : null}
+      </View>
+    </ShellContext.Provider>
+  );
+};
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    paddingHorizontal: SAFE_X,
+    paddingVertical: SAFE_Y,
+  },
+  content: {flex: 1},
+  besideRail: {marginLeft: RAIL_COLLAPSED + CONTENT_GAP},
+  scrim: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: colors.scrim.medium,
+  },
+  railEdge: {
+    position: 'absolute',
+    left: SAFE_X,
+    top: SAFE_Y,
+    bottom: SAFE_Y,
+    width: RAIL_COLLAPSED,
+  },
+  railSlot: {
+    position: 'absolute',
+    left: SAFE_X,
+    top: SAFE_Y,
+    bottom: SAFE_Y,
+    width: RAIL_EXPANDED,
+  },
+});

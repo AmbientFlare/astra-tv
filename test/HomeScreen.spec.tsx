@@ -1,0 +1,70 @@
+import React from 'react';
+import {fireEvent, render} from '@testing-library/react-native';
+import {HomeScreen} from '../src/screens/HomeScreen';
+import {
+  getLatestItems,
+  getNextUp,
+  getResumeItems,
+} from '../src/services/jellyfin';
+import {defaultUserPreferences, ServerProfile} from '../src/services/storage';
+
+jest.mock('../src/services/jellyfin', () => ({
+  getItems: jest.fn(async () => []),
+  getLatestItems: jest.fn(async () => []),
+  getNextUp: jest.fn(async () => []),
+  getResumeItems: jest.fn(async () => []),
+}));
+
+const profile: ServerProfile = {
+  id: 'sample-profile',
+  name: 'Sample Server',
+  serverType: 'jellyfin',
+  serverUrl: 'https://example.test',
+  userId: 'sample-user',
+  accessToken: 'sample-token',
+  lastUsed: 0,
+};
+
+it('merges the first row, plays on Select and opens details on long Select', async () => {
+  const resume = {
+    id: 'resume',
+    name: 'Sample Film',
+    type: 'Movie',
+    resumePositionTicks: 2,
+    runTimeTicks: 10,
+  };
+  const next = {
+    id: 'next',
+    name: 'Sample Episode',
+    type: 'Episode',
+    seriesName: 'Sample Series',
+  };
+  const latest = {id: 'latest', name: 'New Film', type: 'Movie'};
+  jest.mocked(getResumeItems).mockResolvedValueOnce([resume]);
+  jest.mocked(getNextUp).mockResolvedValueOnce([next]);
+  jest.mocked(getLatestItems).mockResolvedValueOnce([latest]);
+  const onPlayItem = jest.fn();
+  const onOpenItem = jest.fn();
+  const screen = render(
+    <HomeScreen
+      serverProfile={profile}
+      preferences={{
+        ...defaultUserPreferences,
+        homeRows: [
+          {id: 'continue', visible: true},
+          {id: 'latestMovies', visible: true},
+        ],
+      }}
+      onPlayItem={onPlayItem}
+      onOpenItem={onOpenItem}
+    />,
+  );
+  const resumeCard = await screen.findByTestId('home-card-resume');
+  expect(screen.getByTestId('home-card-next')).toBeTruthy();
+  const latestCard = await screen.findByTestId('home-card-latest');
+  fireEvent.press(resumeCard);
+  fireEvent(resumeCard, 'longPress');
+  fireEvent.press(latestCard);
+  expect(onPlayItem.mock.calls).toEqual([[resume]]);
+  expect(onOpenItem.mock.calls).toEqual([[resume], [latest]]);
+});

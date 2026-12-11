@@ -1,0 +1,99 @@
+import {
+  buildHomeRows,
+  ROW_HEIGHT,
+  rowAnchorOffset,
+} from '../src/screens/HomeScreen/rows';
+import {CARD_SIZES} from '../src/screens/HomeScreen/HomeCard';
+import type {HomeRowModel} from '../src/screens/HomeScreen/rows';
+import type {JellyfinMediaItem} from '../src/services/jellyfin/types';
+import type {HomeRowId} from '../src/services/storage/appearance';
+
+const item = (id: string) => ({id} as JellyfinMediaItem);
+const setting = (id: HomeRowId, visible = true) => ({id, visible});
+
+describe('buildHomeRows', () => {
+  const data = {
+    continue: [item('c')],
+    onNow: [item('n')],
+    latestMovies: [item('m')],
+    latestShows: [item('s')],
+    favorites: [item('f')],
+  };
+
+  it('follows settings order', () => {
+    expect(
+      buildHomeRows(
+        [setting('latestShows'), setting('continue'), setting('latestMovies')],
+        data,
+        [],
+      ).map((row) => row.id),
+    ).toEqual(['latestShows', 'continue', 'latestMovies']);
+  });
+
+  it('drops hidden and empty rows, including empty Favorites and On Now', () => {
+    expect(
+      buildHomeRows(
+        [
+          setting('continue', false),
+          setting('onNow'),
+          setting('favorites'),
+          setting('latestMovies'),
+        ],
+        {...data, onNow: [], favorites: [], latestMovies: []},
+        [],
+      ),
+    ).toEqual([]);
+  });
+
+  it('places extra library rows after Favorites', () => {
+    const extra: HomeRowModel = {
+      id: 'lib:x',
+      title: 'Latest in Sample',
+      shape: 'poster',
+      items: [item('x')],
+    };
+    expect(
+      buildHomeRows([setting('latestMovies'), setting('favorites')], data, [
+        extra,
+      ]).map((row) => row.id),
+    ).toEqual(['latestMovies', 'favorites', 'lib:x']);
+  });
+
+  it('preserves configured extra row titles and suppresses hidden extra rows', () => {
+    const pin: HomeRowModel = {
+      id: 'pin:p',
+      title: 'Sample Collection',
+      shape: 'poster',
+      items: [item('p')],
+    };
+    const library: HomeRowModel = {...pin, id: 'lib:l'};
+    const rows = buildHomeRows(
+      [setting('pin:p'), setting('favorites'), setting('lib:l', false)],
+      data,
+      [library, pin],
+    );
+    expect(rows.map((row) => row.id)).toEqual(['pin:p', 'favorites']);
+    expect(rows[0].title).toBe('Sample Collection');
+  });
+});
+
+describe('row measurements', () => {
+  it('sizes cards to read from across a room', () => {
+    // Enlarged from the spec's 140 x 79 and 80 x 120 after viewing at 7 ft.
+    expect(CARD_SIZES).toEqual({
+      landscape: {width: 176, height: 99},
+      poster: {width: 100, height: 150},
+      channel: {width: 176, height: 99},
+    });
+  });
+
+  it('uses card dimensions plus the footer for each row shape', () => {
+    expect(ROW_HEIGHT).toEqual({landscape: 133, poster: 184, channel: 133});
+  });
+
+  it('adds the top bar height to each stage anchor', () => {
+    expect(rowAnchorOffset('dynamic_stage', 'left_rail')).toBe(243);
+    expect(rowAnchorOffset('compact', 'top_bar')).toBe(60);
+    expect(rowAnchorOffset('featured_hero', 'left_rail')).toBe(324);
+  });
+});

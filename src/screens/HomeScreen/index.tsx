@@ -1,706 +1,395 @@
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
-import {ScrollView, StyleSheet, Text, View} from 'react-native';
-import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
-import {FocusableItem} from '../../components/FocusableItem';
-import {FocusedBackdrop} from '../../components/FocusedBackdrop';
-import {
-  channelItemLabel,
-  formatUnplayedBadge,
-  MediaCard,
-} from '../../components/MediaCard';
-import {LibraryNav, NavEntry} from '../../components/LibraryNav';
+import React, {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+} from 'react';
+import {StyleSheet, View} from 'react-native';
+import {useTVEventHandler} from '@amazon-devices/react-native-kepler';
+import {FlashList, FlashListRef, ListRenderItem} from '@shopify/flash-list';
 import {LoadingOrError} from '../../components/LoadingOrError';
-import {selectExtraLibraryRows} from './libraryRows';
-import {useMusicAvailability} from '../../hooks/useMusicAvailability';
-import {getAlbums} from '../../services/jellyfin/music';
-import {getLiveTvChannels, LiveTvChannel} from '../../services/jellyfin/liveTv';
-import {OnNowRow} from './OnNowRow';
-import {
-  getLibraries,
-  getLatestItems,
-  getLatestItemsInLibrary,
-  getLibraryArtwork,
-  getNextUp,
-  getResumeItems,
-  JellyfinLibrary,
-  JellyfinMediaItem,
-} from '../../services/jellyfin';
+import {NOTICE_ENABLED} from '../../config/app';
+import {nullNoticeProvider} from '../../features/stageNotice/nullProvider';
+import {useStageNotice} from '../../features/stageNotice/useStageNotice';
+import {normalizeKeyEvent} from '../../hooks/useRemoteInput';
+import {getLocale, t} from '../../i18n';
+import {ShellContext} from '../../navigation/AppShell';
+import {audioIdleGate} from '../../services/audioIdleGate';
+import type {JellyfinLibrary, JellyfinMediaItem} from '../../services/jellyfin';
+import type {LiveTvChannel} from '../../services/jellyfin/liveTv';
+import {trace} from '../../services/logging/trace';
 import {
   defaultUserPreferences,
-  getUserPreferences,
+  HomeRowId,
   ServerProfile,
   UserPreferences,
 } from '../../services/storage';
-import {t} from '../../i18n';
-import {colors} from '../../theme';
+import {accentHex, colors} from '../../theme';
+import {HomePosition, launchFocus, verticalTarget} from './focus';
+import type {CardFocusTarget} from './HomeCard';
+import {HomeRow} from './HomeRow';
+import {HomeStage, HomeStageHandle} from './HomeStage';
+import type {HomeRowModel} from './rows';
+import {useHomeContent} from './useHomeContent';
 
 interface HomeScreenProps {
-  onOpenLiveTv?: () => void;
-  /** Tunes to a channel; `channels` is the order channel up/down follows. */
-  onPlayChannel?: (channel: LiveTvChannel, channels: LiveTvChannel[]) => void;
-  onOpenMusic?: () => void;
-  onOpenPlaylists?: () => void;
-  onProfiles?: () => void;
-  onSearch?: () => void;
-  onSelectLibrary?: (library: JellyfinLibrary) => void;
-  onSelectItem?: (item: JellyfinMediaItem) => void;
-  onSettings?: () => void;
   serverProfile: ServerProfile | null;
+  libraries?: JellyfinLibrary[];
+  hasLiveTv?: boolean;
+  preferences?: UserPreferences;
+  onPlayItem?: (item: JellyfinMediaItem) => void;
+  onOpenItem?: (item: JellyfinMediaItem) => void;
+  onPlayChannel?: (channel: LiveTvChannel, channels: LiveTvChannel[]) => void;
+  registerBack?: (handler: () => boolean) => () => void;
 }
 
+interface FocusedCard {
+  rowId: HomeRowId;
+  itemId: string;
+}
+
+const NO_LIBRARIES: JellyfinLibrary[] = [];
+const keyExtractor = (row: HomeRowModel) => row.id;
+
 export const HomeScreen = ({
-  onOpenLiveTv,
-  onPlayChannel,
-  onOpenMusic,
-  onOpenPlaylists,
-  onProfiles,
-  onSearch,
-  onSelectLibrary,
-  onSelectItem,
-  onSettings,
   serverProfile,
+  libraries = NO_LIBRARIES,
+  hasLiveTv = false,
+  preferences = defaultUserPreferences,
+  onPlayItem,
+  onPlayChannel,
+  onOpenItem,
+  registerBack,
 }: HomeScreenProps) => {
-  const [libraries, setLibraries] = useState<JellyfinLibrary[]>([]);
-  const [isLoading, setLoading] = useState(false);
-  const [errorText, setErrorText] = useState<string | null>(null);
-  const [backdropUrl, setBackdropUrl] = useState<string | null>(null);
-  // Keyed by library id. Keying by kind once gave every movie library the
-  // same collage, drawn from all of them, so a private library's posters
-  // showed on the others' tiles.
-  const [libraryArtwork, setLibraryArtwork] = useState<
-    Record<string, string[]>
-  >({});
-  const [preferences, setPreferences] = useState<UserPreferences>(
-    defaultUserPreferences,
+  const {focusRail, registerContentReturn, layout} = useContext(ShellContext);
+  const {rows, programs, nextUpIds, launchReady, isLoading, error, retry} =
+    useHomeContent(
+      serverProfile,
+      preferences.homeRows,
+      libraries,
+      hasLiveTv,
+      getLocale(),
+    );
+  const {notice, notifyFocusMove, notifyLeaveHome} = useStageNotice({
+    enabled: NOTICE_ENABLED,
+    provider: nullNoticeProvider,
+    homeReady: launchReady,
+  });
+  const accent = accentHex(preferences.accentColor);
+  const byChannelId = useMemo(
+    () => new Map(programs.map((program) => [program.channel.id, program])),
+    [programs],
   );
-  // Music and Playlists only exist when the user can see a music library AND
-  // has not switched music off.
-  const musicSession = useMemo(
-    () =>
-      serverProfile
-        ? {
-            accessToken: serverProfile.accessToken,
-            serverUrl: serverProfile.serverUrl,
-            userId: serverProfile.userId,
-          }
-        : null,
-    [serverProfile],
-  );
-  const {available: musicAvailable} = useMusicAvailability(musicSession);
+  const stage = useRef<HomeStageHandle>(null);
+  const list = useRef<FlashListRef<HomeRowModel>>(null);
+  const targets = useRef(new Map<HomeRowId, Map<string, CardFocusTarget>>());
+  const rowScrolls = useRef(new Map<HomeRowId, (column: number) => void>());
+  const focused = useRef<FocusedCard | null>(null);
+  const anchoredRow = useRef(-1);
+  const contentFocused = useRef(false);
+  const remembered = useRef(new Map<HomeRowId, number>());
+  const pending = useRef<(FocusedCard & {column: number}) | null>(null);
+  const launched = useRef<ServerProfile | null>(null);
 
-  const handleNavSelect = useCallback(
-    (entry: NavEntry) => {
-      if (entry.kind === 'music') {
-        onOpenMusic?.();
-        return;
-      }
-
-      if (entry.kind === 'playlists') {
-        onOpenPlaylists?.();
-        return;
-      }
-
-      // Live TV is not a folder of items; browsing it like one shows nothing.
-      if (entry.kind === 'livetv') {
-        onOpenLiveTv?.();
-        return;
-      }
-
-      onSelectLibrary?.(entry.library);
-    },
-    [onOpenLiveTv, onOpenMusic, onOpenPlaylists, onSelectLibrary],
-  );
-  const backdropTimer = React.useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
-
-  const queueBackdrop = useCallback((url?: string) => {
-    if (!url) {
+  const requestPendingFocus = useCallback(() => {
+    const next = pending.current;
+    if (!next) {
       return;
     }
-
-    if (backdropTimer.current) {
-      clearTimeout(backdropTimer.current);
+    const target = targets.current.get(next.rowId)?.get(next.itemId);
+    if (target?.requestTVFocus) {
+      pending.current = null;
+      target.requestTVFocus();
     }
-
-    backdropTimer.current = setTimeout(() => setBackdropUrl(url), 150);
   }, []);
 
-  useEffect(
-    () => () => {
-      if (backdropTimer.current) {
-        clearTimeout(backdropTimer.current);
+  const registerCard = useCallback(
+    (rowId: HomeRowId, itemId: string, target: CardFocusTarget | null) => {
+      const rowTargets =
+        targets.current.get(rowId) ?? new Map<string, CardFocusTarget>();
+      if (target) {
+        rowTargets.set(itemId, target);
+        targets.current.set(rowId, rowTargets);
+        if (
+          pending.current?.rowId === rowId &&
+          pending.current.itemId === itemId
+        ) {
+          requestAnimationFrame(requestPendingFocus);
+        }
+      } else {
+        rowTargets.delete(itemId);
+        if (rowTargets.size === 0) {
+          targets.current.delete(rowId);
+        }
+      }
+    },
+    [requestPendingFocus],
+  );
+
+  const registerRow = useCallback(
+    (rowId: HomeRowId, scroll: ((column: number) => void) | null) => {
+      if (scroll) {
+        rowScrolls.current.set(rowId, scroll);
+        if (pending.current?.rowId === rowId) {
+          scroll(pending.current.column);
+        }
+      } else {
+        rowScrolls.current.delete(rowId);
       }
     },
     [],
   );
 
-  useEffect(() => {
-    let mounted = true;
-
-    getUserPreferences().then((result) => {
-      if (mounted) {
-        setPreferences(result);
-      }
-    });
-
-    return () => {
-      mounted = false;
-    };
+  const scrollToRow = useCallback((index: number) => {
+    // The list begins immediately below the fixed stage, so its top is the anchor.
+    list.current?.scrollToIndex({index, animated: false, viewPosition: 0});
+    anchoredRow.current = index;
   }, []);
 
-  const loadLibraries = useCallback(async () => {
-    if (!serverProfile) {
+  useEffect(() => {
+    const current = focused.current;
+    if (!current) return;
+    const index = rows.findIndex(({id}) => id === current.rowId);
+    const row = rows[index];
+    const column = row?.items.findIndex(({id}) => id === current.itemId) ?? -1;
+    if (!row || column < 0) return;
+    stage.current?.show(row, column);
+    // A late row or a programme refresh can change the list while the user
+    // stays on the same card. Keep that card's row on the stage anchor.
+    if (index !== anchoredRow.current) scrollToRow(index);
+  }, [rows, scrollToRow]);
+
+  const requestFocus = useCallback(
+    ({row: index, col}: HomePosition) => {
+      const row = rows[index];
+      const item = row?.items[col];
+      if (!item) {
+        return;
+      }
+      pending.current = {rowId: row.id, itemId: item.id, column: col};
+      if (focused.current?.rowId !== row.id) {
+        scrollToRow(index);
+      }
+      if (!targets.current.get(row.id)?.has(item.id)) {
+        rowScrolls.current.get(row.id)?.(col);
+      }
+      requestAnimationFrame(requestPendingFocus);
+    },
+    [requestPendingFocus, rows, scrollToRow],
+  );
+
+  const returnToContent = useCallback(() => {
+    const previous = focused.current;
+    const index = rows.findIndex((row) => row.id === previous?.rowId);
+    const col =
+      rows[index]?.items.findIndex(({id}) => previous?.itemId === id) ?? -1;
+    if (index >= 0 && col >= 0) {
+      requestFocus({row: index, col});
+    } else {
+      const first = launchFocus(rows);
+      if (first !== 'rail') {
+        requestFocus(first);
+      }
+    }
+  }, [requestFocus, rows]);
+
+  useEffect(
+    () => registerContentReturn(returnToContent),
+    [registerContentReturn, returnToContent],
+  );
+  useEffect(() => notifyLeaveHome, [notifyLeaveHome]);
+
+  const first = launchFocus(rows);
+  useEffect(() => {
+    if (!serverProfile || !launchReady || launched.current === serverProfile) {
       return;
     }
-
-    setLoading(true);
-    setErrorText(null);
-
-    try {
-      const libraryResults = await getLibraries(
-        serverProfile.serverUrl,
-        serverProfile.accessToken,
-        serverProfile.userId,
-      );
-      setLibraries(libraryResults);
-    } catch (error) {
-      setErrorText(
-        error instanceof Error ? error.message : t('home.loadLibrariesFailed'),
-      );
-    } finally {
-      setLoading(false);
+    launched.current = serverProfile;
+    const initial = launchFocus(rows);
+    if (initial === 'rail') {
+      if (!error) {
+        focusRail();
+      }
+      return;
     }
-  }, [serverProfile]);
+    stage.current?.show(rows[initial.row], initial.col);
+    if (!contentFocused.current) {
+      requestFocus(initial);
+    }
+  }, [error, focusRail, launchReady, requestFocus, rows, serverProfile]);
 
-  useEffect(() => {
-    loadLibraries();
-  }, [loadLibraries]);
-
-  useEffect(() => {
-    let active = true;
-
-    const loadLibraryArtwork = async () => {
-      if (!serverProfile) {
+  const handleCardFocus = useCallback(
+    (row: HomeRowModel, column: number) => {
+      const item = row.items[column];
+      if (!item) {
         return;
       }
-
-      const shuffleImages = (items: Array<{imageUrl?: string}>) =>
-        items
-          .map((item) => item.imageUrl)
-          .filter((url): url is string => Boolean(url))
-          .sort(() => Math.random() - 0.5)
-          .slice(0, 6);
-
-      const {accessToken, serverUrl, userId} = serverProfile;
-      const loadFor = async (
-        library: JellyfinLibrary,
-      ): Promise<Array<{imageUrl?: string}> | null> => {
-        switch (library.type?.toLowerCase()) {
-          case 'movies':
-            return getLibraryArtwork(
-              serverUrl,
-              accessToken,
-              userId,
-              library.id,
-              'Movie',
-            );
-          case 'tvshows':
-            return getLibraryArtwork(
-              serverUrl,
-              accessToken,
-              userId,
-              library.id,
-              'Series',
-            );
-          case 'music':
-            return musicSession
-              ? (await getAlbums(musicSession, {limit: 24})).items
-              : null;
-          case 'livetv':
-            // Jellyfin has no artwork for the Live TV view, so the tile
-            // shows channel logos instead.
-            return (
-              await getLiveTvChannels(
-                {accessToken, serverUrl, userId},
-                {limit: 24},
-              )
-            ).items;
-          default:
-            // Everything else keeps the library's own image.
-            return null;
-        }
-      };
-      const results = await Promise.allSettled(libraries.map(loadFor));
-
-      if (!active) {
-        return;
+      const previous = focused.current;
+      contentFocused.current = true;
+      focused.current = {rowId: row.id, itemId: item.id};
+      remembered.current.set(row.id, column);
+      if (
+        previous &&
+        (previous.rowId !== row.id || previous.itemId !== item.id)
+      ) {
+        notifyFocusMove();
       }
-
-      setLibraryArtwork(
-        Object.fromEntries(
-          libraries.flatMap((library, index) => {
-            const result = results[index];
-
-            return result.status === 'fulfilled' && result.value
-              ? [[library.id, shuffleImages(result.value)]]
-              : [];
-          }),
-        ),
-      );
-    };
-
-    loadLibraryArtwork();
-
-    return () => {
-      active = false;
-    };
-  }, [libraries, musicSession, serverProfile]);
-
-  const makeRowLoader = useCallback(
-    (kind: 'resume' | 'nextUp' | 'latestMovies' | 'latestShows') =>
-      async () => {
-        if (!serverProfile) {
-          return [];
+      if (previous?.rowId !== row.id) {
+        const index = rows.findIndex(({id}) => id === row.id);
+        if (index >= 0) {
+          scrollToRow(index);
         }
+      }
+      stage.current?.show(row, column);
+    },
+    [notifyFocusMove, rows, scrollToRow],
+  );
 
-        switch (kind) {
-          case 'resume':
-            return getResumeItems(
-              serverProfile.serverUrl,
-              serverProfile.accessToken,
-              serverProfile.userId,
-            );
-          case 'nextUp':
-            return getNextUp(
-              serverProfile.serverUrl,
-              serverProfile.accessToken,
-              serverProfile.userId,
-            );
-          case 'latestMovies':
-            return getLatestItems(
-              serverProfile.serverUrl,
-              serverProfile.accessToken,
-              serverProfile.userId,
-              'Movie',
-            );
-          case 'latestShows':
-            return getLatestItems(
-              serverProfile.serverUrl,
-              serverProfile.accessToken,
-              serverProfile.userId,
-              'Episode',
-            );
-        }
-      },
-    [serverProfile],
-  );
-  const rowLoaders = useMemo(
-    () => ({
-      latestMovies: makeRowLoader('latestMovies'),
-      latestShows: makeRowLoader('latestShows'),
-      nextUp: makeRowLoader('nextUp'),
-      resume: makeRowLoader('resume'),
-    }),
-    [makeRowLoader],
-  );
-  /**
-   * A row per library the built-in rows do not already cover, so a view the
-   * server only just started returning still surfaces on the home screen
-   * without the app knowing anything about it. Rows that come back empty
-   * remove themselves, so this costs nothing when there is nothing to show.
-   */
-  const extraLibraryRows = useMemo(() => {
-    if (!serverProfile) {
-      return [];
+  const handleCardBlur = useCallback((rowId: HomeRowId, itemId: string) => {
+    if (focused.current?.rowId === rowId && focused.current.itemId === itemId) {
+      contentFocused.current = false;
     }
+  }, []);
 
-    const {accessToken, serverUrl, userId} = serverProfile;
-
-    return selectExtraLibraryRows(libraries).map((row) => ({
-      ...row,
-      loadItems: () =>
-        getLatestItemsInLibrary(serverUrl, accessToken, userId, row.libraryId),
-    }));
-  }, [libraries, serverProfile]);
-
-  // Only servers that offer this user Live TV get the On Now row.
-  const liveTvSession = useMemo(() => {
+  const handleBack = useCallback(() => {
+    const initial = launchFocus(rows);
     if (
-      !serverProfile ||
-      !libraries.some((library) => library.type?.toLowerCase() === 'livetv')
+      !contentFocused.current ||
+      initial === 'rail' ||
+      rows[initial.row]?.id === focused.current?.rowId
     ) {
-      return null;
+      return false;
     }
-    const {accessToken, serverUrl, userId} = serverProfile;
-    return {accessToken, serverUrl, userId};
-  }, [libraries, serverProfile]);
+    requestFocus(initial);
+    return true;
+  }, [requestFocus, rows]);
+  useEffect(() => registerBack?.(handleBack), [handleBack, registerBack]);
+
+  const openItem = useCallback(
+    (item: JellyfinMediaItem) => onOpenItem?.(item),
+    [onOpenItem],
+  );
+  useTVEventHandler((event) => {
+    if (
+      event.eventKeyAction === 1 ||
+      event.eventType?.endsWith('_up') ||
+      !contentFocused.current
+    ) {
+      return;
+    }
+    const card = focused.current;
+    const rowIndex = rows.findIndex(({id}) => id === card?.rowId);
+    const row = rows[rowIndex];
+    const col = row?.items.findIndex(({id}) => id === card?.itemId) ?? -1;
+    if (!row || col < 0) {
+      return;
+    }
+    const action = normalizeKeyEvent(event.eventType);
+    if (action === 'left' && col === 0 && layout === 'left_rail') {
+      notifyFocusMove();
+      focusRail();
+    } else if (action === 'up' && rowIndex === 0 && layout === 'top_bar') {
+      notifyFocusMove();
+      focusRail();
+    } else if (action === 'up' || action === 'down') {
+      const targetIndex = rowIndex + (action === 'up' ? -1 : 1);
+      const targetRow = rows[targetIndex];
+      const target = verticalTarget(rows, {row: rowIndex, col}, action, {
+        [targetIndex]: targetRow
+          ? remembered.current.get(targetRow.id)
+          : undefined,
+      });
+      if (target) {
+        requestFocus(target);
+      }
+    } else if (
+      action === 'menu' &&
+      row.id === 'continue' &&
+      !audioIdleGate.consumeInput()
+    ) {
+      openItem(row.items[col]);
+    }
+  });
+
+  const activate = useCallback(
+    (row: HomeRowModel, item: JellyfinMediaItem) => {
+      if (row.id === 'onNow') {
+        const program = byChannelId.get(item.id);
+        if (program) {
+          onPlayChannel?.(
+            program.channel,
+            programs.map(({channel}) => channel),
+          );
+        }
+      } else if (row.id === 'continue') {
+        onPlayItem?.(item);
+      } else {
+        openItem(item);
+      }
+    },
+    [byChannelId, onPlayChannel, onPlayItem, openItem, programs],
+  );
+
+  const renderRow: ListRenderItem<HomeRowModel> = ({item, index}) => (
+    <HomeRow
+      row={item}
+      preferredItemId={
+        launchReady && first !== 'rail' && first.row === index
+          ? item.items[first.col]?.id
+          : undefined
+      }
+      accent={accent}
+      nextUpIds={nextUpIds}
+      spoiler={preferences.spoilerProtection}
+      onCardFocus={handleCardFocus}
+      onCardBlur={handleCardBlur}
+      onActivate={activate}
+      onOpenItem={openItem}
+      registerCard={registerCard}
+      registerRow={registerRow}
+      onNow={item.id === 'onNow' ? byChannelId : undefined}
+    />
+  );
+  const reportDrawn = useCallback(() => trace('home.fullyDrawn'), []);
 
   return (
     <View style={styles.screen} testID="home-screen">
-      {preferences.focusedBackdropEnabled ? (
-        <FocusedBackdrop imageUrl={backdropUrl} />
-      ) : null}
-      <ScrollView
-        contentContainerStyle={styles.screenContent}
-        style={styles.content}>
-        <View style={styles.topBar}>
-          <FocusableItem
-            onPress={onProfiles ?? onSettings}
-            style={styles.profileButton}
-            testID="home-profile-button">
-            <View style={styles.profileBadge}>
-              <Text style={styles.profileIcon}>
-                {(serverProfile?.username ?? serverProfile?.name ?? 'A')
-                  .slice(0, 1)
-                  .toUpperCase()}
-              </Text>
-            </View>
-            <Text numberOfLines={1} style={styles.profileName}>
-              {serverProfile?.username ??
-                serverProfile?.name ??
-                t('settings.account')}
-            </Text>
-          </FocusableItem>
-          <TVFocusGuideView style={styles.actions}>
-            <FocusableItem
-              style={[styles.pillButton, styles.pillSelected]}
-              testID="home-pill-button">
-              <Text style={styles.pillText}>{t('home.home')}</Text>
-            </FocusableItem>
-            <FocusableItem
-              onPress={onSearch}
-              style={styles.pillButton}
-              testID="home-search-button">
-              <Text style={styles.pillText}>{t('search.title')}</Text>
-            </FocusableItem>
-            <FocusableItem
-              onPress={onSettings}
-              style={styles.pillButton}
-              testID="home-settings-button">
-              <Text style={styles.pillText}>{t('home.settings')}</Text>
-            </FocusableItem>
-          </TVFocusGuideView>
-        </View>
-        <LoadingOrError
-          emptyText={t('home.noLibraries')}
-          errorText={errorText}
-          // Without libraries the nav below never draws, and it is what
-          // normally takes focus, so the remote would have nothing to move.
-          hasTVPreferredFocus={true}
-          isEmpty={libraries.length === 0}
-          isLoading={isLoading}
-          loadingText={t('home.loadingLibraries')}
-          onRetry={loadLibraries}
-          testID="home-libraries"
-        />
-        {libraries.length ? (
-          <LibraryNav
-            artworkByLibrary={libraryArtwork}
-            hasTVPreferredFocus={true}
-            libraries={libraries}
-            musicAvailable={musicAvailable}
-            onSelect={handleNavSelect}
+      <HomeStage
+        ref={stage}
+        header={preferences.homeHeaderStyle}
+        nextUpIds={nextUpIds}
+        badges={preferences.showTechnicalBadges}
+        spoiler={preferences.spoilerProtection}
+        accent={accent}
+        notice={notice}
+        onFullyDrawn={reportDrawn}
+      />
+      <FlashList
+        ref={list}
+        data={rows}
+        renderItem={renderRow}
+        keyExtractor={keyExtractor}
+        drawDistance={340}
+        showsVerticalScrollIndicator={false}
+        maintainVisibleContentPosition={{disabled: true}}
+        ListEmptyComponent={
+          <LoadingOrError
+            emptyText={t('home.noLibraries')}
+            errorText={error}
+            hasTVPreferredFocus={Boolean(error)}
+            isEmpty={!isLoading && !error}
+            isLoading={isLoading}
+            loadingText={t('app.loading')}
+            onRetry={retry}
+            testID="home-libraries"
           />
-        ) : null}
-        {preferences.homeSections.continueWatching ? (
-          <HomeMediaRow
-            loadItems={rowLoaders.resume}
-            onFocusBackdrop={queueBackdrop}
-            onSelectItem={onSelectItem}
-            title={t('home.continueWatching')}
-          />
-        ) : null}
-        {preferences.homeSections.onNow && liveTvSession ? (
-          <OnNowRow
-            onFocusBackdrop={queueBackdrop}
-            onSelect={(program, programs) =>
-              onPlayChannel?.(
-                program.channel,
-                programs.map((entry) => entry.channel),
-              )
-            }
-            session={liveTvSession}
-          />
-        ) : null}
-        {preferences.homeSections.nextUp ? (
-          <HomeMediaRow
-            loadItems={rowLoaders.nextUp}
-            onFocusBackdrop={queueBackdrop}
-            onSelectItem={onSelectItem}
-            title={t('home.nextUp')}
-          />
-        ) : null}
-        {preferences.homeSections.latestMovies ? (
-          <HomeMediaRow
-            loadItems={rowLoaders.latestMovies}
-            onFocusBackdrop={queueBackdrop}
-            onSelectItem={onSelectItem}
-            title={t('home.latestMovies')}
-          />
-        ) : null}
-        {preferences.homeSections.latestShows ? (
-          <HomeMediaRow
-            loadItems={rowLoaders.latestShows}
-            onFocusBackdrop={queueBackdrop}
-            onSelectItem={onSelectItem}
-            title={t('home.latestShows')}
-          />
-        ) : null}
-        {extraLibraryRows.map((row) => (
-          <HomeMediaRow
-            key={row.libraryId}
-            loadItems={row.loadItems}
-            onFocusBackdrop={queueBackdrop}
-            onSelectItem={onSelectItem}
-            title={row.title}
-          />
-        ))}
-      </ScrollView>
+        }
+      />
     </View>
   );
 };
 
-const HomeMediaRow = ({
-  loadItems,
-  onFocusBackdrop,
-  onSelectItem,
-  title,
-}: {
-  loadItems: () => Promise<JellyfinMediaItem[]>;
-  onFocusBackdrop?: (url?: string) => void;
-  onSelectItem?: (item: JellyfinMediaItem) => void;
-  title: string;
-}) => {
-  const [items, setItems] = useState<JellyfinMediaItem[]>([]);
-  const [isLoading, setLoading] = useState(false);
-  const [errorText, setErrorText] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setErrorText(null);
-
-    try {
-      setItems(await loadItems());
-    } catch (error) {
-      setErrorText(
-        error instanceof Error
-          ? error.message
-          : t('home.loadRowFailed', {title}),
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [loadItems, title]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  if (!isLoading && !errorText && items.length === 0) {
-    return null;
-  }
-
-  return (
-    <>
-      <Text style={styles.rowTitle}>{title}</Text>
-      <LoadingOrError
-        errorText={errorText}
-        isLoading={isLoading}
-        loadingText={t('home.loadingRow', {title})}
-        onRetry={load}
-        testID={`home-row-${title}`}
-      />
-      <ScrollView horizontal={true} style={styles.mediaScroller}>
-        <TVFocusGuideView style={styles.libraryRow}>
-          {items.map((item) => (
-            <MediaCard
-              // Only Next Up episodes carry a season count.
-              badgeText={formatUnplayedBadge(item.seasonUnplayedCount)}
-              imageUrl={item.imageUrl}
-              key={item.id}
-              onFocus={() =>
-                onFocusBackdrop?.(item.backdropUrl ?? item.imageUrl)
-              }
-              onPress={() => onSelectItem?.(item)}
-              progress={
-                item.resumePositionTicks && item.runTimeTicks
-                  ? item.resumePositionTicks / item.runTimeTicks
-                  : undefined
-              }
-              subtitle={
-                item.seriesName ??
-                (item.productionYear
-                  ? String(item.productionYear)
-                  : channelItemLabel(item) ?? item.type)
-              }
-              title={item.name}
-            />
-          ))}
-        </TVFocusGuideView>
-      </ScrollView>
-    </>
-  );
-};
-
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.surface.screen,
-  },
-  content: {
-    flex: 1,
-  },
-  screenContent: {
-    paddingHorizontal: 42,
-    paddingTop: 21,
-    paddingBottom: 45,
-  },
-  topBar: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 7,
-  },
-  profileButton: {
-    alignItems: 'center',
-    backgroundColor: colors.surface.raised,
-    borderRadius: 14,
-    flexDirection: 'row',
-    gap: 6,
-    height: 28,
-    maxWidth: 160,
-    paddingLeft: 2,
-    paddingRight: 11,
-  },
-  profileBadge: {
-    alignItems: 'center',
-    backgroundColor: colors.surface.focus,
-    borderRadius: 12,
-    height: 24,
-    justifyContent: 'center',
-    width: 24,
-  },
-  profileIcon: {
-    color: colors.text.primary,
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  profileName: {
-    color: colors.text.primary,
-    flexShrink: 1,
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: 7,
-  },
-  pillButton: {
-    alignItems: 'center',
-    backgroundColor: colors.surface.raised,
-    borderRadius: 14,
-    height: 27,
-    justifyContent: 'center',
-    minWidth: 64,
-    paddingHorizontal: 13,
-  },
-  pillSelected: {
-    backgroundColor: colors.surface.selected,
-  },
-  pillText: {
-    color: colors.text.primary,
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  actionText: {
-    color: colors.text.primary,
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  status: {
-    color: colors.text.secondary,
-    fontSize: 15,
-  },
-  error: {
-    color: colors.text.error,
-    fontSize: 14,
-  },
-  retryButton: {
-    width: 65,
-    height: 25,
-    borderRadius: 4,
-    backgroundColor: colors.surface.control,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 7,
-  },
-  libraryScroller: {
-    flexGrow: 0,
-    marginBottom: 15,
-  },
-  // Room above and below for a focused card, which grows past its row.
-  mediaScroller: {
-    flexGrow: 0,
-    marginBottom: 9,
-    paddingVertical: 6,
-  },
-  libraryRow: {
-    flexDirection: 'row',
-    gap: 14,
-  },
-  featureTitle: {
-    color: colors.text.primary,
-    fontSize: 17,
-    fontWeight: '800',
-    marginBottom: 8,
-  },
-  libraryTile: {
-    width: 165,
-    height: 93,
-    borderRadius: 4,
-    backgroundColor: colors.surface.card,
-    overflow: 'hidden',
-    justifyContent: 'flex-end',
-  },
-  libraryImage: {
-    ...StyleSheet.absoluteFillObject,
-    opacity: 0.82,
-  },
-  libraryShade: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: colors.scrim.tile,
-  },
-  libraryTitle: {
-    color: colors.text.primary,
-    fontSize: 15,
-    fontWeight: '800',
-    padding: 9,
-  },
-  rowTitle: {
-    color: colors.text.primary,
-    fontSize: 15,
-    fontWeight: '800',
-    marginBottom: 7,
-    marginTop: 9,
-  },
-  rowStatus: {
-    color: colors.text.secondary,
-    fontSize: 11,
-    marginBottom: 5,
-  },
-  rowErrorLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 5,
-  },
-  rowRetryButton: {
-    width: 55,
-    height: 23,
-    borderRadius: 4,
-    backgroundColor: colors.surface.control,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  screen: {flex: 1, backgroundColor: colors.surface.screen},
 });

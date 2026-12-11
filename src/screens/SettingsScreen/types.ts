@@ -16,6 +16,8 @@ export type SettingsRoute =
   | {route: 'editServerAddress'; serverUrl: string; serverName: string}
   | {route: 'accountDetail'; profile: ServerProfile}
   | {route: 'homeSections'}
+  | {route: 'homeRows'}
+  | {route: 'railLibraries'}
   | {route: 'displayPreferences'}
   | {route: 'theme'}
   | {route: 'maxBitrate'}

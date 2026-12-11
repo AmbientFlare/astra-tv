@@ -2,6 +2,13 @@ import AsyncStorage from '@amazon-devices/react-native-async-storage__async-stor
 
 import type {SeriesTrackPick} from '../jellyfin/types';
 import {normalizeServerUrl} from '../serverUrl';
+import {
+  AppearancePrefs,
+  DEFAULT_APPEARANCE,
+  migrateAppearance,
+} from './appearance';
+
+export * from './appearance';
 
 export type ServerType = 'jellyfin' | 'emby';
 
@@ -58,7 +65,7 @@ export interface PlaybackPreferences {
   showPlaybackTraces: boolean;
 }
 
-export interface UserPreferences {
+export interface UserPreferences extends AppearancePrefs {
   accountSortBy: 'lastUsed' | 'name';
   autoSignIn: 'disabled' | 'mostRecent';
   focusedBackdropEnabled: boolean;
@@ -152,6 +159,7 @@ export const SUBTITLE_MODES: ReadonlyArray<UserPreferences['subtitleMode']> = [
 ];
 
 export const defaultUserPreferences: UserPreferences = {
+  ...DEFAULT_APPEARANCE,
   accountSortBy: 'lastUsed',
   autoSignIn: 'mostRecent',
   focusedBackdropEnabled: true,
@@ -408,6 +416,7 @@ const parseUserPreferences = (
     return {
       ...defaultUserPreferences,
       ...parsed,
+      ...migrateAppearance(parsed),
       homeSections: {
         ...defaultUserPreferences.homeSections,
         ...(parsed.homeSections ?? {}),
@@ -439,7 +448,15 @@ const parseUserPreferences = (
 
 export const getUserPreferences = async (): Promise<UserPreferences> => {
   const rawPreferences = await AsyncStorage.getItem(USER_PREFERENCES_KEY);
-  return parseUserPreferences(rawPreferences);
+  const preferences = parseUserPreferences(rawPreferences);
+
+  // Settings saved before the appearance settings existed are converted
+  // once and written back, so the old Home toggles are read only once.
+  if (rawPreferences && !rawPreferences.includes('"appearanceMigrated"')) {
+    await setUserPreferences(preferences);
+  }
+
+  return preferences;
 };
 
 export const setUserPreferences = async (

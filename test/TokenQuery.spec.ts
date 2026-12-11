@@ -149,6 +149,18 @@ describe('token placement on JSON requests', () => {
     }
   });
 
+  it('serializes library A–Z bounds, 4K filtering, and random sort', async () => {
+    await getItemsPage(session.serverUrl, session.accessToken, 'lib', 'user', {
+      nameLessThan: 'M',
+      is4K: true,
+      sortBy: 'random',
+    });
+    const url = requests()[0].url;
+    expect(url.searchParams.get('NameLessThan')).toBe('M');
+    expect(url.searchParams.get('Is4K')).toBe('true');
+    expect(url.searchParams.get('SortBy')).toBe('Random');
+  });
+
   it('still carries both spellings on artwork URLs, which have no headers', async () => {
     fetchMock.mockImplementationOnce(async () => ({
       ok: true,
