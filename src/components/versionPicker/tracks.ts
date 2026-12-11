@@ -31,6 +31,7 @@ const channelLabel = (channels: number | undefined): string | undefined =>
 
 const rowFor = (stream: Stream, selected: boolean): VersionOption => ({
   id: String(stream.Index),
+  selected,
   name: `${selected ? '✓ ' : ''}${
     stream.DisplayTitle ??
     stream.Title ??
@@ -75,6 +76,7 @@ export const subtitleOptions = (
     id: String(SUBTITLES_OFF),
     name: `${chosen === SUBTITLES_OFF ? '✓ ' : ''}${t('detail.subtitlesOff')}`,
     detail: '',
+    selected: chosen === SUBTITLES_OFF,
   },
   ...subtitleStreams(source).map((stream) =>
     rowFor(stream, stream.Index === chosen),

@@ -74,7 +74,7 @@ export const TrackPickers = ({detail, tracks, pickers}: TrackPickersProps) => (
     {pickers.open === 'source' ? (
       <VersionPicker
         title={t('detail.sourcePickerTitle')}
-        options={versionOptions(detail)}
+        options={versionOptions(detail, tracks.source?.Id ?? undefined)}
         onPick={pickers.pickSource}
         onClose={pickers.close}
       />

@@ -33,7 +33,14 @@ export const VersionPicker = ({
   title,
 }: VersionPickerProps) => {
   const keplerBackHandler = useKeplerBackHandler();
-  const firstRef = useRef<any>(null);
+  // Focus starts on the ticked row, so a long list opens where the viewer is.
+  const startIndex = Math.max(
+    0,
+    options.findIndex((option) => option.selected),
+  );
+  const startId = options[startIndex]?.id;
+  const startRef = useRef<any>(null);
+  const startShown = useRef(false);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const listRef = useRef<ScrollView>(null);
   const offset = useRef(0);
@@ -58,6 +65,22 @@ export const VersionPicker = ({
     }
   };
 
+  // Focus only moves to a row the list can see, so a ticked row further down
+  // is scrolled to once, as soon as both it and the list are laid out.
+  const showStart = () => {
+    if (
+      startShown.current ||
+      startIndex === 0 ||
+      !startId ||
+      !rows.current.has(startId) ||
+      viewport.current <= 0
+    ) {
+      return;
+    }
+    startShown.current = true;
+    reveal(startId);
+  };
+
   useEffect(() => {
     const subscription = keplerBackHandler.addEventListener(
       'hardwareBackPress',
@@ -73,7 +96,7 @@ export const VersionPicker = ({
   // The screen behind the picker still holds focus when it opens, and
   // hasTVPreferredFocus alone does not take it.
   useEffect(() => {
-    const timer = setTimeout(() => firstRef.current?.requestTVFocus?.(), 120);
+    const timer = setTimeout(() => startRef.current?.requestTVFocus?.(), 120);
     return () => clearTimeout(timer);
   }, []);
 
@@ -90,6 +113,7 @@ export const VersionPicker = ({
         <ScrollView
           onLayout={(event) => {
             viewport.current = event.nativeEvent.layout.height;
+            showStart();
           }}
           onScroll={(event) => {
             offset.current = event.nativeEvent.contentOffset.y;
@@ -104,9 +128,9 @@ export const VersionPicker = ({
               <TouchableOpacity
                 accessibilityRole="button"
                 activeOpacity={1}
-                hasTVPreferredFocus={index === 0}
+                hasTVPreferredFocus={index === startIndex}
                 key={option.id}
-                ref={index === 0 ? firstRef : undefined}
+                ref={index === startIndex ? startRef : undefined}
                 onBlur={() => setFocusedId(null)}
                 onFocus={() => {
                   setFocusedId(option.id);
@@ -115,6 +139,9 @@ export const VersionPicker = ({
                 onLayout={(event) => {
                   const {y, height} = event.nativeEvent.layout;
                   rows.current.set(option.id, {y, height});
+                  if (option.id === startId) {
+                    showStart();
+                  }
                 }}
                 onPress={() => onPick(option.id)}
                 style={[styles.row, focused && styles.rowFocused]}

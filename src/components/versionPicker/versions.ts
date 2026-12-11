@@ -9,6 +9,8 @@ export interface VersionOption {
   id: string;
   name: string;
   detail: string;
+  /** The one in use now; the picker opens on it. */
+  selected?: boolean;
 }
 
 const BYTES_PER_GB = 1024 ** 3;
@@ -40,14 +42,21 @@ const describe = (source: JellyfinMediaSource): string => {
     .join(' · ');
 };
 
-/** One option per media source that has an id, in the order the server sent them. */
-export const versionOptions = (item: JellyfinMediaItem): VersionOption[] =>
+/**
+ * One option per media source that has an id, in the order the server sent
+ * them. The one being played, when known, is marked.
+ */
+export const versionOptions = (
+  item: JellyfinMediaItem,
+  currentId?: string,
+): VersionOption[] =>
   (item.mediaSources ?? [])
     .filter((source) => source.Id)
     .map((source, index) => ({
       id: source.Id as string,
       name: source.Name || t('version.fallbackName', {n: index + 1}),
       detail: describe(source),
+      selected: currentId !== undefined && source.Id === currentId,
     }));
 
 export const hasVersions = (item: JellyfinMediaItem): boolean =>

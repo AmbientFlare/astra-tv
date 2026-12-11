@@ -42,8 +42,14 @@ describe('version options', () => {
         id: 'a',
         name: 'Invented Cut',
         detail: '4K · HDR10 · TrueHD 7.1 · 55.9 GB',
+        selected: false,
       },
-      {id: 'b', name: 'Invented Broadcast', detail: '1080p · AAC 2.0 · 3.7 GB'},
+      {
+        id: 'b',
+        name: 'Invented Broadcast',
+        detail: '1080p · AAC 2.0 · 3.7 GB',
+        selected: false,
+      },
     ]);
     expect(hasVersions(item)).toBe(true);
   });

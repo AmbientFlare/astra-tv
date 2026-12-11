@@ -124,6 +124,65 @@ describe('VersionPicker', () => {
     jest.useRealTimers();
   });
 
+  it('opens on the ticked row, not the first', () => {
+    jest.useFakeTimers();
+    const screen = render(
+      <VersionPicker
+        onClose={jest.fn()}
+        onPick={jest.fn()}
+        options={[options[0], {...options[1], selected: true}]}
+        title="Play which version?"
+      />,
+    );
+    expect(
+      screen.getByTestId('version-option-b').props.hasTVPreferredFocus,
+    ).toBe(true);
+    expect(
+      screen.getByTestId('version-option-a').props.hasTVPreferredFocus,
+    ).toBe(false);
+    act(() => {
+      jest.advanceTimersByTime(120);
+    });
+    // The handle is on the ticked row, so it is the one asked to take focus.
+    expect(mockRequestFocus).toHaveBeenCalledTimes(1);
+    jest.useRealTimers();
+  });
+
+  it('brings a ticked row far down the list into view as it opens', () => {
+    const many: VersionOption[] = Array.from({length: 14}, (_, i) => ({
+      id: `s${i}`,
+      name: `Track ${i}`,
+      detail: '',
+      selected: i === 11,
+    }));
+    const screen = render(
+      <VersionPicker
+        onClose={jest.fn()}
+        onPick={jest.fn()}
+        options={many}
+        title="Choose subtitles"
+      />,
+    );
+    const list = screen.UNSAFE_getByType(ScrollView);
+    const scroll = list.instance as {scrollTo: jest.Mock};
+    scroll.scrollTo = jest.fn();
+    fireEvent(list, 'layout', {
+      nativeEvent: {layout: {x: 0, y: 0, width: 360, height: 200}},
+    });
+    many.forEach((option, i) =>
+      fireEvent(screen.getByTestId(`version-option-${option.id}`), 'layout', {
+        nativeEvent: {layout: {x: 0, y: i * 36, width: 360, height: 36}},
+      }),
+    );
+    // Focus only moves to a row the list can see, so the list scrolls to
+    // the ticked row once it is laid out, before focus is asked for.
+    expect(scroll.scrollTo).toHaveBeenCalled();
+    const {y} = scroll.scrollTo.mock.calls[0][0];
+    // Row 11 spans 396-432; it must sit inside the 200 dp window.
+    expect(y).toBeLessThanOrEqual(396);
+    expect(y + 200).toBeGreaterThanOrEqual(432);
+  });
+
   it('is sized like the pages: 13 dp title, 12 dp names, rows about 34 tall', () => {
     const screen = render(
       <VersionPicker
