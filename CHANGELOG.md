@@ -7,10 +7,9 @@ in [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
 ### Fixed
 
+- Home shows one loading screen until the featured titles and rows are ready. Slow servers can show available content after eight seconds.
 - Home retries the featured titles after a server failure when you return or retry.
-
 - On Now refreshes expired listings and switches to the next scheduled programme.
-
 - Live TV now applies category filters to On Now cards and channel switching.
   On Now and Guide show separate loading, error and empty states.
 

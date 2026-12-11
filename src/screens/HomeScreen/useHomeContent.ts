@@ -125,12 +125,13 @@ export const useHomeContent = (
     profile: ServerProfile;
     items: HomeItems;
     nextUpIds?: ReadonlySet<string>;
-    rowOneReady: boolean;
+    scopeKey: string;
     pending: number;
     failures: number;
   }>();
   const [extra, setExtra] = useState<{
     profile: ServerProfile;
+    scopeKey: string;
     rows: HomeRowModel[];
   }>();
   const [live, setLive] = useState<{
@@ -203,7 +204,7 @@ export const useHomeContent = (
     setCore({
       profile,
       items: {},
-      rowOneReady: !loadRowOne,
+      scopeKey,
       pending: loads.length + Number(loadRowOne),
       failures: 0,
     });
@@ -223,7 +224,6 @@ export const useHomeContent = (
               ...current,
               items: {...current.items, [id]: items},
               nextUpIds: nextUpIds ?? current.nextUpIds,
-              rowOneReady: current.rowOneReady || id === 'continue',
               pending: current.pending - 1,
               failures: current.failures + Number(failed),
             }
@@ -266,7 +266,7 @@ export const useHomeContent = (
   }, [profile, revision, settings, scopeKey, scopeReady]);
 
   useEffect(() => {
-    if (!profile || !scopeReady) {
+    if (!profile || !librariesReady) {
       return;
     }
     let active = true;
@@ -334,6 +334,7 @@ export const useHomeContent = (
       if (active) {
         setExtra({
           profile,
+          scopeKey,
           rows: results.flatMap((result) =>
             result.status === 'fulfilled' ? [result.value] : [],
           ),
@@ -346,7 +347,16 @@ export const useHomeContent = (
     // selectExtraLibraryRows uses the active locale for its labels;
     // scope.visible covers libraries and the hidden ids.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope.visible, locale, profile, revision, settings, scopeReady]);
+  }, [
+    scope.visible,
+    scopeKey,
+    locale,
+    profile,
+    revision,
+    settings,
+    scopeReady,
+    librariesReady,
+  ]);
 
   const onNowEnabled =
     hasLiveTv && settings.some(({id, visible}) => id === 'onNow' && visible);
@@ -391,8 +401,12 @@ export const useHomeContent = (
     };
   }, [onNowEnabled, profile, revision]);
 
-  const current = core?.profile === profile ? core : undefined;
-  const additional = extra?.profile === profile ? extra.rows : undefined;
+  const current =
+    core?.profile === profile && core.scopeKey === scopeKey ? core : undefined;
+  const additional =
+    extra?.profile === profile && extra.scopeKey === scopeKey
+      ? extra.rows
+      : undefined;
   const extrasPending = Boolean(
     profile &&
       (!scopeReady ||
@@ -422,40 +436,6 @@ export const useHomeContent = (
       settings,
     ],
   );
-  // Rows 1-2 are ready once the first two non-empty rows, in the order the
-  // user set, have arrived with nothing still loading above them; or once
-  // every row has settled, when there are fewer than two.
-  let rowsReady = !profile;
-  if (profile && scopeReady) {
-    let shown = 0;
-    let allSettled = Boolean(additional);
-    for (const {id, visible} of settings) {
-      if (!visible) {
-        continue;
-      }
-      const settled =
-        id === 'onNow'
-          ? !onNowEnabled || live?.profile === profile
-          : id.startsWith('lib:') || id.startsWith('pin:')
-          ? Boolean(additional)
-          : id === 'latestMusic' && !hasMusic
-          ? true
-          : id === 'continue'
-          ? Boolean(current?.rowOneReady)
-          : Boolean(current && id in current.items);
-      if (!settled) {
-        allSettled = false;
-        break;
-      }
-      if (rows.some((row) => row.id === id && row.items.length > 0)) {
-        shown += 1;
-      }
-      if (shown >= 2) {
-        break;
-      }
-    }
-    rowsReady = shown >= 2 || allSettled;
-  }
   const error =
     current?.failures && rows.length === 0
       ? t('home.loadRowFailed', {title: t('home.home')})
@@ -464,13 +444,6 @@ export const useHomeContent = (
     rows,
     programs,
     nextUpIds: current?.nextUpIds ?? EMPTY_IDS,
-    launchReady:
-      !profile ||
-      Boolean(
-        current?.rowOneReady &&
-          (rows.length || (current.pending === 0 && !extrasPending)),
-      ),
-    rowsReady,
     /** The hero's titles: null until decided, [] for no hero. */
     heroItems: !profile ? [] : heroShown?.items ?? null,
     heroEntry: heroShown,

@@ -50,6 +50,7 @@ interface HomeScreenProps {
   libraries?: JellyfinLibrary[];
   /** False while the server's library list is still loading. */
   librariesReady?: boolean;
+  liveTvReady?: boolean;
   hasLiveTv?: boolean;
   preferences?: UserPreferences;
   /** Libraries hidden in Astra; defaults to the preferences' list. */
@@ -72,11 +73,13 @@ const NO_LIBRARIES: JellyfinLibrary[] = [];
 /** The focused row's top sits this far below the safe top. */
 const ROW_TOP_GAP = 16;
 const SHIFT_MS = 250;
+const HOME_WAIT_MS = 8000;
 
 export const HomeScreen = ({
   serverProfile,
   libraries = NO_LIBRARIES,
   librariesReady = true,
+  liveTvReady = true,
   hasLiveTv = false,
   preferences = defaultUserPreferences,
   hiddenLibraryIds = preferences.hiddenRailLibraryIds,
@@ -92,12 +95,10 @@ export const HomeScreen = ({
     rows,
     programs,
     nextUpIds,
-    launchReady,
-    rowsReady,
     heroItems,
     heroEntry,
     isLoading,
-    error,
+    error: loadError,
     retry,
   } = useHomeContent(
     serverProfile,
@@ -108,8 +109,36 @@ export const HomeScreen = ({
     hiddenLibraryIds,
     librariesReady,
   );
-  const heroDecided = heroItems !== null;
+  // Keep requests parallel, but mount the focusable rows and hero together.
+  // Never cover a screen the viewer is already navigating during a refresh.
+  const [revealed, setRevealed] = useState<ServerProfile | null>(null);
+  const [timedOut, setTimedOut] = useState<ServerProfile | null>(null);
+  const settled =
+    librariesReady && liveTvReady && heroItems !== null && !isLoading;
+  const launchReady =
+    !serverProfile ||
+    revealed === serverProfile ||
+    settled ||
+    timedOut === serverProfile;
+  useEffect(() => {
+    if (launchReady) {
+      setRevealed(serverProfile);
+      return;
+    }
+    const timer = setTimeout(() => setTimedOut(serverProfile), HOME_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [launchReady, serverProfile]);
   const hasHero = Boolean(heroItems?.length && heroEntry);
+  const stalled = Boolean(
+    serverProfile &&
+      timedOut === serverProfile &&
+      !settled &&
+      !hasHero &&
+      !rows.length,
+  );
+  const error =
+    loadError ??
+    (stalled ? t('home.loadRowFailed', {title: t('home.home')}) : null);
   const {notice, notifyFocusMove, notifyLeaveHome} = useStageNotice({
     enabled: NOTICE_ENABLED,
     provider: nullNoticeProvider,
@@ -307,12 +336,7 @@ export const HomeScreen = ({
 
   const first = launchFocus(rows, hasHero);
   useEffect(() => {
-    if (
-      !serverProfile ||
-      !launchReady ||
-      !heroDecided ||
-      launched.current === serverProfile
-    ) {
+    if (!serverProfile || !launchReady || launched.current === serverProfile) {
       return;
     }
     launched.current = serverProfile;
@@ -331,7 +355,6 @@ export const HomeScreen = ({
     focusHero,
     focusRail,
     hasHero,
-    heroDecided,
     launchReady,
     requestFocus,
     rows,
@@ -527,11 +550,23 @@ export const HomeScreen = ({
   const [heroDrawn, setHeroDrawn] = useState(false);
   const reportDrawn = useCallback(() => setHeroDrawn(true), []);
   useEffect(() => {
-    if (!heroDecided || (hasHero && !heroDrawn)) {
+    if (!launchReady || (hasHero && !heroDrawn)) {
       return;
     }
-    onReady?.({heroReady: hasHero ? 'drawn' : 'none', rowsReady});
-  }, [hasHero, heroDecided, heroDrawn, onReady, rowsReady]);
+    onReady?.({heroReady: hasHero ? 'drawn' : 'none', rowsReady: true});
+  }, [hasHero, heroDrawn, launchReady, onReady]);
+
+  if (!launchReady) {
+    return (
+      <View style={[styles.screen, styles.loading]} testID="home-screen">
+        <LoadingOrError
+          isLoading
+          loadingText={t('app.loading')}
+          testID="home-initial"
+        />
+      </View>
+    );
+  }
 
   return (
     <View style={styles.screen} testID="home-screen">
@@ -584,9 +619,14 @@ export const HomeScreen = ({
               errorText={error}
               hasTVPreferredFocus={Boolean(error)}
               isEmpty={!isLoading && !error}
-              isLoading={isLoading}
+              isLoading={isLoading && !stalled}
               loadingText={t('app.loading')}
-              onRetry={retry}
+              onRetry={() => {
+                launched.current = null;
+                setRevealed(null);
+                setTimedOut(null);
+                retry();
+              }}
               testID="home-libraries"
             />
           )}
@@ -597,6 +637,7 @@ export const HomeScreen = ({
 };
 
 const styles = StyleSheet.create({
+  loading: {justifyContent: 'center', alignItems: 'center'},
   screen: {flex: 1, backgroundColor: colors.surface.screen},
   rows: {overflow: 'hidden'},
   listWithoutHero: {marginTop: ROW_TOP_GAP},
