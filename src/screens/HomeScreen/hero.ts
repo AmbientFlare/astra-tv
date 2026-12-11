@@ -103,6 +103,9 @@ export const loadHeroCandidates = async (
       ),
     ),
   );
+  if (settled.every((result) => result.status === 'rejected')) {
+    throw new Error('All hero libraries failed to load');
+  }
   return pickHeroItems(
     settled.flatMap((result) =>
       result.status === 'fulfilled' ? [result.value] : [],
