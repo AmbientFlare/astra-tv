@@ -90,11 +90,12 @@ export class TransportHold {
         return;
       }
       hold.fired = true;
+      // The ring has done its job once the hold fires, either way.
+      if (hold.ringShown) {
+        hold.ringShown = false;
+        this.options.onRing(null);
+      }
       if (direction === 1 && !this.options.hasNext()) {
-        if (hold.ringShown) {
-          hold.ringShown = false;
-          this.options.onRing(null);
-        }
         this.showNotice();
         return;
       }

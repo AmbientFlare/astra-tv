@@ -85,13 +85,17 @@ describe('TransportHold', () => {
     expect(onFire).toHaveBeenCalledWith(-1);
   });
 
-  it('release after firing clears the ring', () => {
+  it('the ring clears when the hold fires, and release adds nothing', () => {
     const {hold, onRing} = setup();
     hold.press(-1);
-    jest.advanceTimersByTime(3000);
+    jest.advanceTimersByTime(2999);
     expect(onRing).toHaveBeenLastCalledWith({kind: 'startOver', fillMs: 2600});
-    hold.release(-1);
+    jest.advanceTimersByTime(1);
     expect(onRing).toHaveBeenLastCalledWith(null);
+    const calls = onRing.mock.calls.length;
+    expect(hold.isHolding(-1)).toBe(true);
+    hold.release(-1);
+    expect(onRing).toHaveBeenCalledTimes(calls);
     expect(hold.isHolding(-1)).toBe(false);
   });
 
