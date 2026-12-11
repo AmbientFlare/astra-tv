@@ -4,6 +4,9 @@ Last updated: 2026-12-11
 
 ## PR review fixes
 
+- Home waits for navigation data, hero and enabled rows before mounting focus targets. The eight-second fallback shows available results or Retry. Tests cover delayed rows, a stalled hero and empty timeouts.
+- Hero loading distinguishes failed requests from successful empty libraries. Retry and remount can recover without restarting Astra.
+- Live TV refreshes expired recommendations and filtered schedules. Clock-driven tests verify the programme passed into playback.
 - Live TV uses filtered channel listings for category cards and tuning. The All view keeps recommendations. LiveTvScreen regression tests cover filtering, missing listings and failed requests.
 - Library shuffle now checks for remaining playable titles on an empty first draw. LibraryShuffleSource covers the fallback.
 
