@@ -5,7 +5,7 @@
  * series and movies, whatever the server groups together — so the type on the
  * item decides the destination rather than the row it was tapped in.
  */
-export type DetailRoute = 'detail' | 'episodeDetail' | 'library';
+export type DetailRoute = 'detail' | 'episodeDetail' | 'library' | 'musicAlbum';
 
 /**
  * Item types that hold other items but have no detail screen of their own.
@@ -28,6 +28,10 @@ export const detailRouteForItem = (item: {
 }): DetailRoute => {
   if (item.type === 'Episode') {
     return 'episodeDetail';
+  }
+
+  if (item.type === 'MusicAlbum') {
+    return 'musicAlbum';
   }
 
   // Browsing into a folder beats opening a detail screen that would have

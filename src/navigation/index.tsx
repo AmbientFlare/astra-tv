@@ -21,10 +21,18 @@ import {
 } from '../services/telemetry/playbackStats';
 import {readAppState, writeAppState} from '../services/storage';
 import {nextAutoAdvanceCount} from '../services/episodePlayback';
-import {HomeScreen} from '../screens/HomeScreen';
+import {HomeReadyParts, HomeScreen} from '../screens/HomeScreen';
 import {ItemDetailScreen} from '../screens/ItemDetailScreen';
 import {EpisodeDetailScreen} from '../screens/EpisodeDetailScreen';
 import {LibraryScreen} from '../screens/LibraryScreen';
+import {
+  isLibraryScope,
+  sessionKey,
+  type LibraryFilters,
+  type LibraryInitialSort,
+  type LibraryScope,
+} from '../screens/LibraryScreen/libraryQuery';
+import {favoritesScope, SeeAllTarget} from '../screens/HomeScreen/rowStrip';
 import {SetupScreen} from '../screens/SetupScreen';
 import {LanguagePickerScreen} from '../screens/LanguagePickerScreen';
 import {ServerCapabilitiesScreen} from '../screens/ServerCapabilitiesScreen';
@@ -71,10 +79,22 @@ import {
 } from '../services/serverCapabilities';
 import {defaultServerCapabilities} from '../services/serverCapabilities/defaults';
 import type {ServerCapabilities} from '../services/serverCapabilities/types';
-import {readStoredLocale, setActiveLocale, t, useChangeLanguage} from '../i18n';
+import {
+  getLocale,
+  readStoredLocale,
+  setActiveLocale,
+  t,
+  useChangeLanguage,
+} from '../i18n';
 import {ConnectionNotice} from '../components/ConnectionNotice';
 import {useConnectionLoss} from '../services/network/connection';
-import {colors} from '../theme';
+import {accentHex, colors} from '../theme';
+import {resolveStartupScreen} from '../services/storage/appearance';
+import {AppShell} from './AppShell';
+import {buildRailItems, hasVisibleMusic} from './railItems';
+import {railIdForRoute, routeForRailItem} from './shellFocus';
+import {useShellServerData} from './useShellData';
+import {SplashHoldInput, useSplashHold} from './useSplashHold';
 
 const EXIT_BACK_PRESS_COUNT = 3;
 const EXIT_BACK_PRESS_WINDOW_MS = 2200;
@@ -85,7 +105,13 @@ type LaunchRoute = 'loading' | 'setup';
 
 type RouteEntry =
   | {route: 'home'}
-  | {route: 'library'; library: JellyfinLibrary}
+  | {
+      route: 'library';
+      /** One library, or every visible one at once. */
+      library: JellyfinLibrary | LibraryScope;
+      initialSort?: LibraryInitialSort;
+      initialFilters?: Partial<LibraryFilters>;
+    }
   | {route: 'detail'; item: JellyfinMediaItem}
   | {route: 'episodeDetail'; item: JellyfinMediaItem}
   | {
@@ -110,7 +136,7 @@ type RouteEntry =
       title: string;
     }
   | {route: 'search'}
-  | {route: 'settings'}
+  | {route: 'settings'; page?: 'tailscale' | 'syncPlay'}
   | {route: 'addServer'}
   | {route: 'personDetail'; personId: string; personName?: string};
 
@@ -176,6 +202,11 @@ export const RootNavigator = () => {
     [savedProfile, routingVersion],
   );
   const [stack, setStack] = useState<RouteEntry[]>([{route: 'home'}]);
+  const [preferences, setPreferences] = useState(defaultUserPreferences);
+  const [startupLibrary, setStartupLibrary] = useState<string | null>(null);
+  const [screenKey, setScreenKey] = useState(0);
+  const homeBack = useRef<(() => boolean) | null>(null);
+  const shellBack = useRef<(() => boolean) | null>(null);
   const [libraryMenuVisible, setLibraryMenuVisible] = useState(false);
   const [profileSwitcherVisible, setProfileSwitcherVisible] = useState(false);
   const [noticeVisible, setNoticeVisible] = useState(false);
@@ -236,6 +267,40 @@ export const RootNavigator = () => {
   }, []);
   const exitBackPressState = useRef({count: 0, lastPressedAt: 0});
   const current = stack[stack.length - 1] ?? {route: 'home'};
+  const {libraries, librariesReady, liveTvReady, hasLiveTv} =
+    useShellServerData(serverProfile, screenKey);
+  const profileName = serverProfile?.username || serverProfile?.name || '';
+  const locale = getLocale();
+  const railItems = useMemo(
+    () =>
+      buildRailItems({
+        profileName,
+        libraries,
+        order: preferences.railLibraryOrder,
+        hidden: preferences.hiddenRailLibraryIds,
+        hasLiveTv,
+        musicVisible:
+          preferences.musicEnabled &&
+          hasVisibleMusic(libraries, preferences.hiddenRailLibraryIds),
+      }),
+    // The labels are translated when the item list is built.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [profileName, libraries, preferences, hasLiveTv, locale],
+  );
+  const activeRailId = railIdForRoute(current.route, {
+    libraryId:
+      current.route === 'library' && !isLibraryScope(current.library)
+        ? current.library.id
+        : undefined,
+    scope:
+      current.route === 'library' &&
+      isLibraryScope(current.library) &&
+      current.initialFilters?.favorites
+        ? 'favorites'
+        : undefined,
+    tab: current.route === 'music' ? current.tab : undefined,
+    page: current.route === 'settings' ? current.page : undefined,
+  });
   // The player shows its own connection panel, so it can pause first.
   const inPlayer = current.route === 'player';
   // Where the viewer was, for the crash tail. Route names only, no items.
@@ -245,7 +310,6 @@ export const RootNavigator = () => {
   }, [current.route, stack.length]);
   const connection = useConnectionLoss(!inPlayer);
   const [stillOffline, setStillOffline] = useState(false);
-  const [screenKey, setScreenKey] = useState(0);
   const {retry: retryConnectionCheck} = connection;
   const retryConnection = useCallback(async () => {
     const online = await retryConnectionCheck();
@@ -278,6 +342,31 @@ export const RootNavigator = () => {
     [push],
   );
 
+  const playChannel = useCallback(
+    (channel: LiveTvChannel, liveChannels: LiveTvChannel[]) => {
+      push({route: 'player', item: liveChannelItem(channel), liveChannels});
+    },
+    [push],
+  );
+
+  const registerHomeBack = useCallback((handler: () => boolean) => {
+    homeBack.current = handler;
+    return () => {
+      if (homeBack.current === handler) {
+        homeBack.current = null;
+      }
+    };
+  }, []);
+
+  const registerShellBack = useCallback((handler: () => boolean) => {
+    shellBack.current = handler;
+    return () => {
+      if (shellBack.current === handler) {
+        shellBack.current = null;
+      }
+    };
+  }, []);
+
   // Every place a media card can be tapped routes through here, so an item's
   // own type picks the screen. Without this an episode surfaced outside a
   // series — Continue Watching, Next Up, a search result, a view that mixes
@@ -285,6 +374,11 @@ export const RootNavigator = () => {
   const openItem = useCallback(
     (item: JellyfinMediaItem) => {
       const target = detailRouteForItem(item);
+
+      if (target === 'musicAlbum') {
+        push({route: 'musicAlbum', albumId: item.id});
+        return;
+      }
 
       if (target === 'library') {
         push({
@@ -299,11 +393,50 @@ export const RootNavigator = () => {
     [push],
   );
 
+  // A Home row's See all opens the page the row was cut from.
+  const seeAll = useCallback(
+    (target: SeeAllTarget) => {
+      switch (target.kind) {
+        case 'library': {
+          const library = libraries.find(({id}) => id === target.libraryId);
+          if (library) {
+            push({route: 'library', library, initialSort: target.sort});
+          }
+          break;
+        }
+        case 'scope':
+          push({
+            route: 'library',
+            library: target.scope,
+            initialSort: target.sort,
+            initialFilters: target.filters,
+          });
+          break;
+        case 'item':
+          push({
+            route: 'library',
+            library: {id: target.itemId, name: target.title ?? ''},
+          });
+          break;
+        case 'music':
+          push({route: 'music', tab: target.tab});
+          break;
+        case 'liveTv':
+          push({route: 'liveTv'});
+          break;
+      }
+    },
+    [libraries, push],
+  );
+
   const pop = useCallback(
     () =>
-      setStack((entries) =>
-        entries.length > 1 ? entries.slice(0, -1) : entries,
-      ),
+      setStack((entries) => {
+        if (entries.length > 1) {
+          return entries.slice(0, -1);
+        }
+        return entries[0]?.route === 'home' ? entries : [{route: 'home'}];
+      }),
     [],
   );
 
@@ -318,6 +451,52 @@ export const RootNavigator = () => {
   const resetStack = useCallback(
     (entry: RouteEntry = {route: 'home'}) => setStack([entry]),
     [],
+  );
+
+  const selectRailItem = useCallback(
+    (id: string) => {
+      if (!railItems.some((item) => item.id === id)) {
+        return;
+      }
+      const destination = routeForRailItem(id);
+      setLibraryMenuVisible(false);
+      switch (destination.name) {
+        case 'profileSwitcher':
+          setProfileSwitcherVisible(true);
+          break;
+        case 'library': {
+          const {params} = destination;
+          if (!('libraryId' in params)) {
+            resetStack({
+              route: 'library',
+              library: favoritesScope(),
+              initialSort: {by: 'name', descending: false},
+              initialFilters: {favorites: true},
+            });
+            break;
+          }
+          const library = libraries.find(
+            (entry) => entry.id === params.libraryId,
+          );
+          if (library) {
+            resetStack({route: 'library', library});
+          }
+          break;
+        }
+        case 'music':
+          resetStack({route: 'music', tab: destination.params.tab});
+          break;
+        case 'settings':
+          resetStack({route: 'settings', page: destination.params?.page});
+          break;
+        case 'none':
+          // Libraries opens its fold-out inside the menu.
+          break;
+        default:
+          resetStack({route: destination.name});
+      }
+    },
+    [libraries, railItems, resetStack],
   );
 
   const exitPromptShownAt = useRef(0);
@@ -337,6 +516,7 @@ export const RootNavigator = () => {
 
       const nextProfile = {...profile, lastUsed: Date.now()};
       await upsertServerProfile(nextProfile);
+      setStartupLibrary(null);
       setServerProfile(nextProfile);
       resetStack();
     },
@@ -399,8 +579,17 @@ export const RootNavigator = () => {
       return true;
     }
 
+    if (shellBack.current?.()) {
+      resetExitPresses();
+      return true;
+    }
+
     if (current.route === 'home') {
-      requestExitConfirmation();
+      if (homeBack.current?.()) {
+        resetExitPresses();
+      } else {
+        requestExitConfirmation();
+      }
     } else {
       resetExitPresses();
       pop();
@@ -506,6 +695,29 @@ export const RootNavigator = () => {
   }, [serverId]);
 
   const atHome = current.route === 'home';
+  const interviewCompleted = capabilities?.interviewCompleted;
+  useEffect(() => {
+    if (!startupLibrary || !librariesReady || !interviewCompleted || !atHome) {
+      return;
+    }
+    const visibleLibraryIds = railItems
+      .filter(({id}) => id.startsWith('lib:'))
+      .map(({id}) => id.slice(4));
+    const target = resolveStartupScreen(startupLibrary, visibleLibraryIds);
+    const library = libraries.find(({id}) => id === target);
+    if (target !== 'home' && library) {
+      resetStack({route: 'library', library});
+    }
+    setStartupLibrary(null);
+  }, [
+    atHome,
+    interviewCompleted,
+    libraries,
+    librariesReady,
+    railItems,
+    resetStack,
+    startupLibrary,
+  ]);
 
   // Checked on every return to Home, because playback is what moves the count.
   const [supportCardVisible, setSupportCardVisible] = useState(false);
@@ -576,17 +788,23 @@ export const RootNavigator = () => {
     const bootstrap = async () => {
       const profiles = await readServerProfiles();
       const storedLocale = await readStoredLocale();
-      const preferences = await getUserPreferences().catch(
+      const savedPreferences = await getUserPreferences().catch(
         () => defaultUserPreferences,
       );
       const lastUsedProfile =
-        preferences.autoSignIn === 'mostRecent'
+        savedPreferences.autoSignIn === 'mostRecent'
           ? await getLastUsedServerProfile()
           : null;
       if (!mounted) {
         return;
       }
 
+      setPreferences(savedPreferences);
+      setStartupLibrary(
+        lastUsedProfile && savedPreferences.startupScreen !== 'home'
+          ? savedPreferences.startupScreen
+          : null,
+      );
       setServerProfile(lastUsedProfile);
       // Existing users have saved servers and keep English until they pick a
       // language in Settings.
@@ -677,14 +895,28 @@ export const RootNavigator = () => {
   // press went to whatever was focused there. With nothing focusable rendered
   // behind, focus has to land on the dismiss button, and navigation cannot
   // occur while the notice is up.
-  const withExitPrompt = (screen: React.ReactElement) => (
+  const blockingNotice =
+    connectionNotice ?? developerNotice ?? capabilityNotice ?? supportCard;
+  const withExitPrompt = (screen: React.ReactElement, primary = false) => (
     <View style={styles.appShell}>
       <View key={screenKey} style={styles.appScreen}>
-        {connectionNotice ??
-          developerNotice ??
-          capabilityNotice ??
-          supportCard ??
-          screen}
+        {blockingNotice ??
+          (primary && serverProfile ? (
+            <>
+              <AppShell
+                items={railItems}
+                activeId={activeRailId}
+                accent={accentHex(preferences.accentColor)}
+                profileName={profileName}
+                onSelect={selectRailItem}
+                registerBack={registerShellBack}>
+                {screen}
+              </AppShell>
+              {profileSwitcher}
+            </>
+          ) : (
+            screen
+          ))}
       </View>
       <NowPlayingBar
         onOpen={() => {
@@ -700,6 +932,63 @@ export const RootNavigator = () => {
       {exitPrompt}
     </View>
   );
+
+  // The launch splash stays up until the first screen can show complete.
+  const landingNow: SplashHoldInput['landing'] =
+    route === 'loading'
+      ? bootstrapFailed
+        ? 'other'
+        : 'pending'
+      : serverProfile &&
+        current.route === 'home' &&
+        !startupLibrary &&
+        !(capabilities && !capabilities.interviewCompleted)
+      ? 'home'
+      : 'other';
+  const [homeParts, setHomeParts] = useState<HomeReadyParts | null>(null);
+  const [homeMountedAt, setHomeMountedAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (landingNow === 'home' && homeMountedAt === null) {
+      setHomeMountedAt(Date.now());
+    }
+  }, [homeMountedAt, landingNow]);
+  const reportHomeReady = useCallback(
+    (parts: HomeReadyParts) =>
+      setHomeParts((previous) =>
+        previous?.heroReady === parts.heroReady &&
+        previous.rowsReady === parts.rowsReady
+          ? previous
+          : parts,
+      ),
+    [],
+  );
+  useSplashHold({
+    landing: landingNow,
+    menuReady: librariesReady,
+    heroReady: homeParts?.heroReady ?? 'pending',
+    rowsReady: homeParts?.rowsReady ?? false,
+    homeMountedAt,
+  });
+
+  const renderHome = () =>
+    withExitPrompt(
+      <HomeScreen
+        serverProfile={serverProfile}
+        libraries={libraries}
+        librariesReady={librariesReady}
+        liveTvReady={liveTvReady}
+        hasLiveTv={hasLiveTv}
+        preferences={preferences}
+        hiddenLibraryIds={preferences.hiddenRailLibraryIds}
+        onPlayItem={playItem}
+        onOpenItem={openItem}
+        onPlayChannel={playChannel}
+        onSeeAll={seeAll}
+        onReady={reportHomeReady}
+        registerBack={registerHomeBack}
+      />,
+      true,
+    );
 
   if (route === 'loading') {
     return withExitPrompt(
@@ -765,29 +1054,15 @@ export const RootNavigator = () => {
   }
 
   if (current.route === 'home') {
-    return withExitPrompt(
-      <>
-        <HomeScreen
-          onOpenLiveTv={() => push({route: 'liveTv'})}
-          onOpenMusic={() => push({route: 'music', tab: 'artists'})}
-          onOpenPlaylists={() => push({route: 'music', tab: 'playlists'})}
-          onPlayChannel={(channel, channels) =>
-            push({
-              route: 'player',
-              item: liveChannelItem(channel),
-              liveChannels: channels,
-            })
-          }
-          onProfiles={() => setProfileSwitcherVisible(true)}
-          onSearch={() => push({route: 'search'})}
-          onSelectLibrary={(library) => push({route: 'library', library})}
-          onSelectItem={openItem}
-          onSettings={() => push({route: 'settings'})}
-          serverProfile={serverProfile}
-        />
-        {profileSwitcher}
-      </>,
-    );
+    if (startupLibrary) {
+      return withExitPrompt(
+        <View style={styles.loading} testID="navigation-startup-library">
+          <ActivityIndicator color={colors.text.accent} size="large" />
+          <Text style={styles.loadingText}>{t('app.loading')}</Text>
+        </View>,
+      );
+    }
+    return renderHome();
   }
 
   if (current.route === 'library' && serverProfile) {
@@ -796,10 +1071,22 @@ export const RootNavigator = () => {
         // A different library is a different browse session: remounting is
         // what lets LibraryScreen restore its own saved scroll and focus for
         // the library being opened instead of inheriting the last one's.
-        key={current.library.id}
-        libraryId={current.library.id}
-        libraryName={current.library.name}
-        libraryType={current.library.type}
+        key={
+          isLibraryScope(current.library)
+            ? sessionKey(undefined, current.library)
+            : current.library.id
+        }
+        {...(isLibraryScope(current.library)
+          ? {scope: current.library}
+          : {
+              libraryId: current.library.id,
+              libraryName: current.library.name,
+              libraryType: current.library.type,
+            })}
+        initialSort={current.initialSort}
+        initialFilters={current.initialFilters}
+        libraries={libraries}
+        hiddenLibraryIds={preferences.hiddenRailLibraryIds}
         menuVisible={libraryMenuVisible}
         onMenuVisibleChange={setLibraryMenuVisible}
         // While music is loaded the transport keys belong to it.
@@ -820,6 +1107,7 @@ export const RootNavigator = () => {
         }}
         serverProfile={serverProfile}
       />,
+      true,
     );
   }
 
@@ -844,21 +1132,17 @@ export const RootNavigator = () => {
       <LiveTvScreen
         onBack={pop}
         onPlayRecording={playItem}
-        onSelectChannel={(channel, channels) =>
-          push({
-            route: 'player',
-            item: liveChannelItem(channel),
-            liveChannels: channels,
-          })
-        }
+        onSelectChannel={playChannel}
         serverProfile={serverProfile}
       />,
+      true,
     );
   }
 
   if (current.route === 'music' && serverProfile) {
     return withExitPrompt(
       <MusicScreen
+        key={current.tab}
         initialTab={current.tab}
         onBack={pop}
         onSelect={(tab, item) => {
@@ -877,6 +1161,7 @@ export const RootNavigator = () => {
         }}
         serverProfile={serverProfile}
       />,
+      true,
     );
   }
 
@@ -984,10 +1269,18 @@ export const RootNavigator = () => {
   if (current.route === 'search' && serverProfile) {
     return withExitPrompt(
       <SearchScreen
+        hasLiveTv={hasLiveTv}
+        libraries={libraries}
+        hiddenLibraryIds={preferences.hiddenRailLibraryIds}
         onBack={pop}
+        onSelectChannel={playChannel}
         onSelectItem={openItem}
+        onSelectPerson={(personId, personName) =>
+          push({route: 'personDetail', personId, personName})
+        }
         serverProfile={serverProfile}
       />,
+      true,
     );
   }
 
@@ -1007,8 +1300,10 @@ export const RootNavigator = () => {
   if (current.route === 'settings' && serverProfile) {
     return withExitPrompt(
       <SettingsScreen
+        initialPage={current.page}
         onAddServer={() => push({route: 'addServer'})}
         onBack={pop}
+        onPreferencesChanged={setPreferences}
         onProfileUpdated={setServerProfile}
         serverProfile={serverProfile}
       />,
@@ -1039,29 +1334,7 @@ export const RootNavigator = () => {
     );
   }
 
-  return withExitPrompt(
-    <>
-      <HomeScreen
-        onOpenLiveTv={() => push({route: 'liveTv'})}
-        onOpenMusic={() => push({route: 'music', tab: 'artists'})}
-        onOpenPlaylists={() => push({route: 'music', tab: 'playlists'})}
-        onPlayChannel={(channel, channels) =>
-          push({
-            route: 'player',
-            item: liveChannelItem(channel),
-            liveChannels: channels,
-          })
-        }
-        onProfiles={() => setProfileSwitcherVisible(true)}
-        onSearch={() => push({route: 'search'})}
-        onSelectLibrary={(library) => push({route: 'library', library})}
-        onSelectItem={openItem}
-        onSettings={() => push({route: 'settings'})}
-        serverProfile={serverProfile}
-      />
-      {profileSwitcher}
-    </>,
-  );
+  return renderHome();
 };
 
 interface ExitPromptProps {

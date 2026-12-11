@@ -54,7 +54,7 @@ export const isIncompleteSeasonList = (
  * jellyfin-web, whose grid requests carry little more than the aspect ratio.
  */
 export const browseItemFields =
-  'Overview,Genres,RecursiveItemCount,ChildCount,PrimaryImageAspectRatio,Tags';
+  'Overview,Genres,RecursiveItemCount,ChildCount,PrimaryImageAspectRatio,Tags,DateCreated';
 
 export const getLibraries = async (
   serverUrl: string,
@@ -95,6 +95,7 @@ const sortByMap: Record<JellyfinSortBy, string> = {
   name: 'SortName',
   rating: 'CommunityRating',
   releaseDate: 'PremiereDate',
+  random: 'Random',
 };
 
 export const getItems = async (
@@ -168,6 +169,10 @@ export const getItemsPage = async (
       ImageTypeLimit: 1,
       EnableImageTypes: `${options.imageType ?? 'Primary'},Backdrop`,
       Filters: options.filters?.join(','),
+      // Off means "no filter", not "not 4K". Is4K=false asks the server to
+      // leave 4K out, and a real server answered it with an empty library.
+      Is4K: options.is4K ? true : undefined,
+      NameLessThan: options.nameLessThan,
       GenreIds: options.genreIds?.length
         ? options.genreIds.join(',')
         : undefined,
@@ -331,8 +336,10 @@ export const searchItems = (
   accessToken: string,
   userId: string,
   searchTerm: string,
+  parentId?: string,
 ) =>
   getItemCollection(serverUrl, accessToken, `/Users/${userId}/Items`, {
+    ParentId: parentId,
     SearchTerm: searchTerm,
     Recursive: true,
     IncludeItemTypes: 'Movie,Series,Episode',

@@ -1,3 +1,4 @@
+import {isPlausibleRuntime} from '../../utils/duration';
 import type {JellyfinMediaItem} from './types';
 import {
   buildUrl,
@@ -6,6 +7,19 @@ import {
   getAuthHeaders,
   tokenQuery,
 } from './http';
+
+const resolveRuntime = (item: {
+  RunTimeTicks?: number;
+  MediaSources?: Array<{RunTimeTicks?: number}>;
+}) => {
+  if (isPlausibleRuntime(item.RunTimeTicks)) {
+    return item.RunTimeTicks;
+  }
+  return (
+    item.MediaSources?.find((source) => isPlausibleRuntime(source.RunTimeTicks))
+      ?.RunTimeTicks ?? item.RunTimeTicks
+  );
+};
 
 /**
  * Extra data to ask for alongside an item.
@@ -17,7 +31,7 @@ import {
  * listed here — asking for them by name is what breaks the request.
  */
 export const itemFields =
-  'Overview,Genres,People,MediaSources,ProviderIds,RecursiveItemCount,ChildCount,MediaStreams,Chapters,PrimaryImageAspectRatio,RemoteTrailers,Tags';
+  'Overview,Genres,People,MediaSources,ProviderIds,RecursiveItemCount,ChildCount,MediaStreams,Chapters,PrimaryImageAspectRatio,RemoteTrailers,Tags,DateCreated';
 
 /**
  * An episode with no poster of its own (common for ones a plugin adds before
@@ -54,6 +68,30 @@ const cardImageUrl = (
   });
 };
 
+/** The item's clearlogo, or its series' for an episode. */
+const logoUrl = (
+  baseUrl: string,
+  accessToken: string,
+  item: {
+    Id?: string;
+    ImageTags?: {Logo?: string};
+    ParentLogoImageTag?: string;
+    ParentLogoItemId?: string;
+  },
+): string | undefined => {
+  const [id, tag] = item.ImageTags?.Logo
+    ? [item.Id, item.ImageTags.Logo]
+    : [item.ParentLogoItemId, item.ParentLogoImageTag];
+  return id && tag
+    ? buildUrl(baseUrl, `/Items/${id}/Images/Logo`, {
+        fillHeight: 144,
+        quality: 90,
+        tag,
+        ...tokenQuery(accessToken),
+      })
+    : undefined;
+};
+
 export const mapItem = (
   baseUrl: string,
   accessToken: string,
@@ -63,6 +101,7 @@ export const mapItem = (
     Type?: string;
     MediaType?: string;
     MediaSources?: Array<{
+      RunTimeTicks?: number;
       MediaStreams?: Array<{
         BitRate?: number;
         Channels?: number;
@@ -72,6 +111,8 @@ export const mapItem = (
         Index?: number;
         IsDefault?: boolean;
         Language?: string;
+        Profile?: string;
+        Title?: string;
         Type?: string;
         VideoRangeType?: string;
         Width?: number;
@@ -79,8 +120,19 @@ export const mapItem = (
     }>;
     ProductionYear?: number;
     PremiereDate?: string;
-    ImageTags?: {Banner?: string; Primary?: string; Thumb?: string};
+    DateCreated?: string;
+    ImageTags?: {
+      Banner?: string;
+      Logo?: string;
+      Primary?: string;
+      Thumb?: string;
+    };
+    ParentBackdropImageTags?: string[];
+    ParentBackdropItemId?: string;
+    ParentLogoImageTag?: string;
+    ParentLogoItemId?: string;
     BackdropImageTags?: string[];
+    PrimaryImageAspectRatio?: number;
     ChildCount?: number;
     Chapters?: Array<{Name?: string; StartPositionTicks?: number}>;
     IsFolder?: boolean;
@@ -91,6 +143,7 @@ export const mapItem = (
       Played?: boolean;
       PlayCount?: number;
       PlaybackPositionTicks?: number;
+      LastPlayedDate?: string;
       UnplayedItemCount?: number;
     };
     Overview?: string;
@@ -132,17 +185,39 @@ export const mapItem = (
     index: stream.Index,
     isDefault: stream.IsDefault,
     language: stream.Language,
+    profile: stream.Profile,
+    title: stream.Title,
     type: stream.Type,
     videoRangeType: stream.VideoRangeType,
     width: stream.Width,
   })),
   productionYear: item.ProductionYear,
   premiereDate: item.PremiereDate,
+  dateCreated: item.DateCreated,
   chapters: item.Chapters?.map((chapter, index) => ({
     name: chapter.Name ?? `Chapter ${index + 1}`,
     startPositionTicks: chapter.StartPositionTicks ?? 0,
   })),
   imageUrl: cardImageUrl(baseUrl, accessToken, item, imageType),
+  primaryImageAspectRatio: item.PrimaryImageAspectRatio,
+  seriesPosterUrl:
+    item.SeriesId && item.SeriesPrimaryImageTag
+      ? buildUrl(baseUrl, `/Items/${item.SeriesId}/Images/Primary`, {
+          fillWidth: 360,
+          quality: 90,
+          tag: item.SeriesPrimaryImageTag,
+          ...tokenQuery(accessToken),
+        })
+      : undefined,
+  thumbUrl:
+    item.Id && item.ImageTags?.Thumb
+      ? buildUrl(baseUrl, `/Items/${item.Id}/Images/Thumb`, {
+          fillWidth: 1280,
+          quality: 85,
+          tag: item.ImageTags.Thumb,
+          ...tokenQuery(accessToken),
+        })
+      : undefined,
   backdropUrl:
     item.Id && item.BackdropImageTags?.[0]
       ? buildUrl(baseUrl, `/Items/${item.Id}/Images/Backdrop/0`, {
@@ -152,7 +227,22 @@ export const mapItem = (
           ...tokenQuery(accessToken),
         })
       : undefined,
-  runTimeTicks: item.RunTimeTicks,
+  logoUrl: logoUrl(baseUrl, accessToken, item),
+  seriesBackdropUrl:
+    item.ParentBackdropItemId && item.ParentBackdropImageTags?.[0]
+      ? buildUrl(
+          baseUrl,
+          `/Items/${item.ParentBackdropItemId}/Images/Backdrop/0`,
+          {
+            fillWidth: 1280,
+            quality: 85,
+            tag: item.ParentBackdropImageTags[0],
+            ...tokenQuery(accessToken),
+          },
+        )
+      : undefined,
+  runTimeTicks: resolveRuntime(item),
+  lastPlayedDate: item.UserData?.LastPlayedDate,
   resumePositionTicks: item.UserData?.PlaybackPositionTicks,
   isFavorite: item.UserData?.IsFavorite,
   isPlayed: item.UserData?.Played,

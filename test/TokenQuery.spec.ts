@@ -149,6 +149,27 @@ describe('token placement on JSON requests', () => {
     }
   });
 
+  it('serializes library A–Z bounds, 4K filtering, and random sort', async () => {
+    await getItemsPage(session.serverUrl, session.accessToken, 'lib', 'user', {
+      nameLessThan: 'M',
+      is4K: true,
+      sortBy: 'random',
+    });
+    const url = requests()[0].url;
+    expect(url.searchParams.get('NameLessThan')).toBe('M');
+    expect(url.searchParams.get('Is4K')).toBe('true');
+    expect(url.searchParams.get('SortBy')).toBe('Random');
+  });
+
+  it('sends no 4K filter while the 4K button is off, so nothing is hidden', async () => {
+    // Is4K=false asks Jellyfin to leave 4K out, and a real server answered it
+    // with an empty Movies library.
+    await getItemsPage(session.serverUrl, session.accessToken, 'lib', 'user', {
+      is4K: false,
+    });
+    expect(requests()[0].url.searchParams.has('Is4K')).toBe(false);
+  });
+
   it('still carries both spellings on artwork URLs, which have no headers', async () => {
     fetchMock.mockImplementationOnce(async () => ({
       ok: true,

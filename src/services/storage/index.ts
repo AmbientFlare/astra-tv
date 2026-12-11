@@ -2,6 +2,13 @@ import AsyncStorage from '@amazon-devices/react-native-async-storage__async-stor
 
 import type {SeriesTrackPick} from '../jellyfin/types';
 import {normalizeServerUrl} from '../serverUrl';
+import {
+  AppearancePrefs,
+  DEFAULT_APPEARANCE,
+  migrateAppearance,
+} from './appearance';
+
+export * from './appearance';
 
 export type ServerType = 'jellyfin' | 'emby';
 
@@ -58,7 +65,7 @@ export interface PlaybackPreferences {
   showPlaybackTraces: boolean;
 }
 
-export interface UserPreferences {
+export interface UserPreferences extends AppearancePrefs {
   accountSortBy: 'lastUsed' | 'name';
   autoSignIn: 'disabled' | 'mostRecent';
   focusedBackdropEnabled: boolean;
@@ -152,6 +159,7 @@ export const SUBTITLE_MODES: ReadonlyArray<UserPreferences['subtitleMode']> = [
 ];
 
 export const defaultUserPreferences: UserPreferences = {
+  ...DEFAULT_APPEARANCE,
   accountSortBy: 'lastUsed',
   autoSignIn: 'mostRecent',
   focusedBackdropEnabled: true,
@@ -395,6 +403,9 @@ export const setDisplayPreferences = async (
 export type StillWatchingAfter = 0 | 3 | 5 | 10;
 export const STILL_WATCHING_OPTIONS: StillWatchingAfter[] = [3, 5, 10, 0];
 
+/** The top bar layout and Home header styles, retired with the top bar. */
+const RETIRED_PREFERENCES = ['navigationLayout', 'homeHeaderStyle'];
+
 const parseUserPreferences = (
   rawPreferences: string | null,
 ): UserPreferences => {
@@ -404,10 +415,16 @@ const parseUserPreferences = (
 
   try {
     const parsed = JSON.parse(rawPreferences);
+    const kept = {...parsed};
+    // Settings this build retired are dropped, so the next save forgets them.
+    for (const key of RETIRED_PREFERENCES) {
+      delete kept[key];
+    }
 
     return {
       ...defaultUserPreferences,
-      ...parsed,
+      ...kept,
+      ...migrateAppearance(parsed),
       homeSections: {
         ...defaultUserPreferences.homeSections,
         ...(parsed.homeSections ?? {}),
@@ -439,7 +456,15 @@ const parseUserPreferences = (
 
 export const getUserPreferences = async (): Promise<UserPreferences> => {
   const rawPreferences = await AsyncStorage.getItem(USER_PREFERENCES_KEY);
-  return parseUserPreferences(rawPreferences);
+  const preferences = parseUserPreferences(rawPreferences);
+
+  // Settings saved before the appearance settings existed are converted
+  // once and written back, so the old Home toggles are read only once.
+  if (rawPreferences && !rawPreferences.includes('"appearanceMigrated"')) {
+    await setUserPreferences(preferences);
+  }
+
+  return preferences;
 };
 
 export const setUserPreferences = async (

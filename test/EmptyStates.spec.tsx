@@ -13,7 +13,7 @@ import React from 'react';
 import {LoadingOrError} from '../src/components/LoadingOrError';
 import {HomeScreen} from '../src/screens/HomeScreen';
 import {LibraryScreen} from '../src/screens/LibraryScreen';
-import {getItems, getLibraries} from '../src/services/jellyfin';
+import {getItems} from '../src/services/jellyfin';
 import {ServerProfile} from '../src/services/storage';
 
 jest.mock('@amazon-devices/react-native-kepler', () => {
@@ -63,7 +63,6 @@ jest.mock('../src/services/jellyfin', () => ({
   }),
   getLatestItems: jest.fn(async () => []),
   getLatestItemsInLibrary: jest.fn(async () => []),
-  getLibraries: jest.fn(async () => []),
   getNextUp: jest.fn(async () => []),
   getResumeItems: jest.fn(async () => []),
 }));
@@ -192,6 +191,10 @@ describe('LoadingOrError precedence', () => {
 });
 
 describe('screens still say something when the server returns nothing', () => {
+  beforeEach(() => {
+    jest.mocked(getItems).mockResolvedValue([]);
+  });
+
   it('the library screen explains an empty grid', async () => {
     (getItems as jest.Mock).mockResolvedValue([]);
 
@@ -221,23 +224,18 @@ describe('screens still say something when the server returns nothing', () => {
         serverProfile={profile}
       />,
     );
-    await settle();
-
-    expect(screen.getByText('Server said no')).toBeTruthy();
+    expect(await screen.findByText('Server said no')).toBeTruthy();
 
     (getItems as jest.Mock).mockResolvedValue([]);
     fireEvent.press(screen.getByTestId('library-status-retry'));
-    await settle();
-
-    expect(screen.getByTestId('library-status-empty')).toBeTruthy();
+    expect(await screen.findByTestId('library-status-empty')).toBeTruthy();
   });
 
   it('the home screen explains a server with no libraries', async () => {
-    (getLibraries as jest.Mock).mockResolvedValue([]);
-
-    const screen = render(<HomeScreen serverProfile={profile} />);
-    await settle();
-
-    expect(screen.getByTestId('home-libraries-empty')).toBeTruthy();
+    const screen = render(
+      <HomeScreen libraries={[]} serverProfile={profile} />,
+    );
+    expect(screen.getByTestId('home-screen')).toBeTruthy();
+    expect(await screen.findByTestId('home-libraries-empty')).toBeTruthy();
   });
 });
