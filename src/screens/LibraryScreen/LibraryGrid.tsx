@@ -91,6 +91,28 @@ const useCardHandlers = (
   }, []);
 };
 
+/**
+ * The card the grid asks the TV to focus as it draws, and opens scrolled to.
+ * Fixed while the list stays the same list: `hasTVPreferredFocus` asks for
+ * focus whenever a card view shows the flag, and the grid reuses card views
+ * as it scrolls, so a flag that followed focus pulled focus onto reused views
+ * and threw the grid between the top and the bottom. A list that starts over
+ * (a jump to a letter, a new sort or filter, the other view) takes the card
+ * focus is on then.
+ */
+const useOpeningIndex = (
+  view: LibraryView,
+  items: JellyfinMediaItem[],
+  focusedIndex: number,
+) => {
+  const firstId = items[0]?.id;
+  const opening = useRef({view, firstId, index: focusedIndex});
+  if (opening.current.view !== view || opening.current.firstId !== firstId) {
+    opening.current = {view, firstId, index: focusedIndex};
+  }
+  return opening.current.index;
+};
+
 /** Posters or backdrops in columns, with the title and year under each. */
 export const LibraryGrid = ({
   items,
@@ -137,8 +159,9 @@ export const LibraryGrid = ({
    * Clamped so a library that lost items while the user was away still hands
    * focus to a card that exists rather than to none of them.
    */
+  const openingIndex = useOpeningIndex(view, items, focusedIndex);
   const preferredFocusIndex = Math.max(
-    Math.min(focusedIndex, items.length - 1),
+    Math.min(openingIndex, items.length - 1),
     0,
   );
 

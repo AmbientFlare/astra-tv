@@ -44,19 +44,23 @@ const items: JellyfinMediaItem[] = Array.from({length: 12}, (_, index) => ({
 }));
 
 const Grid = (props: {
+  items?: JellyfinMediaItem[];
   focusedIndex: number;
   onFocusCard: (item: JellyfinMediaItem, index: number) => void;
   onPressCard: (item: JellyfinMediaItem) => void;
   onMenuCard: (item: JellyfinMediaItem) => void;
 }) => (
   <LibraryGrid
-    items={items}
+    items={props.items ?? items}
     view="posters"
     gridRef={{current: null}}
     focusedCardRef={refs.focused}
     firstCardRef={refs.first}
     onEndReached={() => undefined}
-    {...props}
+    focusedIndex={props.focusedIndex}
+    onFocusCard={props.onFocusCard}
+    onPressCard={props.onPressCard}
+    onMenuCard={props.onMenuCard}
   />
 );
 const refs = {focused: {current: null}, first: {current: null}};
@@ -93,6 +97,59 @@ describe('library grid redraws', () => {
       (id) => mockRenders.get(id) !== before.get(id),
     );
     expect(redrawn.sort()).toEqual(['item-0', 'item-1']);
+  });
+
+  it('keeps preferring the card it opened on while focus moves', () => {
+    // The flag asks the TV to put focus on a card as it appears. The grid
+    // reuses card views as it scrolls, so a flag that follows focus pulls
+    // focus onto whichever view takes that card and throws the grid about.
+    const screen = render(
+      <Grid
+        focusedIndex={0}
+        onFocusCard={() => undefined}
+        onPressCard={() => undefined}
+        onMenuCard={() => undefined}
+      />,
+    );
+    screen.rerender(
+      <Grid
+        focusedIndex={4}
+        onFocusCard={() => undefined}
+        onPressCard={() => undefined}
+        onMenuCard={() => undefined}
+      />,
+    );
+    const preferred = [...mockLatestProps.entries()]
+      .filter(([, props]) => props.preferredFocus)
+      .map(([id]) => id);
+    expect(preferred).toEqual(['item-0']);
+  });
+
+  it('prefers the card focus is on when the list starts over', () => {
+    const screen = render(
+      <Grid
+        focusedIndex={0}
+        onFocusCard={() => undefined}
+        onPressCard={() => undefined}
+        onMenuCard={() => undefined}
+      />,
+    );
+    // A new sort brings in a new list with focus on one of its cards.
+    const page = items.map((item) => ({...item, id: `next-${item.id}`}));
+    mockLatestProps.clear();
+    screen.rerender(
+      <Grid
+        items={page}
+        focusedIndex={2}
+        onFocusCard={() => undefined}
+        onPressCard={() => undefined}
+        onMenuCard={() => undefined}
+      />,
+    );
+    const preferred = [...mockLatestProps.entries()]
+      .filter(([, props]) => props.preferredFocus)
+      .map(([id]) => id);
+    expect(preferred).toEqual(['next-item-2']);
   });
 
   it("calls the screen's latest handlers with the card's item and place", () => {
