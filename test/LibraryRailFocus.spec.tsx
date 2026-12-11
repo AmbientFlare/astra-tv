@@ -17,7 +17,6 @@ const cards = () => ({
   focusedIndexRef: {current: 0},
   focusedCardRef: {current: null},
   firstCardRef: {current: null},
-  nodeAt: () => null,
 });
 
 const makeItems = (from: number, count: number): JellyfinMediaItem[] =>
@@ -41,9 +40,9 @@ describe('library grid edges', () => {
         onEndReached={() => {}}
       />,
     );
-    expect(
-      screen.UNSAFE_getAllByType(TVFocusGuideView)[0].props.trapFocusDown,
-    ).toBe(true);
+    expect(screen.UNSAFE_getByType(TVFocusGuideView).props.trapFocusDown).toBe(
+      true,
+    );
   });
 });
 

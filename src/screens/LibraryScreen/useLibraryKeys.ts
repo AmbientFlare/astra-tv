@@ -5,7 +5,6 @@ import {normalizeKeyEvent} from '../../hooks/useRemoteInput';
 import {resolveQuickPlay} from '../../services/quickPlay';
 import type {ServerProfile} from '../../services/storage';
 import type {LibraryPanelId} from './LibraryPills';
-import type {PacedRows} from './usePacedRows';
 import {
   ALPHA_KEYS,
   letterForIndex,
@@ -38,8 +37,6 @@ interface Options {
   pillRefs: React.MutableRefObject<Partial<Record<LibraryPanelId, any>>>;
   focusedCardRef: React.MutableRefObject<any>;
   firstCardRef: React.MutableRefObject<any>;
-  /** UP and DOWN between the grid's rows, at a pace a held key can keep. */
-  rows: PacedRows;
   /** Brings in the rows above the first one loaded. */
   loadPreviousPage: (column: number, columns: number) => void;
   loadAlphaIndex: () => Promise<AlphaOffsets | null>;
@@ -56,8 +53,7 @@ interface Options {
  * them on its own; the ways between them are here. UP from the top row goes
  * to the pills (or brings in the rows above, after a jump), DOWN from the
  * pills comes back to the poster, and only RIGHT from the last column reaches
- * the bar. UP and DOWN between rows go a row at a time, at a pace a held key
- * cannot outrun.
+ * the bar.
  */
 export const useLibraryKeys = ({
   serverProfile,
@@ -81,7 +77,6 @@ export const useLibraryKeys = ({
   pillRefs,
   focusedCardRef,
   firstCardRef,
-  rows,
   loadPreviousPage,
   loadAlphaIndex,
   jumpToLetter,
@@ -126,17 +121,12 @@ export const useLibraryKeys = ({
     const action = normalizeKeyEvent(event.eventType);
     const hasAlphaRail = Boolean(alphaVisible && alphaOffsets);
     const onCard = !menuVisible && cardFocusedRef.current;
-    const here = onCard ? rows.here() : focusedIndex;
-    if (onCard && action === 'up' && here < gridColumns) {
+    if (onCard && action === 'up' && focusedIndex < gridColumns) {
       if (itemsStartIndex > 0) {
-        loadPreviousPage(here, gridColumns);
+        loadPreviousPage(focusedIndex, gridColumns);
       } else {
         pillRefs.current.search?.requestTVFocus?.();
       }
-      return;
-    }
-    if (onCard && (action === 'up' || action === 'down')) {
-      rows.step(action === 'down' ? 1 : -1);
       return;
     }
     if (!menuVisible && pillFocusedRef.current && action === 'down') {

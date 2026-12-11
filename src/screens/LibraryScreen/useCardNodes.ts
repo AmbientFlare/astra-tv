@@ -17,8 +17,6 @@ export interface CardNodes {
   focusedCardRef: React.MutableRefObject<any>;
   /** The card at the top of the list, or null while it is not drawn. */
   firstCardRef: React.MutableRefObject<any>;
-  /** The card at a place in the list, or null while it is not drawn. */
-  nodeAt: (index: number) => any;
 }
 
 /** A handle that reads its card when used. Setting it does nothing. */
@@ -56,7 +54,6 @@ export const useCardNodes = (focusedIndex: number): CardNodes => {
       focusedIndexRef,
       focusedCardRef: lookup(() => nodes.get(focusedIndexRef.current)),
       firstCardRef: lookup(() => nodes.get(0)),
-      nodeAt: (index) => nodes.get(index) ?? null,
     };
   }
   return made.current;
