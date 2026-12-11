@@ -50,6 +50,25 @@ describe('nextInCollection', () => {
     expect(await next('x')).toBe('y');
   });
 
+  it('reads the films in release order, ascending', async () => {
+    const calls = mockFetch([{Id: 'small'}], {
+      small: [film('x'), film('y')],
+    });
+    await next('x');
+    const read = new URL(calls[calls.length - 1]).searchParams;
+    expect(read.get('ParentId')).toBe('small');
+    expect(read.get('SortBy')).toBe('PremiereDate,ProductionYear,SortName');
+    expect(read.get('SortOrder')).toBe('Ascending');
+  });
+
+  it('two collections of the same size: the first by name wins', async () => {
+    mockFetch([{Id: 'first'}, {Id: 'second'}], {
+      first: [film('x'), film('a1'), film('a2')],
+      second: [film('x'), film('b1'), film('b2')],
+    });
+    expect(await next('x')).toBe('a1');
+  });
+
   it('the last film has no next', async () => {
     mockFetch([{Id: 'small'}], {small: [film('x'), film('y'), film('z')]});
     expect(await next('z')).toBeNull();

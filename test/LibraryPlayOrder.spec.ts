@@ -59,9 +59,25 @@ describe('libraryPlayOrder', () => {
     nextStart: 2,
   };
 
-  it('has no order for a random sort', () => {
+  it('a random sort is the picked film alone, with no source', () => {
     expect(
-      libraryPlayOrder({...base, items: [film(1)], index: 0, sort: 'random'}),
+      libraryPlayOrder({
+        ...base,
+        items: [film(1), film(2)],
+        index: 0,
+        sort: 'random',
+      }),
+    ).toEqual({ids: [film(1).id]});
+  });
+
+  it('a picked series has no order even under random', () => {
+    expect(
+      libraryPlayOrder({
+        ...base,
+        items: [show, film(1)],
+        index: 0,
+        sort: 'random',
+      }),
     ).toBeUndefined();
   });
 

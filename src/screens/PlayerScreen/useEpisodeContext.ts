@@ -15,6 +15,9 @@ import type {PlayOrder} from '../LibraryScreen/playOrder';
 import type {ShuffleSource} from '../LibraryScreen/shuffleSource';
 import {nextInShuffle} from './shuffleNext';
 
+/** How long a film with no play order plays before its collections are read. */
+const COLLECTION_LOOKUP_DELAY_MS = 20000;
+
 interface EpisodeContextDeps {
   accessToken: string;
   item: JellyfinMediaItem;
@@ -76,6 +79,7 @@ export const useEpisodeContext = ({
 
   useEffect(() => {
     let mounted = true;
+    let collectionTimer: ReturnType<typeof setTimeout> | undefined;
 
     getUserPreferences()
       .then((preferences) => {
@@ -224,30 +228,34 @@ export const useEpisodeContext = ({
           console.warn('[Astra] Unable to load the next film:', error);
         });
     } else if (itemType === 'Movie' && !playOrder && userId) {
-      nextInCollection(serverUrl, accessToken, userId, itemId)
-        .then(async (nextId) => {
-          if (!nextId) {
-            trace('nextEpisode.collection', 'none');
-            return;
-          }
-          const next = await getItemDetails(
-            serverUrl,
-            accessToken,
-            userId,
-            nextId,
-          );
-          trace('nextEpisode.collection', `next=${next.id}`);
-          if (mounted) {
-            setNextEpisode(next);
-          }
-        })
-        .catch((error) => {
-          trace(
-            'nextEpisode',
-            `error ${error instanceof Error ? error.message : String(error)}`,
-          );
-          console.warn('[Astra] Unable to load the next film:', error);
-        });
+      // Reading every collection is many requests; it waits until the
+      // stream has started.
+      collectionTimer = setTimeout(() => {
+        nextInCollection(serverUrl, accessToken, userId, itemId)
+          .then(async (nextId) => {
+            if (!nextId) {
+              trace('nextEpisode.collection', 'none');
+              return;
+            }
+            const next = await getItemDetails(
+              serverUrl,
+              accessToken,
+              userId,
+              nextId,
+            );
+            trace('nextEpisode.collection', `next=${next.id}`);
+            if (mounted) {
+              setNextEpisode(next);
+            }
+          })
+          .catch((error) => {
+            trace(
+              'nextEpisode',
+              `error ${error instanceof Error ? error.message : String(error)}`,
+            );
+            console.warn('[Astra] Unable to load the next film:', error);
+          });
+      }, COLLECTION_LOOKUP_DELAY_MS);
     } else {
       trace(
         'nextEpisode',
@@ -259,6 +267,7 @@ export const useEpisodeContext = ({
 
     return () => {
       mounted = false;
+      clearTimeout(collectionTimer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessToken, itemId, itemType, seasonId, seriesId, serverUrl, userId]);

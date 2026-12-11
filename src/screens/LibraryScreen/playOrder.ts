@@ -95,8 +95,9 @@ export const createPageSource = (
 };
 
 /**
- * The order for a film picked on the page, or undefined where Next would
- * surprise: a random sort has no "after", and a show or folder is not a film.
+ * The order for a film picked on the page, or undefined for a show or
+ * folder, which is not a film. A random sort has no "after": the order is the
+ * picked film alone, so Next is none rather than a guess from elsewhere.
  */
 export const libraryPlayOrder = ({
   items,
@@ -120,8 +121,11 @@ export const libraryPlayOrder = ({
   totalCount?: number;
 }): PlayOrder | undefined => {
   const picked = items[index];
-  if (sort === 'random' || !picked || !isPlayableFilm(picked)) {
+  if (!picked || !isPlayableFilm(picked)) {
     return undefined;
+  }
+  if (sort === 'random') {
+    return {ids: [picked.id]};
   }
   const ids = playOrderFrom(items, index);
   return {

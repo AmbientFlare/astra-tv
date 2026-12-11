@@ -297,7 +297,10 @@ export const LibraryScreen = ({
     // A pop-up over the grid owns the keys the same way a panel does.
     menuVisible: menuVisible || Boolean(openPoster || picker),
     onSelectItem,
-    onPlayItem,
+    // Quick play keeps the order, as the poster menu's Play does.
+    onPlayItem: onPlayItem
+      ? (target) => onPlayItem(target, {playOrder: playOrderFor(target)})
+      : undefined,
     onTransportKey,
     items,
     sortDescending: applied.sortDescending,
