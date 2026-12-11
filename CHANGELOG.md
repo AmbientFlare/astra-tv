@@ -7,6 +7,8 @@ in [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
 ### Fixed
 
+- Home retries the featured titles after a server failure when you return or retry.
+
 - On Now refreshes expired listings and switches to the next scheduled programme.
 
 - Live TV now applies category filters to On Now cards and channel switching.

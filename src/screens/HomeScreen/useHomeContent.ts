@@ -89,6 +89,7 @@ export const useHomeContent = (
   const heroKey = JSON.stringify(
     heroLibraries(libraries, hiddenIds).map(({id}) => id),
   );
+  const [revision, setRevision] = useState(0);
   const [hero, setHero] = useState<HeroEntry | undefined>(() => {
     const entry = peekHeroEntry(profile, heroKey);
     return entry?.items ? entry : undefined;
@@ -115,11 +116,10 @@ export const useHomeContent = (
     };
     // heroKey covers the libraries and hidden ids the hero picks from.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile, heroKey, librariesReady]);
+  }, [profile, heroKey, librariesReady, revision]);
   const heroShown =
     hero && hero === peekHeroEntry(profile, heroKey) ? hero : undefined;
 
-  const [revision, setRevision] = useState(0);
   const retry = useCallback(() => setRevision((value) => value + 1), []);
   const [core, setCore] = useState<{
     profile: ServerProfile;

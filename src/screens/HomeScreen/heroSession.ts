@@ -8,6 +8,7 @@ import type {JellyfinMediaItem} from '../../services/jellyfin/types';
 
 export interface HeroEntry {
   key: string;
+  failed?: boolean;
   promise: Promise<JellyfinMediaItem[]>;
   items?: JellyfinMediaItem[];
   /** The title on show when Home last unmounted. */
@@ -23,7 +24,7 @@ export const heroEntry = (
   load: () => Promise<JellyfinMediaItem[]>,
 ): HeroEntry => {
   const existing = entries.get(profile);
-  if (existing?.key === key) {
+  if (existing?.key === key && !existing.failed) {
     return existing;
   }
   const entry: HeroEntry = {
@@ -31,7 +32,11 @@ export const heroEntry = (
     index: 0,
     promise: Promise.resolve()
       .then(load)
-      .catch(() => []),
+      .catch(() => {
+        // Keep this render settled, but allow Retry or a remount to load again.
+        entry.failed = true;
+        return [];
+      }),
   };
   entry.promise.then((items) => {
     entry.items = items;

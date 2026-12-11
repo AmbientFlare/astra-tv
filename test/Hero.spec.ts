@@ -1,3 +1,4 @@
+import {heroEntry} from '../src/screens/HomeScreen/heroSession';
 import {
   chooseHeroArt,
   heroLibraries,
@@ -177,4 +178,18 @@ describe('loadHeroCandidates', () => {
     ).resolves.toEqual([]);
     expect(getRandomTitles).not.toHaveBeenCalled();
   });
+});
+
+it('retries a failed hero on return and caches a successful empty result', async () => {
+  const fetch = getRandomTitles as jest.Mock;
+  const load = () => loadHeroCandidates(profile, libraries, []);
+  const entry = () => heroEntry(profile, 'same', load);
+  fetch.mockRejectedValue(new Error('offline'));
+  expect(await entry().promise).toEqual([]);
+  fetch.mockResolvedValue(pool('recovered'));
+  expect((await entry().promise).length).toBeGreaterThan(0);
+  const empty = jest.fn(async () => []);
+  await heroEntry(profile, 'empty', empty).promise;
+  await heroEntry(profile, 'empty', empty).promise;
+  expect(empty).toHaveBeenCalledTimes(1);
 });
