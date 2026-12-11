@@ -1,4 +1,4 @@
-import React, {useCallback} from 'react';
+import React, {useCallback, useRef} from 'react';
 import {
   getItemsPage,
   JellyfinMediaItem,
@@ -43,6 +43,11 @@ interface Options {
 /**
  * Moves the grid to an offset in the library: focus on the card when it is
  * already loaded, otherwise a page read from there replaces the list.
+ *
+ * The last jump asked for wins. Moving down the A–Z bar asks for one letter
+ * after another; a letter still loading, or a scroll still waiting to run,
+ * belongs to an earlier press and is dropped, so it cannot throw the grid
+ * back to a letter the user has already moved past.
  */
 export const useLibraryJump = ({
   serverProfile,
@@ -70,10 +75,14 @@ export const useLibraryJump = ({
   focusedCardRef,
   focusAfterJumpRef,
   setActiveLetter,
-}: Options) =>
-  useCallback(
+}: Options) => {
+  const jumpRef = useRef(0);
+  return useCallback(
     async (offset: number, letter?: AlphaKey, focusCard = true) => {
       if (totalCount <= 0) return;
+      jumpRef.current += 1;
+      const jump = jumpRef.current;
+      const latest = () => jump === jumpRef.current;
       const target = Math.max(0, Math.min(offset, totalCount - 1));
       if (letter) setActiveLetter(letter);
       focusAfterJumpRef.current = focusCard;
@@ -87,7 +96,9 @@ export const useLibraryJump = ({
           viewPosition: 0,
         });
         if (focusCard)
-          setTimeout(() => focusedCardRef.current?.requestTVFocus?.(), 100);
+          setTimeout(() => {
+            if (latest()) focusedCardRef.current?.requestTVFocus?.();
+          }, 100);
         return;
       }
 
@@ -111,7 +122,11 @@ export const useLibraryJump = ({
             limit: LIBRARY_PAGE_SIZE,
           },
         );
-        if (!mountedRef.current || generation !== loadGenerationRef.current)
+        if (
+          !mountedRef.current ||
+          generation !== loadGenerationRef.current ||
+          !latest()
+        )
           return;
         setItems(page.items);
         setItemsStartIndex(target);
@@ -121,6 +136,7 @@ export const useLibraryJump = ({
         setFocusedItem(page.items[0] ?? null);
         ensureDetails(detailPrefetchIds(page.items, 0));
         setTimeout(() => {
+          if (!latest()) return;
           gridRef.current?.scrollToIndex({
             index: 0,
             animated: false,
@@ -128,9 +144,11 @@ export const useLibraryJump = ({
           });
         }, 80);
         if (focusCard)
-          setTimeout(() => focusedCardRef.current?.requestTVFocus?.(), 120);
+          setTimeout(() => {
+            if (latest()) focusedCardRef.current?.requestTVFocus?.();
+          }, 120);
       } catch {
-        focusAfterJumpRef.current = false;
+        if (latest()) focusAfterJumpRef.current = false;
         // The existing list remains visible; a later letter can retry.
       } finally {
         if (mountedRef.current && generation === loadGenerationRef.current)
@@ -165,3 +183,4 @@ export const useLibraryJump = ({
       itemsStartIndex,
     ],
   );
+};

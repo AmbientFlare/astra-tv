@@ -170,7 +170,11 @@ export const LibraryGrid = ({
       onLayout={(event) =>
         setWidth(Math.max(1, event.nativeEvent.layout.width))
       }
-      style={styles.guide}>
+      style={styles.guide}
+      // DOWN on the last row stays put: left free, the TV hands focus to the
+      // nearest thing below, the bottom of the A–Z bar, and every DOWN after
+      // that jumps the grid a letter. The bar is reached with RIGHT.
+      trapFocusDown>
       <FlashList
         ref={gridRef}
         key={`library-grid-${view}`}
