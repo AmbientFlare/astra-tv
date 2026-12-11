@@ -174,19 +174,19 @@ describe('GenresScreen', () => {
     expect(artOf(screen, 'Invented Genre').focused).toBe(false);
   });
 
-  it("hands the focused tile's picture to the shell", async () => {
+  // Moving between tiles flickered between pictures on the TV, so the page
+  // has a plain background.
+  it('shows no picture behind the tiles beside the rail', async () => {
     const setBackdrop = jest.fn();
     const screen = await renderPage(setBackdrop);
     await focus(screen.getByTestId('genre-tile-Other Genre'));
-    expect(setBackdrop).toHaveBeenLastCalledWith(
-      'http://media.invalid/Items/t1/Images/Backdrop/0?tag=b',
-    );
+    expect(setBackdrop.mock.calls.some(([url]) => url)).toBe(false);
     expect(screen.queryByTestId('genres-backdrop')).toBeNull();
   });
 
-  it('draws its own backdrop outside the shell', async () => {
+  it('shows no picture behind the tiles outside the shell', async () => {
     const screen = await renderPage();
-    expect(screen.getByTestId('genres-backdrop')).toBeTruthy();
+    expect(screen.queryByTestId('genres-backdrop')).toBeNull();
   });
 
   it('opens a genre, and comes back to the same tile focused', async () => {

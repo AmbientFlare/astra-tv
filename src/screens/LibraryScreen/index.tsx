@@ -273,7 +273,13 @@ export const LibraryScreen = ({
 
   // Beside the rail the shell draws the picture across the whole screen;
   // drawn here it would stop at the page's edge, short of the rail.
-  const shellBackdrop = useShellBackdrop(backdropUrl);
+  // A genre's library has a plain background: its posters come from many
+  // libraries, and changing pictures under them flickered on the TV.
+  const showsBackdrop = !scope?.genre;
+  const shellBackdrop = useShellBackdrop(
+    showsBackdrop ? backdropUrl : undefined,
+    showsBackdrop,
+  );
 
   const narrowed =
     Boolean(searchTerm) || activeFilterCount(applied.filters) > 0;
@@ -283,9 +289,9 @@ export const LibraryScreen = ({
     <View
       style={[styles.screen, !shellBackdrop && styles.opaque]}
       testID="library-screen">
-      {shellBackdrop ? null : (
+      {showsBackdrop && !shellBackdrop ? (
         <FocusedBackdrop imageUrl={backdropUrl} blurRadius={12} darken />
-      )}
+      ) : null}
       <LibraryPills
         searchActive={Boolean(searchTerm)}
         filterCount={activeFilterCount(libraryFilters)}

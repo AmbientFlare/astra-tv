@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useRef} from 'react';
 import {
   ActivityIndicator,
   LayoutChangeEvent,
@@ -8,10 +8,8 @@ import {
   View,
 } from 'react-native';
 import {FocusableItem} from '../../components/FocusableItem';
-import {FocusedBackdrop} from '../../components/FocusedBackdrop';
 import {useKeepInView} from '../../components/detail/useKeepInView';
 import {t} from '../../i18n';
-import {useShellBackdrop} from '../../navigation/AppShell';
 import type {JellyfinLibrary} from '../../services/jellyfin';
 import type {MergedGenre} from '../../services/jellyfin/libraryScope';
 import type {ServerProfile} from '../../services/storage';
@@ -104,18 +102,12 @@ export const GenresScreen = ({
 }: GenresScreenProps) => {
   const {tiles, isLoading, failed, initialFocusName, noteFocus, retry} =
     useGenres({serverProfile, libraries, hiddenLibraryIds});
-  const [focusedName, setFocusedName] = useState(initialFocusName);
   const {scrollRef, scrollProps, layout, reveal} = useKeepInView();
 
   const initialIndex = Math.max(
     0,
     tiles?.findIndex((tile) => tile.name === initialFocusName) ?? 0,
   );
-  const focusedTile =
-    tiles?.find((tile) => tile.name === focusedName) ?? tiles?.[initialIndex];
-
-  // Beside the rail the shell draws the picture across the whole screen.
-  const shellBackdrop = useShellBackdrop(focusedTile?.pictureUrl);
 
   // The scroll view does not follow focus on the device: the row with focus
   // and its neighbours are kept on screen, since focus moves only to a tile
@@ -137,7 +129,6 @@ export const GenresScreen = ({
   const onFocusTile = useCallback(
     (tile: GenreTileModel, index: number) => {
       const row = Math.floor(index / GENRE_COLUMNS);
-      setFocusedName(tile.name);
       noteFocus(tile.name);
       if (row + 1 < rowCount) {
         reveal(`row-${row + 1}`);
@@ -153,17 +144,10 @@ export const GenresScreen = ({
 
   return (
     <View
-      style={[styles.screen, !shellBackdrop && styles.opaque]}
+      // A plain background: changing pictures behind the tiles flickered on
+      // the TV as focus moved.
+      style={[styles.screen, styles.opaque]}
       testID="genres-screen">
-      {shellBackdrop ? null : (
-        <View style={StyleSheet.absoluteFill} testID="genres-backdrop">
-          <FocusedBackdrop
-            imageUrl={focusedTile?.pictureUrl}
-            blurRadius={12}
-            darken
-          />
-        </View>
-      )}
       {isLoading ? (
         <View style={styles.status} testID="genres-loading">
           <ActivityIndicator color={colors.text.accent} size="large" />

@@ -3,6 +3,7 @@
  * the top right and nothing else in the way. These tests drive it the way the
  * remote does and check what is on screen.
  */
+import {genreScope} from '../src/screens/GenresScreen/genreData';
 import 'react-native';
 import {FlatList, StyleSheet, View} from 'react-native';
 import {act, fireEvent, render} from '@testing-library/react-native';
@@ -135,7 +136,13 @@ const wait = async (ms: number) => {
 };
 
 /** The navigator owns menuVisible; this stands in for it. */
-const Harness = ({onPlayItem}: {onPlayItem?: () => void}) => {
+const Harness = ({
+  onPlayItem,
+  scope,
+}: {
+  onPlayItem?: () => void;
+  scope?: React.ComponentProps<typeof LibraryScreen>['scope'];
+}) => {
   const [menuVisible, setMenuVisible] = React.useState(false);
   return (
     <LibraryScreen
@@ -146,6 +153,7 @@ const Harness = ({onPlayItem}: {onPlayItem?: () => void}) => {
       onMenuVisibleChange={setMenuVisible}
       onPlayItem={onPlayItem}
       onSelectItem={onSelect}
+      scope={scope}
       serverProfile={profile}
     />
   );
@@ -192,6 +200,28 @@ describe('LibraryScreen layout', () => {
       screen.getByTestId('library-screen').props.style,
     );
     expect(root.backgroundColor).toBeUndefined();
+  });
+
+  it("a genre's library shows no picture behind the grid", async () => {
+    const setBackdrop = jest.fn();
+    const screen = render(
+      <ShellContext.Provider
+        value={{
+          focusRail: jest.fn(),
+          registerContentReturn: () => jest.fn(),
+          setBackdrop,
+        }}>
+        <Harness scope={genreScope('Invented Genre')} />
+      </ShellContext.Provider>,
+    );
+    await settle();
+    await focusPoster(screen, 1);
+    expect(setBackdrop.mock.calls.some(([url]) => url)).toBe(false);
+    expect(screen.queryByTestId('backdrop-overlay')).toBeNull();
+    const root = StyleSheet.flatten(
+      screen.getByTestId('library-screen').props.style,
+    );
+    expect(root.backgroundColor).toBeDefined();
   });
 
   it('draws its own backdrop when shown outside the shell', async () => {

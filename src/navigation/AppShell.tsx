@@ -41,13 +41,19 @@ export const ShellContext = createContext<ShellContextValue>({
  * Hands a page's backdrop to the shell. True when the shell draws it; a
  * page shown outside the shell draws its own.
  */
-export const useShellBackdrop = (url: string | null | undefined) => {
+export const useShellBackdrop = (
+  url: string | null | undefined,
+  // Off, the page shows no picture at all and the shell draws none.
+  enabled = true,
+) => {
   const {setBackdrop} = useContext(ShellContext);
   useEffect(() => {
-    setBackdrop?.(url ?? null);
-  }, [setBackdrop, url]);
+    if (enabled) {
+      setBackdrop?.(url ?? null);
+    }
+  }, [enabled, setBackdrop, url]);
   useEffect(() => () => setBackdrop?.(undefined), [setBackdrop]);
-  return setBackdrop !== undefined;
+  return enabled && setBackdrop !== undefined;
 };
 
 /** The safe zone, in dp. */
