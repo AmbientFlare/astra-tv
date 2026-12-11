@@ -310,7 +310,7 @@ describe('what happens when a video ends', () => {
     ).toBe('confirm');
   });
 
-  it('finishes a film when autoplay is off or there is no next title', () => {
+  it('asks for a film with a next title when autoplay is off, like an episode', () => {
     expect(
       decideEndOfPlayback({
         autoplayEnabled: false,
@@ -318,7 +318,10 @@ describe('what happens when a video ends', () => {
         hasNextEpisode: true,
         itemType: 'Movie',
       }),
-    ).toBe('finished');
+    ).toBe('confirm');
+  });
+
+  it('finishes a film with no next title', () => {
     expect(
       decideEndOfPlayback({
         autoplayEnabled: true,

@@ -2031,7 +2031,7 @@ describe('PlayerScreen next film in a play order', () => {
     });
   });
 
-  it('finishes with autoplay off', async () => {
+  it('asks with the Up next prompt when autoplay is off', async () => {
     (getUserPreferences as jest.Mock).mockResolvedValueOnce(prefs(false));
     const onPlayNext = jest.fn();
     const view = mountFilm(onPlayNext);
@@ -2039,9 +2039,12 @@ describe('PlayerScreen next film in a play order', () => {
     await settle();
 
     await end();
-    expect(promptKind(view)).not.toBe('upNext');
+    expect(promptKind(view)).toBe('upNext');
+    // Asking, not counting down: no draining line, and nothing plays.
+    expect(hostWith(view, 'progressMs')?.props.progressMs).toBe(0);
     await settle(30_000);
     expect(onPlayNext).not.toHaveBeenCalled();
+    expect(promptKind(view)).toBe('upNext');
     await act(async () => {
       view.unmount();
       await flush();
