@@ -96,7 +96,8 @@ export const LiveTvScreen = ({
   const guideHeaderRef = useRef<any>(null);
   const [filters, setFilters] = useState<LiveTvFilter[]>(['all']);
   const [channels, setChannels] = useState<LiveTvChannel[]>([]);
-  const [onNowPrograms, setOnNowPrograms] = useState<OnNowProgram[]>([]);
+  const [onNowFailed, setOnNowFailed] = useState(false);
+  const [recommended, setOnNowPrograms] = useState<OnNowProgram[]>([]);
   const [nextPrograms, setNextPrograms] = useState<
     Record<string, LiveTvProgram>
   >({});
@@ -158,12 +159,14 @@ export const LiveTvScreen = ({
   useEffect(() => {
     let active = true;
     setOnNowLoading(true);
+    setOnNowFailed(false);
+    setOnNowPrograms([]);
     getOnNowPrograms(session)
       .then((programs) => {
         if (active) setOnNowPrograms(orderOnNow(programs));
       })
       .catch(() => {
-        if (active) setOnNowPrograms([]);
+        if (active) setOnNowFailed(true);
       })
       .finally(() => {
         if (active) setOnNowLoading(false);
@@ -298,6 +301,28 @@ export const LiveTvScreen = ({
 
   const isRecordings = view === 'recordings';
 
+  // Recommendations are capped and do not carry channel category flags.
+  // Use the server-filtered channels for both cards and channel switching.
+  const onNowPrograms = useMemo(
+    () =>
+      filter === 'all'
+        ? recommended
+        : orderOnNow(
+            channels.flatMap((channel) =>
+              channel.current ? [{...channel.current, channel}] : [],
+            ),
+          ),
+    [channels, filter, recommended],
+  );
+  const recommendationsVisible = view === 'onNow' && filter === 'all';
+  const loading = recommendationsVisible ? onNowLoading : isLoading;
+  const failure = recommendationsVisible
+    ? onNowFailed
+      ? t('liveTv.loadFailed')
+      : null
+    : errorText;
+  const empty = view === 'guide' ? !channels.length : !onNowPrograms.length;
+
   const changeView = (next: LiveTvView) => {
     rememberedView = next;
     guideTakesFocus.current = next === 'guide';
@@ -378,6 +403,7 @@ export const LiveTvScreen = ({
       ) : (
         <OnNowGrid
           programs={onNowPrograms}
+          onNeedMore={filter === 'all' ? undefined : loadMore}
           now={now}
           onSelect={(program) => {
             rememberedChannelId = program.channel.id;
@@ -391,20 +417,19 @@ export const LiveTvScreen = ({
         />
       )}
 
-      {(isLoading || onNowLoading) && !isRecordings ? (
+      {!isRecordings && loading ? (
         <ActivityIndicator style={styles.spinner} />
       ) : null}
-      {errorText && !isRecordings ? (
-        <Text style={styles.error}>{errorText}</Text>
+      {!isRecordings && failure ? (
+        <Text style={styles.error}>{failure}</Text>
       ) : null}
-      {!isRecordings &&
-      !onNowLoading &&
-      !isLoading &&
-      !errorText &&
-      !channels.length &&
-      !onNowPrograms.length ? (
+      {!isRecordings && !loading && !failure && empty ? (
         <Text style={styles.status}>
-          {filter === 'all' ? t('liveTv.noChannels') : t('liveTv.noneInFilter')}
+          {view === 'onNow' && (channels.length || isLoading || errorText)
+            ? t('liveTv.noGuide')
+            : filter === 'all'
+            ? t('liveTv.noChannels')
+            : t('liveTv.noneInFilter')}
         </Text>
       ) : null}
     </View>

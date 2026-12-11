@@ -93,6 +93,51 @@ describe('LiveTvScreen', () => {
     );
   });
 
+  it('tunes only channels in the selected category outside the recommendations', async () => {
+    const tune = jest.fn();
+    const movie = {
+      ...channel,
+      id: 'movie',
+      current: program('film', 'Film', -5, 30),
+    };
+    const screen = render(
+      <LiveTvScreen
+        onBack={jest.fn()}
+        onSelectChannel={tune}
+        serverProfile={profile}
+      />,
+    );
+    await screen.findByTestId('home-card-on-now:p1');
+    (getLiveTvChannels as jest.Mock).mockResolvedValue({
+      items: [movie],
+      totalCount: 1,
+      startIndex: 0,
+    });
+    fireEvent.press(screen.getByTestId('livetv-filter-movies'));
+    fireEvent.press(await screen.findByTestId('home-card-on-now:film'));
+    expect(screen.queryByTestId('home-card-on-now:p1')).toBeNull();
+    expect(tune).toHaveBeenCalledWith(movie, [movie]);
+  });
+
+  it('explains missing guide data when channels exist', async () => {
+    (getOnNowPrograms as jest.Mock).mockResolvedValue([]);
+    const screen = render(
+      <LiveTvScreen onBack={jest.fn()} serverProfile={profile} />,
+    );
+    expect(await screen.findByText('No guide information')).toBeTruthy();
+  });
+
+  it('keeps a recommendations failure out of the guide', async () => {
+    (getOnNowPrograms as jest.Mock).mockRejectedValue(new Error('offline'));
+    const screen = render(
+      <LiveTvScreen onBack={jest.fn()} serverProfile={profile} />,
+    );
+    await screen.findByText('Unable to load channels.');
+    fireEvent.press(screen.getByTestId('livetv-view-guide'));
+    expect(screen.queryByText('Unable to load channels.')).toBeNull();
+    fireEvent.press(screen.getByTestId('livetv-view-onNow'));
+  });
+
   it('offers only the filters the server has channels for', async () => {
     const screen = render(
       <LiveTvScreen onBack={jest.fn()} serverProfile={profile} />,
@@ -134,9 +179,12 @@ describe('LiveTvScreen', () => {
       <LiveTvScreen onBack={jest.fn()} serverProfile={profile} />,
     );
 
+    await screen.findByTestId('home-card-on-now:p1');
+    fireEvent.press(screen.getByTestId('livetv-view-guide'));
     expect(
       await screen.findByText('Server request failed 500: /LiveTv/Channels'),
     ).toBeTruthy();
+    fireEvent.press(screen.getByTestId('livetv-view-onNow'));
   });
 
   it('hands the chosen channel to the caller', async () => {
