@@ -1886,7 +1886,10 @@ export const PlayerScreen = ({
       healthMonitor.current.reset();
       setStarting(true);
       setStartupError(null);
-      closeOptionsPanel();
+      // A track pick leaves its panel open while the stream reloads.
+      if (reason !== 'track') {
+        closeOptionsPanel();
+      }
       setEndPrompt(null);
       cancelCountdown();
       setStatusText(
@@ -2184,7 +2187,7 @@ export const PlayerScreen = ({
       }
       await startPlayback({...selection, reason: 'track'});
     },
-    [closeOptionsPanel, item.seriesId, reportProgress, startPlayback, userId],
+    [item.seriesId, reportProgress, startPlayback, userId],
   );
 
   // The stream reached its end, by `ended` or by stalling in the last

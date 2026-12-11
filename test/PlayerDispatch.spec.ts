@@ -582,26 +582,23 @@ describe('dispatchKey: controls, buttons focused', () => {
         cmds({type: 'seekStep', direction: 1, phase: 'press'}),
       );
     });
-    it.each(['audioSubs'] as ButtonId[])(
-      "%s opens the panel on the Audio column's selected row",
-      (id) => {
-        const s = withState(ep, {selectedAudioIndex: 2});
-        const b = visibleButtons(s);
-        const r = run(
-          {...row(b.indexOf(id)), optionsColumn: 2, optionsRow: 4},
-          s,
-          'select',
-          'press',
-          b,
-        );
-        expect(r.overlay).toMatchObject({
-          layer: 'options',
-          optionsColumn: 0,
-          optionsRow: 1,
-        });
-        expect(r.commands).toEqual([]);
-      },
-    );
+    it("audioSubs opens the panel on the Audio column's selected row", () => {
+      const s = withState(ep, {selectedAudioIndex: 2});
+      const b = visibleButtons(s);
+      const r = run(
+        {...row(b.indexOf('audioSubs')), optionsColumn: 2, optionsRow: 4},
+        s,
+        'select',
+        'press',
+        b,
+      );
+      expect(r.overlay).toMatchObject({
+        layer: 'options',
+        optionsColumn: 0,
+        optionsRow: 1,
+      });
+      expect(r.commands).toEqual([]);
+    });
     it('chapters opens the row on the current chapter', () => {
       const r = press('chapters');
       expect(r.overlay).toMatchObject({layer: 'chapters', chapterIndex: 3});

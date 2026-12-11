@@ -201,6 +201,9 @@ const promptKind = (view: ReturnType<typeof mount>) => {
     ? model.split('\u001f')[0]
     : null;
 };
+// The options panel's native view, present while the options layer is open.
+const optionsHost = (view: ReturnType<typeof mount>) =>
+  hostWith(view, 'focusColumn');
 const previewText = (view: ReturnType<typeof mount>) => {
   const bar = seekHost(view);
   return bar ? `${bar.props.stepLabel} ${bar.props.targetLabel}` : '';
@@ -825,6 +828,34 @@ describe('PlayerScreen native session integration', () => {
     });
   });
 
+  it('keeps the options panel open while an audio pick reloads the stream', async () => {
+    const audio = (index: number, title: string): any => ({
+      id: `audio-${index}`,
+      index,
+      title,
+    });
+    (getStreamUrl as jest.Mock).mockImplementation(async () => ({
+      ...stream,
+      audioTracks: [audio(1, 'English'), audio(2, 'Spanish')],
+    }));
+    const view = mount();
+    await start(view);
+    await act(async () => {
+      mockRemote({eventType: 'menu'});
+    });
+    expect(optionsHost(view)).toBeDefined();
+    const calls = (getStreamUrl as jest.Mock).mock.calls.length;
+    await tap('down');
+    await tap('select');
+    // The pick asked the server for a new stream, and the panel is still up.
+    expect((getStreamUrl as jest.Mock).mock.calls.length).toBe(calls + 1);
+    expect(optionsHost(view)).toBeDefined();
+    await act(async () => {
+      view.unmount();
+      await flush();
+    });
+  });
+
   it('removes subtitle-only conversion when selecting Off', async () => {
     const track: any = {
       id: 'sub',
@@ -850,13 +881,8 @@ describe('PlayerScreen native session integration', () => {
     expect((getStreamUrl as jest.Mock).mock.calls[1][5].forceTranscode).toBe(
       true,
     );
-    await act(async () => {
-      // A real remote releases the first press before the second.
-      mockRemote({eventType: 'menu', eventKeyAction: 1});
-      mockRemote({eventType: 'context_menu'});
-    });
-    // The pop-up reopens on the selected track; Up moves to Off.
-    await tap('right');
+    // The reload leaves the pop-up open on the picked track; Up moves to Off.
+    expect(optionsHost(view)).toBeDefined();
     await tap('up');
     await tap('select');
     expect((getStreamUrl as jest.Mock).mock.calls[2][5].forceTranscode).toBe(

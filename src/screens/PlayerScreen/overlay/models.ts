@@ -161,17 +161,21 @@ export const optionsModel = (
     hint: t('player.diagnosticsHint'),
   };
 
-  const columns =
-    panel === 'tracks'
-      ? [audio, subtitles]
-      : panel === 'settings'
-      ? [sleep, diagnostics]
-      : [audio, subtitles, sleep, diagnostics];
+  const panels: Record<
+    OptionsPanel,
+    {title: string; columns: OptionsColumnModel[]}
+  > = {
+    all: {
+      title: t('player.options'),
+      columns: [audio, subtitles, sleep, diagnostics],
+    },
+    tracks: {title: t('player.audioSubtitles'), columns: [audio, subtitles]},
+    settings: {title: t('player.options'), columns: [sleep, diagnostics]},
+  };
   return {
-    title:
-      panel === 'tracks' ? t('player.audioSubtitles') : t('player.options'),
+    title: panels[panel].title,
     streamInfoLine: s.streamInfoLine,
-    columns,
+    columns: panels[panel].columns,
     columnSlots: 4,
   };
 };
