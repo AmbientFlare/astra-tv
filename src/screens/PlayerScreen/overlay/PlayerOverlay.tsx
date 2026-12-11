@@ -260,6 +260,8 @@ export const PlayerOverlay = ({
         label:
           holdRing.kind === 'startOver'
             ? t('player.startOver')
+            : state.nextTitle === null
+            ? t('player.noNextEpisode')
             : state.nextIsEpisode
             ? t('detail.nextEpisode')
             : t('player.upNext'),

@@ -1,3 +1,4 @@
+import {t} from '../src/i18n';
 import React from 'react';
 import {act, render} from '@testing-library/react-native';
 import {
@@ -186,6 +187,24 @@ describe('PlayerOverlay layers', () => {
     });
     expect(chrome(view)?.props.showBottom).toBe(false);
     expect(chrome(view)?.props.holdKind).toBe('next');
+  });
+
+  it('labels the Fast forward ring honestly when nothing is next', () => {
+    const film = setup({
+      state: withState(playing, {nextTitle: null, nextIsEpisode: false}),
+      overlay: layerOf('hidden'),
+      holdRing: {kind: 'next', fillMs: 3000},
+    });
+    expect(chrome(film.view)?.props.holdLabel).toBe('No next episode');
+    const show = setup({
+      state: withState(playing, {
+        nextTitle: 'Sample Show S1 E6',
+        nextIsEpisode: true,
+      }),
+      overlay: layerOf('hidden'),
+      holdRing: {kind: 'next', fillMs: 3000},
+    });
+    expect(chrome(show.view)?.props.holdLabel).toBe(t('detail.nextEpisode'));
   });
 
   it('mounts the Menu pop-up only on the options layer', () => {

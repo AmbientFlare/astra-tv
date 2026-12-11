@@ -868,6 +868,29 @@ describe('PlayerScreen native session integration', () => {
     });
   });
 
+  it('moves focus from the seek bar to Play/Pause on Down', async () => {
+    const view = mount();
+    await start(view);
+    const press = async (eventType: string) => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      await act(async () => {
+        mockRemote({eventType, eventKeyAction: 0});
+        mockRemote({eventType, eventKeyAction: 1});
+        await flush();
+      });
+    };
+    await press('up');
+    expect(controlsShown(view)).toBe(true);
+    const buttonsHost = () => hostWith(view, 'seekStepSec');
+    expect(buttonsHost()?.props.focusIndex).toBe(-1);
+    await press('down');
+    expect(buttonsHost()?.props.focusIndex).toBeGreaterThanOrEqual(0);
+    await act(async () => {
+      view.unmount();
+      await flush();
+    });
+  });
+
   it('switches a text subtitle track in place, without a new stream', async () => {
     // Issue #20: the app draws text cues itself, so choosing one changes no
     // part of the stream the server is sending.
