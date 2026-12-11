@@ -1,7 +1,5 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
-import {FocusedBackdrop} from '../../components/FocusedBackdrop';
-import {useShellBackdrop} from '../../navigation/AppShell';
 import {PosterMenuLayer} from '../../components/posterActions/PosterMenuLayer';
 import {usePosterMenu} from '../../components/posterActions/usePosterMenu';
 import type {JellyfinLibrary, JellyfinMediaItem} from '../../services/jellyfin';
@@ -88,7 +86,6 @@ export const LibraryScreen = ({
   const focusedCardRef = useRef<any>(null);
   const firstCardRef = useRef<any>(null);
   const focusedItemIdRef = useRef<string | undefined>(undefined);
-  const backdropTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountedRef = useRef(true);
   focusedItemIdRef.current = focusedItem?.id;
 
@@ -97,20 +94,15 @@ export const LibraryScreen = ({
 
     return () => {
       mountedRef.current = false;
-      if (backdropTimer.current) {
-        clearTimeout(backdropTimer.current);
-        backdropTimer.current = null;
-      }
     };
   }, []);
 
-  const {itemDetails, ensureDetails, backdropUrl, queueBackdrop} =
+  const {itemDetails, ensureDetails} =
     useLibraryDetails({
       serverProfile,
       restoredDetails: restored?.itemDetails,
       mountedRef,
       focusedItemIdRef,
-      backdropTimer,
     });
 
   const {
@@ -246,7 +238,6 @@ export const LibraryScreen = ({
     setActiveLetter,
     loadNextPage,
     ensureDetails,
-    queueBackdrop,
     mountedRef,
   });
 
@@ -280,27 +271,14 @@ export const LibraryScreen = ({
     mountedRef,
   });
 
-  // Beside the rail the shell draws the picture across the whole screen;
-  // drawn here it would stop at the page's edge, short of the rail.
-  // A genre's library has a plain background: its posters come from many
-  // libraries, and changing pictures under them flickered on the TV.
-  const showsBackdrop = !scope?.genre;
-  const shellBackdrop = useShellBackdrop(
-    showsBackdrop ? backdropUrl : undefined,
-    showsBackdrop,
-  );
-
   const narrowed =
     Boolean(searchTerm) || activeFilterCount(applied.filters) > 0;
   const total = Math.max(totalCount, itemsStartIndex + items.length);
 
   return (
     <View
-      style={[styles.screen, !shellBackdrop && styles.opaque]}
+      style={[styles.screen, styles.opaque]}
       testID="library-screen">
-      {showsBackdrop && !shellBackdrop ? (
-        <FocusedBackdrop imageUrl={backdropUrl} blurRadius={12} darken />
-      ) : null}
       <LibraryPills
         searchActive={Boolean(searchTerm)}
         filterCount={activeFilterCount(libraryFilters)}

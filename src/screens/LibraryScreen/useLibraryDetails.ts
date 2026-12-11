@@ -25,8 +25,6 @@ interface Options {
   mountedRef: React.MutableRefObject<boolean>;
   /** Id of the focused card; the one detail a memory trim keeps. */
   focusedItemIdRef: React.MutableRefObject<string | undefined>;
-  /** Pending backdrop timer; the screen clears it when it unmounts. */
-  backdropTimer: React.MutableRefObject<ReturnType<typeof setTimeout> | null>;
 }
 
 export interface LibraryDetails {
@@ -38,8 +36,6 @@ export interface LibraryDetails {
    */
   itemDetails: Record<string, JellyfinMediaItem>;
   ensureDetails: (ids: string[]) => Promise<void>;
-  backdropUrl: string | null;
-  queueBackdrop: (url?: string) => void;
 }
 
 export const useLibraryDetails = ({
@@ -47,35 +43,13 @@ export const useLibraryDetails = ({
   restoredDetails,
   mountedRef,
   focusedItemIdRef,
-  backdropTimer,
 }: Options): LibraryDetails => {
-  const [backdropUrl, setBackdropUrl] = useState<string | null>(null);
   const [itemDetails, setItemDetails] = useState<
     Record<string, JellyfinMediaItem>
   >(restoredDetails ?? {});
   /** Ids already fetched or in flight, so a re-focus does not refetch. */
   const detailRequestsRef = useRef(
     new Set<string>(Object.keys(restoredDetails ?? {})),
-  );
-  const queueBackdrop = useCallback(
-    (url?: string) => {
-      if (!url) {
-        return;
-      }
-
-      if (backdropTimer.current) {
-        clearTimeout(backdropTimer.current);
-      }
-
-      backdropTimer.current = setTimeout(() => {
-        backdropTimer.current = null;
-        if (!mountedRef.current) {
-          return;
-        }
-        setBackdropUrl(url);
-      }, 150);
-    },
-    [backdropTimer, mountedRef],
   );
 
   /**
@@ -151,5 +125,5 @@ export const useLibraryDetails = ({
     [],
   );
 
-  return {itemDetails, ensureDetails, backdropUrl, queueBackdrop};
+  return {itemDetails, ensureDetails};
 };

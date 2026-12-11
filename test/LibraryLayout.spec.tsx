@@ -180,7 +180,7 @@ const renderLibrary = async (props: {onPlayItem?: () => void} = {}) => {
 };
 
 describe('LibraryScreen layout', () => {
-  it('beside the rail, hands its backdrop to the shell to draw full screen', async () => {
+  it('beside the rail, shows no picture behind the grid', async () => {
     const setBackdrop = jest.fn();
     const screen = render(
       <ShellContext.Provider
@@ -193,13 +193,13 @@ describe('LibraryScreen layout', () => {
       </ShellContext.Provider>,
     );
     await settle();
-    expect(setBackdrop).toHaveBeenCalled();
-    // No second, inset copy of the picture, and no fill hiding the shell's.
+    await focusPoster(screen, 1);
+    expect(setBackdrop.mock.calls.some(([url]) => url)).toBe(false);
     expect(screen.queryByTestId('backdrop-overlay')).toBeNull();
     const root = StyleSheet.flatten(
       screen.getByTestId('library-screen').props.style,
     );
-    expect(root.backgroundColor).toBeUndefined();
+    expect(root.backgroundColor).toBeDefined();
   });
 
   it("a genre's library shows no picture behind the grid", async () => {
@@ -224,9 +224,10 @@ describe('LibraryScreen layout', () => {
     expect(root.backgroundColor).toBeDefined();
   });
 
-  it('draws its own backdrop when shown outside the shell', async () => {
+  it('shows no picture outside the shell either', async () => {
     const screen = await renderLibrary();
-    expect(screen.getByTestId('backdrop-overlay')).toBeTruthy();
+    await focusPoster(screen, 1);
+    expect(screen.queryByTestId('backdrop-overlay')).toBeNull();
   });
 
   it('a title copied in from another server shows once', async () => {

@@ -23,14 +23,13 @@ interface Options {
   setActiveLetter: (letter: AlphaKey) => void;
   loadNextPage: () => Promise<void>;
   ensureDetails: (ids: string[]) => Promise<void>;
-  queueBackdrop: (url?: string) => void;
   mountedRef: React.MutableRefObject<boolean>;
 }
 
 /**
  * What moving focus onto a card sets going: the position and the A-Z letter
  * at once, the next page when the end is near, and -- once focus settles --
- * the item's details and its backdrop.
+ * the item's details.
  */
 export const useCardFocus = ({
   items,
@@ -44,7 +43,6 @@ export const useCardFocus = ({
   setActiveLetter,
   loadNextPage,
   ensureDetails,
-  queueBackdrop,
   mountedRef,
 }: Options) => {
   const settleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -74,7 +72,6 @@ export const useCardFocus = ({
       if (index >= items.length - columns * PAGE_AHEAD_ROWS) {
         loadNextPage();
       }
-      queueBackdrop(item.backdropUrl ?? item.imageUrl);
       if (settleRef.current) {
         clearTimeout(settleRef.current);
       }
@@ -98,7 +95,6 @@ export const useCardFocus = ({
       itemsStartIndex,
       loadNextPage,
       mountedRef,
-      queueBackdrop,
       setActiveLetter,
       setFocusedIndex,
       setFocusedItem,
