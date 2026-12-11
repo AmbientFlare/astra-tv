@@ -68,3 +68,18 @@ it('never rejects when a probe fails', async () => {
   await settle();
   expect(emit).not.toHaveBeenCalled();
 });
+
+it('always checks what the stick can play, even when telemetry fails to start', async () => {
+  // The player reads these answers; telemetry only decides whether they
+  // are also sent.
+  jest
+    .mocked(bootstrapTelemetry)
+    .mockReturnValueOnce(Promise.reject(new Error('telemetry down')));
+  startDiagnostics();
+  await settle();
+  await settle();
+  expect(getContainerSupport).toHaveBeenCalled();
+  expect(getNativeParsingSupport).toHaveBeenCalled();
+  expect(getHdrSupport).toHaveBeenCalled();
+  expect(getDeliveryRouteSupport).toHaveBeenCalled();
+});
