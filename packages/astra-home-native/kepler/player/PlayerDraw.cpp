@@ -252,6 +252,22 @@ std::vector<std::string> splitOn(std::string const& joined, char sep) {
   }
 }
 
+std::vector<std::string> splitFields(std::string const& line) {
+  std::vector<std::string> fields(1);
+  for (std::size_t i = 0; i < line.size(); ++i) {
+    char const c = line[i];
+    if (c == '\\' && i + 1 < line.size()) {
+      char const next = line[++i];
+      fields.back() += next == 'n' ? '\n' : next;
+    } else if (c == '|') {
+      fields.emplace_back();
+    } else {
+      fields.back() += c;
+    }
+  }
+  return fields;
+}
+
 Size measureText(Ptr<ITextLayout> const& layout) {
   Size size = layout->getDimensions();
   if (auto measured = layout.TryQueryInterface<ITextLayout2>()) {

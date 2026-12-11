@@ -60,24 +60,6 @@ struct ChapterImageListener
   unsigned gen_;
 };
 
-// Splits one record on unescaped '|' and removes the escapes (as the options
-// model does).
-std::vector<std::string> splitFields(std::string const& line) {
-  std::vector<std::string> fields(1);
-  for (std::size_t i = 0; i < line.size(); ++i) {
-    char const c = line[i];
-    if (c == '\\' && i + 1 < line.size()) {
-      char const next = line[++i];
-      fields.back() += next == 'n' ? '\n' : next;
-    } else if (c == '|') {
-      fields.emplace_back();
-    } else {
-      fields.back() += c;
-    }
-  }
-  return fields;
-}
-
 // One record per chapter; anything unreadable is a card with no picture.
 std::vector<ChapterPicture> parsePictures(std::string const& text) {
   std::vector<ChapterPicture> pictures;
@@ -471,12 +453,15 @@ void AstraPlayerChaptersViewManager::syncImages(ChaptersState& s) {
   Range const r = range(s, geometry(s));
 
   // Sheets: the focused card's, then the nearest other on-screen card's that
-  // differs, walking out from the focus. Never more than kMaxSheets.
+  // differs, walking out from the focus. Never more than kMaxSheets; failed
+  // sheets are passed over.
   std::vector<std::string> sheets;
   auto const addSheet = [&](int i) {
     if (!r.visible(i) || sheets.size() >= ChaptersState::kMaxSheets) return;
     ChapterPicture const* p = pictureAt(s, i);
     if (!p || p->kind != ChapterPicture::Kind::Tile) return;
+    // A sheet that failed is not asked for again, so it takes no pick.
+    if (contains(s.failed, p->url)) return;
     if (!contains(sheets, p->url)) sheets.push_back(p->url);
   };
   int const centre = r.visible(s.focusIndex) ? s.focusIndex : r.first;
@@ -553,6 +538,9 @@ void AstraPlayerChaptersViewManager::startLoads(ChaptersState& s) {
 
 void AstraPlayerChaptersViewManager::dropHeld(ChaptersState& s,
                                               HeldImage& held) {
+  // Dead first: an answer that comes back during the cancel, failure
+  // included, matches no entry and marks nothing failed.
+  held.gen = 0;
   if (held.request) held.request->tryCancel();
   held.request = nullptr;
   held.listener = nullptr;

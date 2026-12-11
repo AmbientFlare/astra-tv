@@ -362,6 +362,35 @@ describe('PlayerOverlay seek bar', () => {
   });
 });
 
+describe('PlayerOverlay sheets', () => {
+  it('gives the seek bar no thumbnail and no sheets while the chapters row is open', async () => {
+    (getTrickplayInfo as jest.Mock).mockResolvedValueOnce({
+      Width: 320,
+      Height: 180,
+      TileWidth: 10,
+      TileHeight: 10,
+      ThumbnailCount: 300,
+      Interval: 10000,
+    });
+    const {view, rerender} = setup({state: pendingSeek});
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(bar(view)?.props.thumbUrl).not.toBe('');
+    expect(bar(view)?.props.releaseImages).toBe(false);
+
+    rerender({overlay: layerOf('chapters')});
+    expect(bar(view)?.props.thumbUrl).toBe('');
+    expect(bar(view)?.props.releaseImages).toBe(true);
+    // The row itself still cuts its pictures from the sheets.
+    expect(chapters(view)?.props.pictures).toContain('T|');
+
+    rerender({overlay: layerOf('controls')});
+    expect(bar(view)?.props.thumbUrl).not.toBe('');
+    expect(bar(view)?.props.releaseImages).toBe(false);
+  });
+});
+
 describe('PlayerOverlay timers', () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());

@@ -49,23 +49,6 @@ constexpr float kEmptyFont = 9.0f;
 constexpr int kScrollMs = 150;
 constexpr std::size_t kMaxParked = 2;
 
-// Splits one record on unescaped '|' and removes the escapes.
-std::vector<std::string> splitFields(std::string const& line) {
-  std::vector<std::string> fields(1);
-  for (std::size_t i = 0; i < line.size(); ++i) {
-    char const c = line[i];
-    if (c == '\\' && i + 1 < line.size()) {
-      char const next = line[++i];
-      fields.back() += next == 'n' ? '\n' : next;
-    } else if (c == '|') {
-      fields.emplace_back();
-    } else {
-      fields.back() += c;
-    }
-  }
-  return fields;
-}
-
 std::string fieldAt(std::vector<std::string> const& fields, std::size_t i) {
   return i < fields.size() ? fields[i] : std::string();
 }

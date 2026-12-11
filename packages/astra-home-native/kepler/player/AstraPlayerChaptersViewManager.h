@@ -66,7 +66,8 @@ struct ChapterPicture {
 // in range wants it and shared by every card that shows it.
 struct HeldImage {
   std::string url;
-  unsigned gen{0};  // which load this is; a late answer for another is ignored
+  unsigned gen{0};  // which load this is (0 once dropped); a late answer for
+                    // another load is ignored
   bool loading{false};
   Ptr<ChapterImage> image;  // set once it is in
   Ptr<IImageLoadRequest> request;

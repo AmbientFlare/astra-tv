@@ -231,14 +231,17 @@ export const PlayerOverlay = ({
   );
 
   const preview = state.seekPreviewSec;
+  // The chapters row cuts its pictures from the same sheets, so while it is
+  // open the seek bar holds none: no thumbnail, and its sheets released.
+  const chaptersOpen = layer === 'chapters';
   const thumb = useMemo(
     () =>
-      media && info && preview !== null
+      media && info && preview !== null && !chaptersOpen
         ? trickplayTile(info, preview, (sheet, width) =>
             trickplaySheetUrl(media, sheet, width),
           )
         : null,
-    [media, info, preview],
+    [media, info, preview, chaptersOpen],
   );
 
   const chapterPictures = useMemo(
@@ -326,7 +329,7 @@ export const PlayerOverlay = ({
               : `${delta < 0 ? '-' : '+'}${state.seekStepSec} s`
           }
           thumb={thumb}
-          releaseImages={releaseImages}
+          releaseImages={releaseImages || chaptersOpen}
           palette={palette}
           style={[
             styles.bottom,
