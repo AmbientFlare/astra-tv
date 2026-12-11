@@ -23,7 +23,7 @@ import type {PlayerPalette} from './palette';
  */
 export const OPTIONS_MODEL_VERSION = 'AO1';
 
-const escapeField = (text: string): string =>
+export const escapeField = (text: string): string =>
   text
     .replace(/\\/g, '\\\\')
     .replace(/\|/g, '\\|')

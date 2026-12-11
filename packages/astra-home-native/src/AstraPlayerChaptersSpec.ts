@@ -8,9 +8,9 @@ export interface AstraPlayerChaptersNativeProps extends ViewProps {
   chapters: string;
   /** Index of the focused card, or -1 for none. */
   focusIndex: number;
-  /** The focused card's picture, at display size; '' for none. */
-  imageUrl: string;
-  /** True to drop the decoded picture from memory. */
+  /** Each card's picture source, from encodeChapterPictures; '' for none. */
+  pictures: string;
+  /** True to drop the decoded pictures from memory. */
   releaseImages: boolean;
   /** `key=#RRGGBBAA;...`, from encodePalette. */
   palette: string;
@@ -25,7 +25,7 @@ register(NAME, {
   validAttributes: {
     chapters: true,
     focusIndex: true,
-    imageUrl: true,
+    pictures: true,
     releaseImages: true,
     palette: true,
   },

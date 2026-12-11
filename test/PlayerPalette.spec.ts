@@ -57,4 +57,9 @@ describe('playerPalette', () => {
     expect(palette.seekPlayed).toBe(colors.text.primary);
     expect(palette.seekPreview).toBe(colors.fill.accent);
   });
+
+  it("outlines the focused chapter card in Home's white", () => {
+    expect(palette.cardOutline).toBe(colors.surface.pill);
+    expect(palette.cardOutline.toLowerCase()).toBe('#ffffff');
+  });
 });

@@ -59,7 +59,7 @@
 //     rowSelected, radioRing, radioRingSelected, radioDot, textBody,
 //     textOnAccent, headingAccent, streamInfo, badgeInstantSurface,
 //     badgeInstantText, badgeReloadSurface, badgeReloadText, scrimDim,
-//     scrimBackdrop.
+//     scrimBackdrop, cardOutline.
 
 #include <array>
 #include <cstdint>

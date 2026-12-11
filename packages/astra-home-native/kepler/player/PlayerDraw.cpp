@@ -85,6 +85,7 @@ constexpr Default kDefaults[] = {
     {"seekPreview", "#4CC9F0"},
     {"chapterTick", "#000000A0"},
     {"thumbPlaceholder", "#182027"},
+    {"cardOutline", "#FFFFFF"},
 };
 
 int hexDigit(char c) {

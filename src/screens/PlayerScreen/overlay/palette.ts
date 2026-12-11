@@ -26,6 +26,9 @@ import {FOCUS_BORDER_WIDTH} from '../../../theme/focus';
  * - The seek track is `fill.track`. The played part is white (`text.primary`)
  *   and the pending-seek preview the accent (`fill.accent`), so the preview
  *   stands out from what has played. (Today the played part is the accent.)
+ * - The focused chapter card wears Home's card outline, which AstraCardArt
+ *   draws plain white in every theme: `surface.pill`, the white that marks
+ *   focus in pop-ups, which no theme changes.
  */
 export interface PlayerPalette {
   panelBackground: string;
@@ -58,6 +61,7 @@ export interface PlayerPalette {
   seekPreview: string;
   chapterTick: string;
   thumbPlaceholder: string;
+  cardOutline: string;
 }
 
 export const playerPalette = (colors: Palette): PlayerPalette => ({
@@ -91,4 +95,5 @@ export const playerPalette = (colors: Palette): PlayerPalette => ({
   seekPreview: colors.fill.accent,
   chapterTick: colors.border.hairline,
   thumbPlaceholder: colors.surface.card,
+  cardOutline: colors.surface.pill,
 });
