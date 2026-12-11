@@ -1,6 +1,10 @@
 # Implementation Status
 
-Last updated: 2026-09-06 (delayed 1.2 native crash review)
+Last updated: 2026-12-11
+
+## PR review fixes
+
+- Live TV uses filtered channel listings for category cards and tuning. The All view keeps recommendations. LiveTvScreen regression tests cover filtering, missing listings and failed requests.
 
 ## Delayed Astra 1.2 native fragment-parser crash review
 
