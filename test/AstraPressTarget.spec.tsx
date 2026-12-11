@@ -69,6 +69,28 @@ describe('AstraPressTarget', () => {
     expect(h.onBlur).toHaveBeenCalledTimes(1);
   });
 
+  // A held UP or DOWN repeats faster than a long grid can draw; the target
+  // drops repeats natively so focus moves at most once per pace.
+  it('hands its vertical pace to native code', () => {
+    const {getByTestId} = render(
+      <AstraPressTarget {...handlers()} verticalPaceMs={200} />,
+    );
+    expect(getByTestId('native-host').props.verticalPaceMs).toBe(200);
+  });
+
+  it('declares the pace to native code and paces UP and DOWN there', () => {
+    const spec: string = fs.readFileSync(
+      path.join(
+        __dirname,
+        '../packages/astra-home-native/src/AstraPressTargetSpec.ts',
+      ),
+      'utf8',
+    );
+    expect(spec).toMatch(/verticalPaceMs: true/);
+    expect(source).toMatch(/"verticalPaceMs"/);
+    expect(source).toMatch(/KeyCode::UP\.value \|\| code == KeyCode::DOWN\.value/);
+  });
+
   it('renders its children', () => {
     const {getByText} = render(
       <AstraPressTarget {...handlers()}>

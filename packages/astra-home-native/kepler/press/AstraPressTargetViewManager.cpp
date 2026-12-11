@@ -166,11 +166,24 @@ Ptr<IView> AstraPressTargetViewManager::makeView() {
 
 Ptr<IPropsRegistry> AstraPressTargetViewManager::registerProps(
     View<IPropsRegistryBuilder> builder) {
-  // Everything it reads (style, focus props) is a base view prop.
+  // Style and the focus props are base view props; the pace is its own.
+  builder->doublePropWithDefault("verticalPaceMs", 0);
   return builder->build();
 }
 
-void AstraPressTargetViewManager::updateProps(View<IView>, View<IJsObject>) {}
+void AstraPressTargetViewManager::updateProps(View<IView> view,
+                                              View<IJsObject> props) {
+  PressState* s = find(view.get());
+  if (!s) return;
+  for (auto const& key : props->getAllKeys()) {
+    // A prop JS stopped sending arrives as null: back to its default.
+    bool const unset = props->isNull(key) || props->isUndefined(key);
+    if (key == "verticalPaceMs") {
+      s->verticalPaceMs =
+          unset ? 0 : std::max(0, static_cast<int>(props->getDouble(key)));
+    }
+  }
+}
 
 void AstraPressTargetViewManager::updateLayout(View<IView> view,
                                                View<ILayout> newLayout) {
@@ -252,6 +265,20 @@ bool AstraPressTargetViewManager::onKey(IView* key, View<IUIKeyEvent> event) {
       if (held >= std::chrono::milliseconds(kHoldMs)) fireHold(*s);
     }
     return true;
+  }
+  if (s->verticalPaceMs > 0 &&
+      (code == KeyCode::UP.value || code == KeyCode::DOWN.value)) {
+    // A held key repeats faster than a long grid draws. A press or repeat
+    // that comes before the pace is up is dropped, so focus moves a row at a
+    // time at a steady pace however fast the key repeats.
+    if (phase == KeyState::UP) return false;
+    auto const now = std::chrono::steady_clock::now();
+    if (now - lastVerticalAt_ <
+        std::chrono::milliseconds(s->verticalPaceMs)) {
+      return true;
+    }
+    lastVerticalAt_ = now;
+    return false;
   }
   if (code == KeyCode::MENU.value) {
     if (phase == KeyState::DOWN) {

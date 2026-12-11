@@ -7,7 +7,10 @@
 import React from 'react';
 import {act, render} from '@testing-library/react-native';
 import type {JellyfinMediaItem} from '../src/services/jellyfin';
-import {LibraryGrid} from '../src/screens/LibraryScreen/LibraryGrid';
+import {
+  LibraryGrid,
+  ROW_PACE_MS,
+} from '../src/screens/LibraryScreen/LibraryGrid';
 import {useCardNodes} from '../src/screens/LibraryScreen/useCardNodes';
 import {useLatestCallbacks} from '../src/hooks/useLatestCallbacks';
 
@@ -120,6 +123,21 @@ describe('library grid redraws', () => {
     expect(redrawn).toEqual([]);
     // Nor does the grid lay its cards out again.
     expect(mockCardBuilds).toBe(builds);
+  });
+
+  it('asks every card to move a row at a time at a steady pace', () => {
+    render(
+      <Grid
+        focusedIndex={0}
+        onFocusCard={() => undefined}
+        onPressCard={() => undefined}
+        onMenuCard={() => undefined}
+      />,
+    );
+    const paces = [...mockLatestProps.values()].map((p) => p.verticalPaceMs);
+    expect(paces.length).toBeGreaterThan(0);
+    expect(new Set(paces)).toEqual(new Set([ROW_PACE_MS]));
+    expect(ROW_PACE_MS).toBeGreaterThanOrEqual(200);
   });
 
   it('keeps preferring the card it opened on while focus moves', () => {

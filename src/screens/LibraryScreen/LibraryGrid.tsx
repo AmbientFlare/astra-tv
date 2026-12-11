@@ -59,6 +59,13 @@ const RECYCLE_POOL = 0;
 /** Cards drawn ahead of the screen edge, so a fast run is not blank. */
 const DRAW_AHEAD = 600;
 
+/**
+ * Holding UP or DOWN moves a row at most this often, the same as pressing
+ * the key again and again. Left to the TV a held key repeats faster than a
+ * long grid can draw, and focus ran ahead of the screen and lost its place.
+ */
+export const ROW_PACE_MS = 200;
+
 interface CardHandlers {
   item: JellyfinMediaItem;
   index: number;
@@ -230,6 +237,7 @@ export const LibraryGrid = React.memo(function LibraryGrid({
                 onLongPress={handlers.onLongPress}
                 onPress={handlers.onPress}
                 preferredFocus={index === preferredFocusIndex}
+                verticalPaceMs={ROW_PACE_MS}
                 testID={`media-card-${item.name}`}
                 {...card}
               />
