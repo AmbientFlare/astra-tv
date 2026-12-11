@@ -300,6 +300,12 @@ constexpr PlayerIcon kIcons[] = {
      "M 8 6 L 21 6 M 8 12 L 21 12 M 8 18 L 21 18 M 3 6 L 3.01 6 "
      "M 3 12 L 3.01 12 M 3 18 L 3.01 18",
      false},
+    {"chapterBack",
+     "M 4 5 L 4 19 M 12 6 L 7 12 L 12 18 M 20 6 L 15 12 L 20 18",
+     false},
+    {"chapterForward",
+     "M 20 5 L 20 19 M 12 6 L 17 12 L 12 18 M 4 6 L 9 12 L 4 18",
+     false},
     {"options",
      "M 21 4 L 14 4 M 10 4 L 3 4 M 21 12 L 12 12 M 8 12 L 3 12 "
      "M 21 20 L 16 20 M 12 20 L 3 20 M 14 2 L 14 6 M 8 10 L 8 14 "

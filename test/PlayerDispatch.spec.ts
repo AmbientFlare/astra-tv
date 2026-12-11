@@ -54,9 +54,11 @@ const cmds = (...c: PlayerCommand[]) => c;
 describe('visibleButtons', () => {
   it('lists the full row for an episode with chapters and a next title', () => {
     expect(visibleButtons(ep)).toEqual([
+      'prevChapter',
       'skipBack',
       'playPause',
       'skipForward',
+      'nextChapter',
       'audioSubs',
       'chapters',
       'next',
@@ -511,6 +513,10 @@ describe('dispatchKey: controls, seek bar focused', () => {
     });
     expect(r.commands).toEqual([]);
   });
+  it('Down lands on Play/Pause, by position, with and without chapters', () => {
+    expect(run(bar, ep, 'down').overlay.buttonIndex).toBe(2);
+    expect(run(bar, movieNoChapters, 'down').overlay.buttonIndex).toBe(1);
+  });
   it('Select toggles play', () => {
     expect(run(bar, ep, 'select').commands).toEqual(cmds({type: 'togglePlay'}));
   });
@@ -598,6 +604,40 @@ describe('dispatchKey: controls, buttons focused', () => {
       expect(r.commands).toEqual([]);
       const early = press('chapters', withState(ep, {positionSec: 450}));
       expect(early.overlay.chapterIndex).toBe(1);
+    });
+    describe('chapter buttons', () => {
+      const three = (positionSec: number) =>
+        withState(ep, {
+          positionSec,
+          chapters: [
+            {name: 'One', startSec: 0},
+            {name: 'Two', startSec: 600},
+            {name: 'Three', startSec: 1200},
+          ],
+        });
+      it('prevChapter seeks to the previous chapter start', () => {
+        expect(press('prevChapter', three(700)).commands).toEqual(
+          cmds({type: 'seekTo', seconds: 600}),
+        );
+      });
+      it('prevChapter restarts the chapter when only just in', () => {
+        expect(press('prevChapter', three(601)).commands).toEqual(
+          cmds({type: 'seekTo', seconds: 0}),
+        );
+      });
+      it('nextChapter seeks to the next chapter start', () => {
+        expect(press('nextChapter', three(700)).commands).toEqual(
+          cmds({type: 'seekTo', seconds: 1200}),
+        );
+      });
+      it('nextChapter in the last chapter does nothing', () => {
+        const s = three(1250);
+        const b = visibleButtons(s);
+        const o = row(b.indexOf('nextChapter'));
+        const r = run(o, s, 'select', 'press', b);
+        expect(r.commands).toEqual([]);
+        expect(r.overlay).toEqual(o);
+      });
     });
     it('next plays the next title', () => {
       expect(press('next').commands).toEqual(cmds({type: 'playNext'}));

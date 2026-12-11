@@ -20,9 +20,11 @@ export type UiKey =
   | 'channel_down'
   | 'other';
 export type ButtonId =
+  | 'prevChapter'
   | 'skipBack'
   | 'playPause'
   | 'skipForward'
+  | 'nextChapter'
   | 'audioSubs'
   | 'chapters'
   | 'next'

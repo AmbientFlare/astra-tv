@@ -108,6 +108,8 @@ export const fr: Messages = {
   'player.pause': 'Pause',
   'player.play': 'Lecture',
   'player.skipBack': 'Reculer',
+  'player.previousChapter': 'Chapitre précédent',
+  'player.nextChapter': 'Chapitre suivant',
   'player.skipForward': 'Avancer',
   'player.audioSubtitles': 'Audio et sous-titres',
   'player.startOver': 'Recommencer',

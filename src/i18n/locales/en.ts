@@ -106,6 +106,8 @@ export const en = {
   'player.pause': 'Pause',
   'player.play': 'Play',
   'player.skipBack': 'Skip back',
+  'player.previousChapter': 'Previous chapter',
+  'player.nextChapter': 'Next chapter',
   'player.skipForward': 'Skip forward',
   'player.audioSubtitles': 'Audio & subtitles',
   'player.startOver': 'Start over',

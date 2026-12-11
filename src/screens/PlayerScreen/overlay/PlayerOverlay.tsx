@@ -36,6 +36,10 @@ const PEEK_MARGIN = 12;
 
 const buttonLabel = (id: ButtonId, s: PlayerUiState): string => {
   switch (id) {
+    case 'prevChapter':
+      return t('player.previousChapter');
+    case 'nextChapter':
+      return t('player.nextChapter');
     case 'skipBack':
       return t('player.skipBack');
     case 'playPause':

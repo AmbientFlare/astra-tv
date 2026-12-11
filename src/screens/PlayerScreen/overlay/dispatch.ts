@@ -6,7 +6,7 @@ import type {
   PlayerUiState,
   UiKey,
 } from './contract';
-import {currentChapterIndex} from './chapters';
+import {chapterTarget, currentChapterIndex} from './chapters';
 import {optionsModel, promptModel} from './models';
 
 export interface DispatchResult {
@@ -27,8 +27,17 @@ export const visibleButtons = (s: PlayerUiState): ButtonId[] => {
   if (s.live) {
     return [];
   }
-  const row: ButtonId[] = ['skipBack', 'playPause', 'skipForward', 'audioSubs'];
-  if (s.chapters.length > 0) {
+  const hasChapters = s.chapters.length > 0;
+  const row: ButtonId[] = [];
+  if (hasChapters) {
+    row.push('prevChapter');
+  }
+  row.push('skipBack', 'playPause', 'skipForward');
+  if (hasChapters) {
+    row.push('nextChapter');
+  }
+  row.push('audioSubs');
+  if (hasChapters) {
     row.push('chapters');
   }
   if (s.nextTitle !== null) {
@@ -158,6 +167,18 @@ const pressButton = (
         overlay: o,
         commands: [{type: 'seekStep', direction: 1, phase: 'press'}],
       };
+    case 'prevChapter':
+    case 'nextChapter': {
+      const seconds = chapterTarget(
+        s.chapters,
+        s.positionSec,
+        id === 'nextChapter' ? 1 : -1,
+      );
+      return {
+        overlay: o,
+        commands: seconds === null ? [] : [{type: 'seekTo', seconds}],
+      };
+    }
     case 'audioSubs':
     case 'options':
       return {overlay: openOptions(o, s), commands: []};

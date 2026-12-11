@@ -106,6 +106,8 @@ export const pt: Messages = {
   'player.pause': 'Pausar',
   'player.play': 'Reproduzir',
   'player.skipBack': 'Voltar',
+  'player.previousChapter': 'Capítulo anterior',
+  'player.nextChapter': 'Próximo capítulo',
   'player.skipForward': 'Avançar',
   'player.audioSubtitles': 'Áudio e legendas',
   'player.startOver': 'Recomeçar',
