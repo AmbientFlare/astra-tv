@@ -411,3 +411,58 @@ describe('toUiKey', () => {
     expect(toUiKey({eventType: 'right_up'}).phase).toBe('release');
   });
 });
+
+describe('screen-driven layer changes', () => {
+  it('reveals a hidden or peeking overlay and counts it as activity', () => {
+    const {adapter} = setup();
+    expect(adapter.overlay.layer).toBe('hidden');
+    adapter.reveal();
+    expect(adapter.overlay.layer).toBe('controls');
+    expect(adapter.overlay.focus).toBe('seekbar');
+    expect(adapter.activity).toBe(1);
+    adapter.hide();
+    adapter.peek();
+    expect(adapter.overlay.layer).toBe('peek');
+    adapter.reveal();
+    expect(adapter.overlay.layer).toBe('controls');
+  });
+
+  it('leaves the options and chapters layers alone on reveal', () => {
+    const {adapter} = setup();
+    adapter.onKey(down('menu'));
+    expect(adapter.overlay.layer).toBe('options');
+    const before = adapter.activity;
+    adapter.reveal();
+    adapter.hide();
+    adapter.peek();
+    expect(adapter.overlay.layer).toBe('options');
+    expect(adapter.activity).toBe(before);
+  });
+
+  it('puts focus back on the seek bar when it hides', () => {
+    const {adapter} = setup();
+    adapter.reveal();
+    adapter.onKey(down('down'));
+    expect(adapter.overlay.focus).toBe('buttons');
+    adapter.hide();
+    expect(adapter.overlay.layer).toBe('hidden');
+    expect(adapter.overlay.focus).toBe('seekbar');
+  });
+
+  it('peeks only from hidden', () => {
+    const {adapter} = setup();
+    adapter.peek();
+    expect(adapter.overlay.layer).toBe('peek');
+    adapter.reveal();
+    adapter.peek();
+    expect(adapter.overlay.layer).toBe('controls');
+  });
+
+  it('counts the keys that use the controls', () => {
+    const {adapter} = setup();
+    adapter.reveal();
+    const before = adapter.activity;
+    adapter.onKey(down('down'));
+    expect(adapter.activity).toBe(before + 1);
+  });
+});

@@ -89,6 +89,8 @@ export class OverlayAdapter {
   overlay: OverlayState = initialOverlay();
   ring: HoldRing | null = null;
   notice = false;
+  /** Counts the keys that used the controls; each one restarts the hide timer. */
+  activity = 0;
   readonly hold: TransportHold;
   private readonly down = new Map<UiKey, number>();
   private promptKind: PromptState['kind'] = 'none';
@@ -174,8 +176,12 @@ export class OverlayAdapter {
       phase,
       visibleButtons(state),
     );
-    const changed = result.overlay !== this.overlay;
+    let changed = result.overlay !== this.overlay;
     this.overlay = result.overlay;
+    if (result.restartHideTimer) {
+      this.activity += 1;
+      changed = true;
+    }
     for (const command of result.commands) {
       if (
         command.type === 'transportTap' &&
@@ -324,6 +330,35 @@ export class OverlayAdapter {
       case 'retry':
         surface.retry();
         break;
+    }
+  }
+
+  /**
+   * The screen asks for the controls (a pause, the end of the video, the
+   * start of playback). Only a hidden or peeking overlay opens.
+   */
+  reveal(): void {
+    if (this.overlay.layer === 'hidden' || this.overlay.layer === 'peek') {
+      this.overlay = {...this.overlay, layer: 'controls', focus: 'seekbar'};
+      this.activity += 1;
+      this.deps.onChange();
+    }
+  }
+
+  /** The hide timer ran out. Focus goes back to the seek bar. */
+  hide(): void {
+    const {layer} = this.overlay;
+    if (layer === 'controls' || layer === 'peek') {
+      this.overlay = {...this.overlay, layer: 'hidden', focus: 'seekbar'};
+      this.deps.onChange();
+    }
+  }
+
+  /** A seek preview appeared while hidden (voice, Media Controls). */
+  peek(): void {
+    if (this.overlay.layer === 'hidden') {
+      this.overlay = {...this.overlay, layer: 'peek'};
+      this.deps.onChange();
     }
   }
 
@@ -479,6 +514,7 @@ export const buildPlayerUiState = (s: ScreenState): PlayerUiState => {
     chapters: (s.item.chapters ?? []).map((chapter) => ({
       name: chapter.name,
       startSec: chapter.startPositionTicks / s.ticksPerSecond,
+      imageTag: chapter.imageTag,
     })),
     prompt: derivePrompt(s),
     sleep: {choice: s.sleepChoice, minutesLeft: s.sleepMinutesLeft},
@@ -520,6 +556,7 @@ export const useOverlayAdapter = (input: OverlayAdapterInput) => {
         buildPlayerUiState({
           ...inputRef.current.screen,
           positionSec: inputRef.current.readPositionSec(),
+          optionsOpen: adapterRef.current?.overlay.layer === 'options',
         }),
       onChange: () => setRevision((n) => n + 1),
     });
@@ -527,7 +564,10 @@ export const useOverlayAdapter = (input: OverlayAdapterInput) => {
   const adapter = adapterRef.current;
   useEffect(() => () => adapter.dispose(), [adapter]);
 
-  const uiState = buildPlayerUiState(input.screen);
+  const uiState = buildPlayerUiState({
+    ...input.screen,
+    optionsOpen: adapter.overlay.layer === 'options',
+  });
   adapter.syncPrompt(uiState);
   return {
     adapter,
@@ -541,6 +581,7 @@ export const useOverlayAdapter = (input: OverlayAdapterInput) => {
       !input.screen.connectionLost &&
       !input.screen.handoff &&
       input.screen.startupError === null,
+    activity: adapter.activity,
     onKey: adapter.onKey.bind(adapter),
     runCommand: adapter.runCommand.bind(adapter),
     mediaControlsTransport: adapter.mediaControlsTransport.bind(adapter),

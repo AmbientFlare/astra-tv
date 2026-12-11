@@ -45,3 +45,21 @@ export {AstraSeekBar, SEEKBAR_HEIGHT} from './AstraSeekBar';
 export type {AstraSeekBarProps, SeekBarThumb} from './AstraSeekBar';
 export {AstraPlayerOptions} from './AstraPlayerOptions';
 export type {AstraPlayerOptionsProps} from './AstraPlayerOptions';
+export {
+  AstraPlayerButtons,
+  BUTTONS_HEIGHT,
+  encodeButtons,
+} from './AstraPlayerButtons';
+export type {
+  AstraPlayerButtonsProps,
+  PlayerButtonItem,
+} from './AstraPlayerButtons';
+export {
+  AstraPlayerChapters,
+  CHAPTERS_HEIGHT,
+  encodeChapters,
+} from './AstraPlayerChapters';
+export type {
+  AstraPlayerChaptersProps,
+  PlayerChapterCard,
+} from './AstraPlayerChapters';

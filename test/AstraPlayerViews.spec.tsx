@@ -1,8 +1,12 @@
 import React from 'react';
 import {render} from '@testing-library/react-native';
 import {
+  AstraPlayerButtons,
+  AstraPlayerChapters,
   AstraPlayerChrome,
   AstraSeekBar,
+  BUTTONS_HEIGHT,
+  CHAPTERS_HEIGHT,
   SEEKBAR_HEIGHT,
 } from '@astra/home-native';
 
@@ -118,5 +122,81 @@ describe('<AstraSeekBar>', () => {
       releaseImages: true,
     });
     expect(props.style).toEqual([undefined, {height: SEEKBAR_HEIGHT}]);
+  });
+});
+
+describe('<AstraPlayerButtons>', () => {
+  it('sends no focus, a playing icon and no step number by default', () => {
+    const props = nativeProps(<AstraPlayerButtons buttons={[]} palette="" />);
+    expect(props).toMatchObject({
+      buttons: '',
+      focusIndex: -1,
+      paused: false,
+      seekStepSec: 0,
+      palette: '',
+      focusable: false,
+    });
+    expect(undefinedEntries(props)).toEqual([]);
+  });
+
+  it('encodes id and label, and fixes the height', () => {
+    const props = nativeProps(
+      <AstraPlayerButtons
+        buttons={[
+          {id: 'skipBack', label: 'Skip back'},
+          {id: 'playPause', label: 'Play: now | later'},
+          {id: 'options', label: 'Options'},
+        ]}
+        focusIndex={1}
+        paused
+        seekStepSec={30}
+        palette="accent=#4CC9F0FF"
+      />,
+    );
+    expect(props).toMatchObject({
+      buttons: 'skipBack:Skip back|playPause:Play: now / later|options:Options',
+      focusIndex: 1,
+      paused: true,
+      seekStepSec: 30,
+      palette: 'accent=#4CC9F0FF',
+    });
+    expect(props.style).toEqual([undefined, {height: BUTTONS_HEIGHT}]);
+  });
+});
+
+describe('<AstraPlayerChapters>', () => {
+  it('sends no focus and no image by default', () => {
+    const props = nativeProps(<AstraPlayerChapters chapters={[]} palette="" />);
+    expect(props).toMatchObject({
+      chapters: '',
+      focusIndex: -1,
+      imageUrl: '',
+      releaseImages: false,
+      palette: '',
+      focusable: false,
+    });
+    expect(undefinedEntries(props)).toEqual([]);
+  });
+
+  it('encodes name and start time, and fixes the height', () => {
+    const props = nativeProps(
+      <AstraPlayerChapters
+        chapters={[
+          {name: 'Opening', startLabel: '0:00'},
+          {name: 'Part Two; the | sequel', startLabel: '1:02:03'},
+        ]}
+        focusIndex={1}
+        imageUrl="chapter/1.jpg"
+        releaseImages
+        palette="accent=#4CC9F0FF"
+      />,
+    );
+    expect(props).toMatchObject({
+      chapters: '0:00;Opening|1:02:03;Part Two; the / sequel',
+      focusIndex: 1,
+      imageUrl: 'chapter/1.jpg',
+      releaseImages: true,
+    });
+    expect(props.style).toEqual([undefined, {height: CHAPTERS_HEIGHT}]);
   });
 });
