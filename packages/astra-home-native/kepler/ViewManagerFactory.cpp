@@ -3,6 +3,12 @@
 #include "card/AstraCardArtViewManager.h"
 #include "guide/AstraGuideGridViewManager.h"
 #include "pace/AstraKeyPaceViewManager.h"
+#include "player/AstraPlayerButtonsViewManager.h"
+#include "player/AstraPlayerChaptersViewManager.h"
+#include "player/AstraPlayerChromeViewManager.h"
+#include "player/AstraPlayerOptionsViewManager.h"
+#include "player/AstraPlayerPromptViewManager.h"
+#include "player/AstraSeekBarViewManager.h"
 #include "press/AstraPressTargetViewManager.h"
 #include "rail/AstraRailViewManager.h"
 #include "stage/AstraStageViewManager.h"
@@ -44,6 +50,30 @@ apmf::Ptr<IViewManager> ViewManagerFactory::makeViewManager(
   if (name == "AstraKeyPace") {
     return apmf::Ptr<AstraKeyPaceViewManager>::Make(viewModule,
                                                     graphicsModule);
+  }
+  if (name == "AstraPlayerChrome") {
+    return apmf::Ptr<AstraPlayerChromeViewManager>::Make(viewModule,
+                                                         graphicsModule);
+  }
+  if (name == "AstraPlayerButtons") {
+    return apmf::Ptr<AstraPlayerButtonsViewManager>::Make(viewModule,
+                                                          graphicsModule);
+  }
+  if (name == "AstraPlayerChapters") {
+    return apmf::Ptr<AstraPlayerChaptersViewManager>::Make(viewModule,
+                                                           graphicsModule);
+  }
+  if (name == "AstraSeekBar") {
+    return apmf::Ptr<AstraSeekBarViewManager>::Make(viewModule,
+                                                    graphicsModule);
+  }
+  if (name == "AstraPlayerOptions") {
+    return apmf::Ptr<AstraPlayerOptionsViewManager>::Make(viewModule,
+                                                          graphicsModule);
+  }
+  if (name == "AstraPlayerPrompt") {
+    return apmf::Ptr<AstraPlayerPromptViewManager>::Make(viewModule,
+                                                         graphicsModule);
   }
   throw apmf::InvalidArgumentError("Unknown Astra native component");
 }

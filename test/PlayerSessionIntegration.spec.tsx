@@ -1,7 +1,8 @@
+import {t} from '../src/i18n';
 import React from 'react';
 import {StyleSheet} from 'react-native';
 import {getTrickplayInfo} from '../src/services/jellyfin/trickplay';
-import {render, act, fireEvent} from '@testing-library/react-native';
+import {render, act} from '@testing-library/react-native';
 import {
   releaseFreedMemory,
   startVideoEngagement,
@@ -153,7 +154,6 @@ jest.mock('../src/w3cmedia/shakaplayer/ShakaPlayer', () => ({
 
 import {
   PlayerScreen,
-  PlaybackSettingsOverlay,
   ExternalSubtitleOverlay,
 } from '../src/screens/PlayerScreen';
 import {getSleepTimer, setSleepTimer} from '../src/services/sleepTimer';
@@ -186,6 +186,35 @@ const stream: any = {
   runTimeTicks: item.runTimeTicks,
   qualityOptions: [],
 };
+// The overlay is drawn by native views, which the mock renders as plain
+// hosts; tell them apart by the props only each one carries.
+const hostWith = (view: ReturnType<typeof mount>, prop: string) =>
+  view.queryAllByTestId('native-host').find((h) => prop in h.props);
+const seekHost = (view: ReturnType<typeof mount>) =>
+  hostWith(view, 'targetLabel');
+const controlsShown = (view: ReturnType<typeof mount>) =>
+  hostWith(view, 'showBottom')?.props.showBottom === true;
+// The prompt on screen, by the kind the native prompt view was given.
+const promptKind = (view: ReturnType<typeof mount>) => {
+  const model = hostWith(view, 'progressMs')?.props.model;
+  return typeof model === 'string' && model !== ''
+    ? model.split('\u001f')[0]
+    : null;
+};
+const previewText = (view: ReturnType<typeof mount>) => {
+  const bar = seekHost(view);
+  return bar ? `${bar.props.stepLabel} ${bar.props.targetLabel}` : '';
+};
+
+// A remote press, spaced past the 350 ms same-key dedupe.
+const tap = async (eventType: string) => {
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  await act(async () => {
+    mockRemote({eventType, eventKeyAction: 0});
+    await flush();
+  });
+};
+
 const flush = async () => {
   for (let n = 0; n < 30; n++) {
     await Promise.resolve();
@@ -245,12 +274,8 @@ describe('PlayerScreen native session integration', () => {
         await press('right_down');
       }
       expect(video.currentTime).toBe(100);
-      expect(view.getByTestId('player-seek-preview').props.children).toContain(
-        '60s steps',
-      );
-      expect(view.getByTestId('player-seek-preview').props.children).toContain(
-        '11:50',
-      );
+      expect(previewText(view)).toContain('+60 s');
+      expect(previewText(view)).toContain('11:50');
       expect(getStreamUrl).toHaveBeenCalledTimes(1);
       await press('right_up');
       await advance();
@@ -267,9 +292,7 @@ describe('PlayerScreen native session integration', () => {
         await advance(100);
       }
       expect(video.currentTime).toBe(100);
-      expect(view.getByTestId('player-seek-preview').props.children).toContain(
-        '4:10',
-      );
+      expect(previewText(view)).toContain('4:10');
       await advance();
       expect((getStreamUrl as jest.Mock).mock.calls[1][4]).toBe(250 * 10000000);
       await dispose(view);
@@ -286,15 +309,11 @@ describe('PlayerScreen native session integration', () => {
           await advance(100);
         }
       }
-      expect(view.getByTestId('player-seek-preview').props.children).toContain(
-        '30s steps',
-      );
+      expect(previewText(view)).toContain('+30 s');
       await act(async () => {
         await handler.handleRewind();
       });
-      expect(view.getByTestId('player-seek-preview').props.children).toContain(
-        '10s steps',
-      );
+      expect(previewText(view)).toContain('10 s');
       await press('skip_backward_up');
       await press('back');
       await advance();
@@ -311,9 +330,7 @@ describe('PlayerScreen native session integration', () => {
       await press('right');
       await press('left');
       expect(video.currentTime).toBe(100);
-      expect(view.getByTestId('player-seek-preview').props.children).toContain(
-        '1:50',
-      );
+      expect(previewText(view)).toContain('1:50');
       await advance();
       expect(video.currentTime).toBe(110);
       expect(getStreamUrl).toHaveBeenCalledTimes(1);
@@ -332,7 +349,7 @@ describe('PlayerScreen native session integration', () => {
       await press('right');
       await advance();
       expect(video.currentTime).toBe(110);
-      expect(view.queryByTestId('player-seek-thumbnail')).toBeNull();
+      expect(seekHost(view)?.props.thumbUrl ?? '').toBe('');
       await act(async () => {
         video.emit('seeked');
         await flush();
@@ -352,9 +369,7 @@ describe('PlayerScreen native session integration', () => {
       await act(async () => {
         await handler.handleRewind();
       });
-      expect(view.getByTestId('player-seek-preview').props.children).toContain(
-        '1:50',
-      );
+      expect(previewText(view)).toContain('1:50');
       await advance();
       expect(video.currentTime).toBe(110);
       await act(async () => {
@@ -390,9 +405,7 @@ describe('PlayerScreen native session integration', () => {
         video.currentTime = 100;
         video.emit('timeupdate');
       });
-      expect(view.getByTestId('player-seek-preview').props.children).toContain(
-        '1:50',
-      );
+      expect(previewText(view)).toContain('1:50');
       await press('right');
       await press('right');
       await advance();
@@ -419,9 +432,7 @@ describe('PlayerScreen native session integration', () => {
       await press('right');
       await advance();
       expect(video.currentTime).toBe(10);
-      expect(view.getByTestId('player-seek-preview').props.children).toContain(
-        '10:10',
-      );
+      expect(previewText(view)).toContain('10:10');
       await act(async () => {
         video.emit('seeked');
         await flush();
@@ -764,7 +775,7 @@ describe('PlayerScreen native session integration', () => {
     const view = mount();
     await start(view);
     expect(mockVideos[0].play).toHaveBeenCalled();
-    expect(view.queryByTestId('player-startup-state')).toBeNull();
+    expect(promptKind(view)).not.toBe('startupError');
     await act(async () => {
       view.unmount();
       await flush();
@@ -807,7 +818,7 @@ describe('PlayerScreen native session integration', () => {
       await flush();
     });
     expect(mockVideos).toHaveLength(2);
-    expect(view.queryByTestId('player-end-prompt')).toBeNull();
+    expect(promptKind(view)).not.toBe('upNext');
     await act(async () => {
       view.unmount();
       await flush();
@@ -832,25 +843,48 @@ describe('PlayerScreen native session integration', () => {
     await act(async () => {
       mockRemote({eventType: 'menu'});
     });
-    await act(async () => {
-      await view
-        .UNSAFE_getByType(PlaybackSettingsOverlay)
-        .props.onSelectSubtitle(track);
-    });
+    // Menu opens on Audio; Right moves to Subtitles, Down to the track.
+    await tap('right');
+    await tap('down');
+    await tap('select');
     expect((getStreamUrl as jest.Mock).mock.calls[1][5].forceTranscode).toBe(
       true,
     );
     await act(async () => {
+      // A real remote releases the first press before the second.
+      mockRemote({eventType: 'menu', eventKeyAction: 1});
       mockRemote({eventType: 'context_menu'});
     });
-    await act(async () => {
-      await view
-        .UNSAFE_getByType(PlaybackSettingsOverlay)
-        .props.onSelectSubtitle(null);
-    });
+    // The pop-up reopens on the selected track; Up moves to Off.
+    await tap('right');
+    await tap('up');
+    await tap('select');
     expect((getStreamUrl as jest.Mock).mock.calls[2][5].forceTranscode).toBe(
       false,
     );
+    await act(async () => {
+      view.unmount();
+      await flush();
+    });
+  });
+
+  it('moves focus from the seek bar to Play/Pause on Down', async () => {
+    const view = mount();
+    await start(view);
+    const press = async (eventType: string) => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      await act(async () => {
+        mockRemote({eventType, eventKeyAction: 0});
+        mockRemote({eventType, eventKeyAction: 1});
+        await flush();
+      });
+    };
+    await press('up');
+    expect(controlsShown(view)).toBe(true);
+    const buttonsHost = () => hostWith(view, 'seekStepSec');
+    expect(buttonsHost()?.props.focusIndex).toBe(-1);
+    await press('down');
+    expect(buttonsHost()?.props.focusIndex).toBeGreaterThanOrEqual(0);
     await act(async () => {
       view.unmount();
       await flush();
@@ -879,11 +913,9 @@ describe('PlayerScreen native session integration', () => {
     await act(async () => {
       mockRemote({eventType: 'menu'});
     });
-    await act(async () => {
-      await view
-        .UNSAFE_getByType(PlaybackSettingsOverlay)
-        .props.onSelectSubtitle(track);
-    });
+    await tap('right');
+    await tap('down');
+    await tap('select');
     expect((getStreamUrl as jest.Mock).mock.calls).toHaveLength(
       callsAfterStart,
     );
@@ -993,11 +1025,10 @@ describe('PlayerScreen native session integration', () => {
     // than 350 ms apart collapse into one, so each waits that out.
     for (let press = 0; press < 4 && !onBack.mock.calls.length; press += 1) {
       await new Promise((resolve) => setTimeout(resolve, 400));
-      if (view.queryByTestId('player-exit-leave')) {
-        await act(async () => {
-          fireEvent.press(view.getByTestId('player-exit-leave'));
-          await flush();
-        });
+      if (promptKind(view) === 'exitConfirm') {
+        // Stay is first; Right then Select leaves.
+        await tap('right');
+        await tap('select');
         break;
       }
       await act(async () => {
@@ -1069,22 +1100,29 @@ describe('PlayerScreen native session integration', () => {
         jest.advanceTimersByTime(3000);
         await flush();
       });
-      expect(view.getByTestId('connection-notice')).toBeTruthy();
+      expect(promptKind(view)).toBe('connectionLost');
       expect(video.paused).toBe(true);
 
       mockNetRefresh.mockResolvedValueOnce({isConnected: false});
       await act(async () => {
-        fireEvent.press(view.getByTestId('connection-retry'));
+        mockRemote({eventType: 'select', eventKeyAction: 0});
+        mockRemote({eventType: 'select', eventKeyAction: 1});
         await flush();
       });
-      expect(view.getByTestId('connection-still-offline')).toBeTruthy();
+      expect(hostWith(view, 'progressMs')?.props.model).toContain(
+        t('connection.stillOffline'),
+      );
       expect(getStreamUrl).toHaveBeenCalledTimes(1);
 
       await act(async () => {
-        fireEvent.press(view.getByTestId('connection-retry'));
+        // Past the 350 ms same-key dedupe.
+        const later = Date.now() + 400;
+        jest.spyOn(Date, 'now').mockReturnValue(later);
+        mockRemote({eventType: 'select', eventKeyAction: 0});
         await flush();
+        (Date.now as jest.Mock).mockRestore();
       });
-      expect(view.queryByTestId('connection-notice')).toBeNull();
+      expect(promptKind(view)).not.toBe('connectionLost');
       expect(getStreamUrl).toHaveBeenCalledTimes(2);
       expect((getStreamUrl as jest.Mock).mock.calls[1][4]).toBe(300 * 10000000);
       await act(async () => {
@@ -1269,7 +1307,7 @@ describe('PlayerScreen native session integration', () => {
             view.getByTestId('player-external-subtitle').props.style,
           ).bottom;
           await advance();
-          expect(view.queryByTestId('player-controls-overlay')).toBeNull();
+          expect(controlsShown(view)).toBe(false);
           expect(view.getByText('First subtitle')).toBeTruthy();
           expect(
             StyleSheet.flatten(
@@ -1281,7 +1319,7 @@ describe('PlayerScreen native session integration', () => {
             mockVideos[0].emit('timeupdate');
           });
           expect(view.getByText('Next subtitle')).toBeTruthy();
-          expect(view.queryByTestId('player-controls-overlay')).toBeNull();
+          expect(controlsShown(view)).toBe(false);
         } finally {
           await dispose(view);
           global.fetch = previousFetch;
@@ -1293,17 +1331,17 @@ describe('PlayerScreen native session integration', () => {
       const view = mount();
       await start(view);
       await advance();
-      expect(view.queryByTestId('player-controls-overlay')).toBeNull();
+      expect(controlsShown(view)).toBe(false);
       await act(async () => {
         mockVideos[0].pause();
       });
       await advance(6000);
-      expect(view.getByTestId('player-controls-overlay')).toBeTruthy();
+      expect(controlsShown(view)).toBe(true);
       await act(async () => {
         mockVideos[0].play();
       });
       await advance();
-      expect(view.queryByTestId('player-controls-overlay')).toBeNull();
+      expect(controlsShown(view)).toBe(false);
       await dispose(view);
     });
 
@@ -1317,7 +1355,7 @@ describe('PlayerScreen native session integration', () => {
           mockVideos[0].emit(event);
         });
         await advance(6000);
-        expect(view.getByTestId('player-controls-overlay')).toBeTruthy();
+        expect(controlsShown(view)).toBe(true);
         for (let seconds = 1; seconds <= 5; seconds++) {
           await act(async () => {
             mockVideos[0].currentTime = seconds;
@@ -1325,7 +1363,7 @@ describe('PlayerScreen native session integration', () => {
           });
           await advance(1000);
         }
-        expect(view.queryByTestId('player-controls-overlay')).toBeNull();
+        expect(controlsShown(view)).toBe(false);
         await dispose(view);
       },
     );
@@ -1336,7 +1374,7 @@ describe('PlayerScreen native session integration', () => {
       // No pause event: the getter alone is stale, playback is still active.
       mockVideos[0].paused = true;
       await advance();
-      expect(view.queryByTestId('player-controls-overlay')).toBeNull();
+      expect(controlsShown(view)).toBe(false);
       await dispose(view);
     });
 
@@ -1347,12 +1385,12 @@ describe('PlayerScreen native session integration', () => {
         mockRemote({eventType: 'menu'});
       });
       await advance(6000);
-      expect(view.getByTestId('player-controls-overlay')).toBeTruthy();
+      expect(controlsShown(view)).toBe(true);
       await act(async () => {
         mockRemote({eventType: 'back'});
       });
       await advance();
-      expect(view.queryByTestId('player-controls-overlay')).toBeNull();
+      expect(controlsShown(view)).toBe(false);
       await dispose(view);
     });
   });
@@ -1384,7 +1422,7 @@ describe('PlayerScreen native session integration', () => {
 
       expect(video.paused).toBe(true);
       expect(reportPlaybackStopped).toHaveBeenCalledTimes(1);
-      expect(view.getByTestId('player-sleep-notice')).toBeTruthy();
+      expect(promptKind(view)).toBe('sleeping');
       expect(getSleepTimer()).toBeNull();
       // The frozen test clock reads as a stall, so a recovery load is under
       // way when the timer runs out. It must land paused and unreported.
@@ -1399,7 +1437,7 @@ describe('PlayerScreen native session integration', () => {
         await flush();
       });
       await settle();
-      expect(view.queryByTestId('player-sleep-notice')).toBeNull();
+      expect(promptKind(view)).not.toBe('sleeping');
       expect(getStreamUrl).toHaveBeenCalledTimes(loads + 1);
       expect((getStreamUrl as jest.Mock).mock.calls[loads][4]).toBe(
         600 * 10000000,
@@ -1427,7 +1465,7 @@ describe('PlayerScreen native session integration', () => {
         await flush();
       });
       await settle();
-      expect(view.queryByTestId('player-sleep-notice')).toBeNull();
+      expect(promptKind(view)).not.toBe('sleeping');
       expect(getStreamUrl).toHaveBeenCalledTimes(loads + 1);
       await act(async () => {
         view.unmount();
@@ -1444,7 +1482,7 @@ describe('PlayerScreen native session integration', () => {
         mockVideos[0].emit('ended');
         await flush();
       });
-      expect(view.getByTestId('player-sleep-notice')).toBeTruthy();
+      expect(promptKind(view)).toBe('sleeping');
       expect(getSleepTimer()).toBeNull();
       await act(async () => {
         view.unmount();
@@ -1463,7 +1501,7 @@ describe('PlayerScreen native session integration', () => {
       });
       // No `ended` arrives; two checks with no progress are enough.
       await settle(6000);
-      expect(view.getByTestId('player-sleep-notice')).toBeTruthy();
+      expect(promptKind(view)).toBe('sleeping');
       expect(getSleepTimer()).toBeNull();
       expect(mockVideos).toHaveLength(1);
       await act(async () => {
@@ -1482,7 +1520,7 @@ describe('PlayerScreen native session integration', () => {
         video.emit('timeupdate');
       });
       await settle(40_000);
-      expect(view.getByTestId('player-sleep-notice')).toBeTruthy();
+      expect(promptKind(view)).toBe('sleeping');
       expect(mockVideos).toHaveLength(1);
       await act(async () => {
         view.unmount();
@@ -1494,11 +1532,11 @@ describe('PlayerScreen native session integration', () => {
       (getStreamUrl as jest.Mock).mockRejectedValueOnce(new Error('offline'));
       const view = mount();
       await start(view);
-      expect(view.getByTestId('player-startup-state')).toBeTruthy();
+      expect(promptKind(view)).toBe('startupError');
       // The failed session released its media, so there is no video to pause.
       await act(async () => setSleepTimer(15));
       await settle(15 * 60_000);
-      expect(view.getByTestId('player-sleep-notice')).toBeTruthy();
+      expect(promptKind(view)).toBe('sleeping');
       const loads = (getStreamUrl as jest.Mock).mock.calls.length;
 
       await act(async () => {
@@ -1506,7 +1544,7 @@ describe('PlayerScreen native session integration', () => {
         await flush();
       });
       await settle();
-      expect(view.queryByTestId('player-sleep-notice')).toBeNull();
+      expect(promptKind(view)).not.toBe('sleeping');
       expect(getStreamUrl).toHaveBeenCalledTimes(loads + 1);
       await act(async () => {
         view.unmount();
@@ -1548,14 +1586,14 @@ describe('PlayerScreen startup error keys', () => {
       />,
     );
     await start(view);
-    expect(view.getByTestId('player-startup-state')).toBeTruthy();
+    expect(promptKind(view)).toBe('startupError');
 
     await act(async () => {
       mockRemote({eventType: 'back'});
       await flush();
     });
     expect(onBack).toHaveBeenCalledTimes(1);
-    expect(view.queryByTestId('player-exit-confirm')).toBeNull();
+    expect(promptKind(view)).not.toBe('exitConfirm');
     await act(async () => {
       view.unmount();
       await flush();
@@ -1638,7 +1676,8 @@ describe('PlayerScreen next episode', () => {
       video.emit('ended');
       await flush();
     });
-    expect(view.getByTestId('player-up-next-play')).toBeTruthy();
+    expect(promptKind(view)).toBe('upNext');
+    expect(hostWith(view, 'progressMs')?.props.progressMs).toBeGreaterThan(0);
     expect(reportPlaybackStopped).toHaveBeenCalledTimes(1);
 
     // Vega fires `ended` twice, and the stall check keeps running: neither
@@ -1708,26 +1747,19 @@ describe('PlayerScreen next episode', () => {
     await settle(400);
   };
 
-  it('plays the next episode with Down once the controls are up', async () => {
+  it('no longer plays the next episode with Down', async () => {
+    // Next episode is a button on the new controls; Down only moves focus.
     const onPlayNext = jest.fn();
     const view = mountEpisode(onPlayNext);
     await start(view);
     await settle();
-    // Let the controls hide, so the first Down only brings them back.
     await settle(10_000);
-    expect(view.queryByTestId('player-next-episode-hint')).toBeNull();
 
     await press('down');
-    expect(onPlayNext).not.toHaveBeenCalled();
-    expect(view.getByTestId('player-next-episode-hint')).toBeTruthy();
-
+    await press('down');
     await press('down');
     await settle();
-    expect(onPlayNext).toHaveBeenCalledTimes(1);
-    expect(onPlayNext).toHaveBeenCalledWith(
-      expect.objectContaining({id: 'ep-2'}),
-      {automatic: false},
-    );
+    expect(onPlayNext).not.toHaveBeenCalled();
     await act(async () => {
       view.unmount();
       await flush();
@@ -1771,11 +1803,16 @@ describe('PlayerScreen next episode', () => {
       mockVideos[0].emit('ended');
       await flush();
     });
-    expect(view.getByTestId('player-continue-watching')).toBeTruthy();
+    expect(promptKind(view)).toBe('upNext');
+    // Asking, not counting down: no draining line.
+    expect(hostWith(view, 'progressMs')?.props.progressMs).toBe(0);
     await settle(60_000);
     expect(onPlayNext).not.toHaveBeenCalled();
 
-    fireEvent.press(view.getByTestId('player-continue-watching'));
+    await act(async () => {
+      mockRemote({eventType: 'select', eventKeyAction: 0});
+      await flush();
+    });
     await settle();
     expect(onPlayNext).toHaveBeenCalledTimes(1);
     expect(onPlayNext).toHaveBeenCalledWith(

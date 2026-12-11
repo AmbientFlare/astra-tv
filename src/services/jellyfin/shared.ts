@@ -140,7 +140,11 @@ export const mapItem = (
     BackdropImageTags?: string[];
     PrimaryImageAspectRatio?: number;
     ChildCount?: number;
-    Chapters?: Array<{Name?: string; StartPositionTicks?: number}>;
+    Chapters?: Array<{
+      Name?: string;
+      StartPositionTicks?: number;
+      ImageTag?: string;
+    }>;
     IsFolder?: boolean;
     LocationType?: string;
     ProviderIds?: Record<string, string>;
@@ -208,6 +212,7 @@ export const mapItem = (
   chapters: item.Chapters?.map((chapter, index) => ({
     name: chapter.Name ?? `Chapter ${index + 1}`,
     startPositionTicks: chapter.StartPositionTicks ?? 0,
+    imageTag: chapter.ImageTag,
   })),
   imageUrl: cardImageUrl(baseUrl, accessToken, item, imageType),
   primaryImageAspectRatio: item.PrimaryImageAspectRatio,

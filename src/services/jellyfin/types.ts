@@ -160,6 +160,8 @@ export interface JellyfinMediaStream {
 export interface JellyfinChapter {
   name: string;
   startPositionTicks: number;
+  /** Set when the server has a still for the chapter. */
+  imageTag?: string;
 }
 
 /** A timed range the server marks inside an item, such as its credits. */

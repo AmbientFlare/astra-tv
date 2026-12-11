@@ -245,7 +245,11 @@ describe('PlayerScreen start order', () => {
     await finish(started);
     expect(mockVideos[0].setSurfaceHandle).toHaveBeenCalledWith('surface');
     expect(reportPlaybackStart).toHaveBeenCalledTimes(1);
-    expect(view.queryByTestId('player-startup-retry')).toBeNull();
+    expect(
+      view
+        .queryAllByTestId('native-host')
+        .some((h) => String(h.props.model ?? '').startsWith('startupError')),
+    ).toBe(false);
     view.unmount();
   });
 

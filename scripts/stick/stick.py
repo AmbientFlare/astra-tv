@@ -262,8 +262,9 @@ class Stick:
     def screen_text(self, name: str) -> str:
         """Everything readable on screen, as one line of single-spaced words.
 
-        The whole screen is read once, then its centre again on its own: a
-        prompt drawn over dimmed video is often missed in the full-screen pass.
+        The whole screen is read once, then its centre and the Home hero's
+        button again on their own: a prompt drawn over dimmed video, or the
+        hero button over a busy backdrop, is often missed in the full pass.
         """
         image = self.shot(name)
         width, height = image.size
@@ -277,7 +278,16 @@ class Stick:
                 centre.resize((centre.width // 2, centre.height // 2))
             )
         )
-        return ' '.join((_ocr(full, psm=11) + ' ' + _ocr(centre, psm=6)).split())
+        # The Home hero's button: dark text on a white pill over a busy
+        # backdrop, which the full-screen pass misses on some backdrops.
+        hero = ImageOps.grayscale(image.crop(
+            (int(0.08 * width), int(0.5 * height),
+             int(0.45 * width), int(0.66 * height))
+        ))
+        return ' '.join(
+            (_ocr(full, psm=11) + ' ' + _ocr(centre, psm=6) + ' '
+             + _ocr(hero, psm=6)).split()
+        )
 
     def screen_text_left(self, name: str) -> str:
         """OCR the left third, where the expanded Home rail is drawn."""

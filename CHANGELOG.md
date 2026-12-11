@@ -14,6 +14,7 @@ in [CONTRIBUTORS.md](CONTRIBUTORS.md).
   On Now and Guide show separate loading, error and empty states.
 - Shuffle checks the library for playable titles when the first random batch is empty.
 - Repeat shuffle continues when the first batch after a restart only contains the previous title.
+- Player menus and prompts block transport keys and cancel pending hold actions.
 
 ## 1.7.1 - 2026-12-04
 
