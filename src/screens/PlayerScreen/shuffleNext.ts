@@ -53,6 +53,14 @@ export const nextInShuffle = async ({
     if (fresh.length === 0 && repeat) {
       source.restart();
       fresh = await source.next();
+      // A restarted first batch can contain only the title that just ended.
+      // Keep that title deferred while drawing again; an empty following
+      // batch means it is the only playable title, so the shuffle must stop.
+      if (fresh.length > 0 && fresh.every((id) => id === itemId)) {
+        const deferred = fresh;
+        fresh = await source.next();
+        fresh = [...fresh, ...deferred];
+      }
     }
   } else if (repeat) {
     fresh = shuffled(order, rand);
