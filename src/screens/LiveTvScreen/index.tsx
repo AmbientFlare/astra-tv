@@ -291,6 +291,43 @@ export const LiveTvScreen = ({
     [channels, withNext],
   );
 
+  // Refresh expired listings at most once per clock tick, even if the server
+  // still returns the old programme. Keep the previous page while loading.
+  const expired =
+    view === 'onNow' &&
+    (filter === 'all'
+      ? recommended.some((program) => program.endTime <= now)
+      : channels.some(
+          (channel) => channel.current && channel.current.endTime <= now,
+        ));
+  const loadedCount = channels.length;
+  useEffect(() => {
+    if (!expired) return;
+    let active = true;
+    const token = requestToken.current;
+    const refresh = async () => {
+      if (filter === 'all') {
+        const programs = await getOnNowPrograms(session);
+        if (active) setOnNowPrograms(orderOnNow(programs));
+      } else {
+        const page = await getLiveTvChannels(session, {
+          filter,
+          limit: loadedCount,
+        });
+        if (!active || token !== requestToken.current) return;
+        setChannels(page.items);
+        setTotalCount(page.totalCount);
+        loadNextPrograms(page.items, token);
+      }
+    };
+    refresh().catch(() => {
+      // A transient failure can retry on the next tick.
+    });
+    return () => {
+      active = false;
+    };
+  }, [expired, filter, loadedCount, loadNextPrograms, now, session]);
+
   const selectChannel = useCallback(
     (channel: LiveTvChannel) => {
       rememberedChannelId = channel.id;
@@ -306,13 +343,19 @@ export const LiveTvScreen = ({
   const onNowPrograms = useMemo(
     () =>
       filter === 'all'
-        ? recommended
+        ? recommended.filter((program) => program.endTime > now)
         : orderOnNow(
-            channels.flatMap((channel) =>
-              channel.current ? [{...channel.current, channel}] : [],
-            ),
+            channelsWithNext.flatMap((channel) => {
+              const {current, next} = nowAndNext(channel, now);
+              if (!current || current.endTime <= now) return [];
+              const tuned =
+                current === channel.current
+                  ? channel
+                  : {...channel, current, next};
+              return [{...current, channel: tuned}];
+            }),
           ),
-    [channels, filter, recommended],
+    [channelsWithNext, filter, now, recommended],
   );
   const recommendationsVisible = view === 'onNow' && filter === 'all';
   const loading = recommendationsVisible ? onNowLoading : isLoading;
