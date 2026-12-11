@@ -12,6 +12,8 @@ import type {JellyfinChapter, JellyfinMediaItem} from '../jellyfin';
  * their own.
  */
 export const DEFAULT_STILL_WATCHING_AFTER = 3;
+/** Minutes a shuffle plays unattended before it asks, when nothing is set. */
+export const DEFAULT_SHUFFLE_STILL_WATCHING_MINUTES = 240;
 
 export interface TimedSegment {
   endTicks: number;
@@ -162,7 +164,8 @@ export type EndOfPlaybackAction =
  * they are part of a shuffle. An episode -- or any shuffled title -- with a
  * next one counts down while autoplay is on, until
  * `stillWatchingAfterEpisodes` have played in a row; then it asks. 0 never
- * asks.
+ * asks. A shuffle goes straight on instead, and asks once it has played
+ * unattended for `shuffleStillWatchingAfterMinutes` (0 never).
  */
 export const decideEndOfPlayback = ({
   autoplayEnabled,
@@ -171,6 +174,8 @@ export const decideEndOfPlayback = ({
   itemType,
   shuffled = false,
   stillWatchingAfterEpisodes = DEFAULT_STILL_WATCHING_AFTER,
+  shuffleStillWatchingAfterMinutes = DEFAULT_SHUFFLE_STILL_WATCHING_MINUTES,
+  unattendedMinutes = 0,
 }: {
   autoplayEnabled: boolean;
   consecutiveAutoAdvances: number;
@@ -179,9 +184,22 @@ export const decideEndOfPlayback = ({
   /** Playing a shuffled order, whose next title may be any type. */
   shuffled?: boolean;
   stillWatchingAfterEpisodes?: number;
+  shuffleStillWatchingAfterMinutes?: number;
+  /** How long titles have played since the viewer last chose one. */
+  unattendedMinutes?: number;
 }): EndOfPlaybackAction => {
   if ((itemType !== 'Episode' && !shuffled) || !hasNextEpisode) {
     return 'finished';
+  }
+  // A shuffle is the viewer asking for one title after another, so it goes
+  // straight on, whatever the next-episode autoplay setting says. It can be
+  // music videos on screens all night, so it asks after a stretch of time
+  // rather than a few titles.
+  if (shuffled) {
+    return shuffleStillWatchingAfterMinutes > 0 &&
+      unattendedMinutes >= shuffleStillWatchingAfterMinutes
+      ? 'confirm'
+      : 'advance';
   }
   const stillWatching =
     stillWatchingAfterEpisodes <= 0 ||
@@ -189,17 +207,24 @@ export const decideEndOfPlayback = ({
   if (!stillWatching) {
     return 'confirm';
   }
-  // A shuffle is the viewer asking for one title after another, so it goes
-  // straight on, whatever the next-episode autoplay setting says.
-  if (shuffled) {
-    return 'advance';
-  }
   return autoplayEnabled ? 'countdown' : 'confirm';
 };
 
 /** The count the next player entry starts with after an advance. */
 export const nextAutoAdvanceCount = (current: number, automatic: boolean) =>
   automatic ? Math.max(0, current) + 1 : 0;
+
+/**
+ * When the viewer last chose to play, carried across automatic hand-offs;
+ * a title the viewer chose starts a new stretch.
+ */
+export const nextUnattendedSince = (
+  sinceMs: number,
+  automatic: boolean,
+): number | undefined => (automatic ? sinceMs : undefined);
+
+export const unattendedMinutesSince = (sinceMs: number, nowMs: number) =>
+  Math.max(0, nowMs - sinceMs) / 60_000;
 
 export interface Countdown {
   cancel: () => void;

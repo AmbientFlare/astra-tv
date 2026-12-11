@@ -35,5 +35,6 @@ export type SettingsRoute =
   | {route: 'autoplay'}
   | {route: 'autoplayCountdown'}
   | {route: 'stillWatching'}
+  | {route: 'shuffleStillWatching'}
   | {route: 'seekDuration'}
   | {route: 'skipIntro'};

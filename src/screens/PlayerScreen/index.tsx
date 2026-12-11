@@ -101,6 +101,8 @@ import {
   decideEndOfPlayback,
   findCreditsWindow,
   isInsideWindow,
+  nextUnattendedSince,
+  unattendedMinutesSince,
 } from '../../services/episodePlayback';
 import {audioPlayback} from '../../services/audioPlayer';
 import {
@@ -205,6 +207,11 @@ interface PlayerScreenProps {
    * the viewer chose it; the navigator supplies the count on an advance.
    */
   consecutiveAutoAdvances?: number;
+  /**
+   * When the viewer last chose to play, if titles have played on by
+   * themselves since; a shuffle asks if still watching after a set time.
+   */
+  unattendedSinceMs?: number;
   item: JellyfinMediaItem;
   /**
    * The channel list a live channel was chosen from. Up and Down move
@@ -229,7 +236,11 @@ interface PlayerScreenProps {
    */
   onPlayNext?: (
     item: JellyfinMediaItem,
-    options: {automatic: boolean; shuffleIds?: string[]},
+    options: {
+      automatic: boolean;
+      shuffleIds?: string[];
+      unattendedSinceMs?: number;
+    },
   ) => void;
   /** A shuffled play order; the next episode is the id after this one. */
   shuffleIds?: string[];
@@ -245,6 +256,7 @@ export const PlayerScreen = ({
   accessToken,
   audioStreamIndex,
   consecutiveAutoAdvances = 0,
+  unattendedSinceMs,
   item,
   liveChannels,
   mediaSourceId,
@@ -371,8 +383,12 @@ export const PlayerScreen = ({
       | 'nextEpisodeCountdownSeconds'
       | 'skipIntroCredits'
       | 'stillWatchingAfterEpisodes'
+      | 'shuffleStillWatchingAfterMinutes'
     >
   >(defaultUserPreferences);
+  // The stretch of unattended play this title belongs to began when the
+  // viewer last chose a title: this one, unless it came on by itself.
+  const unattendedSince = useRef(unattendedSinceMs ?? Date.now());
   // The only timer behind an unattended advance. Every exit path cancels it
   // through cancelCountdown so a late expiry can never navigate.
   const countdownRef = useRef<Countdown | null>(null);
@@ -1230,9 +1246,16 @@ export const PlayerScreen = ({
       }
       trace('handoff.navigate', 'replacing player');
       // A shuffle whose order changed passes the new one on.
+      const carriedSince = nextUnattendedSince(
+        unattendedSince.current,
+        automatic,
+      );
       onPlayNext(next, {
         automatic,
         ...(nextShuffleIds ? {shuffleIds: nextShuffleIds} : {}),
+        ...(carriedSince === undefined
+          ? {}
+          : {unattendedSinceMs: carriedSince}),
       });
     },
     [
@@ -1329,6 +1352,12 @@ export const PlayerScreen = ({
       shuffled: Boolean(shuffleIds),
       stillWatchingAfterEpisodes:
         episodePreferences.current.stillWatchingAfterEpisodes,
+      shuffleStillWatchingAfterMinutes:
+        episodePreferences.current.shuffleStillWatchingAfterMinutes,
+      unattendedMinutes: unattendedMinutesSince(
+        unattendedSince.current,
+        Date.now(),
+      ),
     });
     trace(
       'ended',

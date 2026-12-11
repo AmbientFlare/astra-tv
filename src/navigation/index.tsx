@@ -124,6 +124,8 @@ type RouteEntry =
       item: JellyfinMediaItem;
       /** Unattended episode advances that led here; see PlayerScreen. */
       consecutiveAutoAdvances?: number;
+      /** When the viewer last chose to play; see PlayerScreen. */
+      unattendedSinceMs?: number;
       /** Set when a SyncPlay group opened it; a new one remounts the player. */
       syncPlayNonce?: number;
       /** The list a live channel was picked from, for channel up/down. */
@@ -1303,6 +1305,7 @@ export const RootNavigator = () => {
       <PlayerScreen
         accessToken={serverProfile.accessToken}
         consecutiveAutoAdvances={autoAdvances}
+        unattendedSinceMs={current.unattendedSinceMs}
         item={current.item}
         liveChannels={current.liveChannels}
         mediaSourceId={current.mediaSourceId}
@@ -1325,7 +1328,7 @@ export const RootNavigator = () => {
         shuffleIds={current.shuffleIds}
         shuffleRepeat={current.shuffleRepeat}
         shuffleSource={current.shuffleSource}
-        onPlayNext={(next, {automatic, shuffleIds}) => {
+        onPlayNext={(next, {automatic, shuffleIds, unattendedSinceMs}) => {
           if (syncPlay.isInGroup()) {
             // Every member reaches the end at once; letting each one start
             // the next item would restart it for the group once per member.
@@ -1344,6 +1347,7 @@ export const RootNavigator = () => {
               autoAdvances,
               automatic,
             ),
+            unattendedSinceMs: automatic ? unattendedSinceMs : undefined,
           });
         }}
         serverUrl={serverProfile.serverUrl}

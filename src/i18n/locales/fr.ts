@@ -357,6 +357,11 @@ export const fr: Messages = {
   'settings.stillWatching': 'Demander si vous regardez encore',
   'settings.stillWatchingAfter': 'Après {count} épisodes',
   'settings.stillWatchingNever': 'Jamais',
+  'settings.shuffleStillWatching':
+    'Demander si vous regardez encore en lecture aléatoire',
+  'settings.shuffleStillWatchingHour': 'Après 1 heure',
+  'settings.shuffleStillWatchingHours': 'Après {count} heures',
+  'settings.shuffleStillWatchingNever': 'Jamais (lecture continue)',
   'settings.seekDuration': 'Pas de déplacement',
   'settings.hlsSegmentLength': 'Longueur des segments HLS',
   'settings.compatibilityMode': 'Mode de compatibilité {seconds} s',

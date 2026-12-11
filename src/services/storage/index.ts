@@ -96,6 +96,11 @@ export interface UserPreferences extends AppearancePrefs {
    * one the viewer started. 0 never asks.
    */
   stillWatchingAfterEpisodes: StillWatchingAfter;
+  /**
+   * Minutes a shuffle plays unattended before "Continue watching?". 0 never
+   * asks, for screens that play all night.
+   */
+  shuffleStillWatchingAfterMinutes: ShuffleStillWatchingAfter;
   preferredAudioLanguage: string;
   preferredSubtitleLanguage: string;
   seekDurationSeconds: 10 | 15 | 30 | 60;
@@ -179,6 +184,7 @@ export const defaultUserPreferences: UserPreferences = {
   nextEpisodeAutoplay: false,
   nextEpisodeCountdownSeconds: 15,
   stillWatchingAfterEpisodes: 3,
+  shuffleStillWatchingAfterMinutes: 240,
   preferredAudioLanguage: 'English',
   preferredSubtitleLanguage: 'English',
   seekDurationSeconds: 10,
@@ -407,6 +413,10 @@ export const setDisplayPreferences = async (
 
 export type StillWatchingAfter = 0 | 3 | 5 | 10;
 export const STILL_WATCHING_OPTIONS: StillWatchingAfter[] = [3, 5, 10, 0];
+export type ShuffleStillWatchingAfter = 0 | 60 | 120 | 240 | 480;
+export const SHUFFLE_STILL_WATCHING_OPTIONS: ShuffleStillWatchingAfter[] = [
+  60, 120, 240, 480, 0,
+];
 
 /** The top bar layout and Home header styles, retired with the top bar. */
 const RETIRED_PREFERENCES = ['navigationLayout', 'homeHeaderStyle'];
@@ -453,6 +463,11 @@ const parseUserPreferences = (
       )
         ? parsed.stillWatchingAfterEpisodes
         : defaultUserPreferences.stillWatchingAfterEpisodes,
+      shuffleStillWatchingAfterMinutes: SHUFFLE_STILL_WATCHING_OPTIONS.includes(
+        parsed.shuffleStillWatchingAfterMinutes,
+      )
+        ? parsed.shuffleStillWatchingAfterMinutes
+        : defaultUserPreferences.shuffleStillWatchingAfterMinutes,
     };
   } catch {
     return defaultUserPreferences;
