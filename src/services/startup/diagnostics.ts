@@ -8,12 +8,16 @@ import {
 } from '../mediaCapabilities/deliveryRoute';
 
 /**
- * Telemetry and crash reports, then the platform capability probes. App runs
- * this once the launch has drawn: the native parsing probe loads the whole
- * Shaka bundle, and none of it decides anything the first screen shows.
+ * Telemetry and crash reports, then the platform capability probes, which
+ * always run. App runs this once the launch has drawn: the native parsing
+ * probe loads the whole Shaka bundle, and none of it decides anything the
+ * first screen shows.
  */
 export const startDiagnostics = (): void => {
+  // The probes run for every viewer, telemetry on or off: the player reads
+  // their answers. Telemetry only decides whether they are also sent.
   void bootstrapTelemetry()
+    .catch(() => undefined)
     .then(async () => {
       // Observational only -- nothing branches on this. It answers whether
       // Vega's MSE takes MPEG-TS natively or whether Shaka is transmuxing
