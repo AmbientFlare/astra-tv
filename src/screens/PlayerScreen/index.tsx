@@ -1339,6 +1339,12 @@ export const PlayerScreen = ({
       setEndPrompt({kind: 'confirm'});
       return;
     }
+    if (action === 'advance') {
+      advanceToEpisode(nextEpisode, true).catch((error) => {
+        console.warn('[Astra] Unable to play the next title:', error);
+      });
+      return;
+    }
 
     cancelCountdown();
     countdownRef.current = createCountdown({

@@ -150,7 +150,12 @@ export const resolveNextEpisode = (
   return null;
 };
 
-export type EndOfPlaybackAction = 'finished' | 'countdown' | 'confirm';
+export type EndOfPlaybackAction =
+  | 'finished'
+  /** Straight into the next title, with no countdown: a shuffle. */
+  | 'advance'
+  | 'countdown'
+  | 'confirm';
 
 /**
  * What to show when a video reaches its end. Movies always finish, unless
@@ -178,14 +183,18 @@ export const decideEndOfPlayback = ({
   if ((itemType !== 'Episode' && !shuffled) || !hasNextEpisode) {
     return 'finished';
   }
-  if (!autoplayEnabled) {
+  const stillWatching =
+    stillWatchingAfterEpisodes <= 0 ||
+    consecutiveAutoAdvances < stillWatchingAfterEpisodes - 1;
+  if (!stillWatching) {
     return 'confirm';
   }
-
-  return stillWatchingAfterEpisodes <= 0 ||
-    consecutiveAutoAdvances < stillWatchingAfterEpisodes - 1
-    ? 'countdown'
-    : 'confirm';
+  // A shuffle is the viewer asking for one title after another, so it goes
+  // straight on, whatever the next-episode autoplay setting says.
+  if (shuffled) {
+    return 'advance';
+  }
+  return autoplayEnabled ? 'countdown' : 'confirm';
 };
 
 /** The count the next player entry starts with after an advance. */

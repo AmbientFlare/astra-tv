@@ -113,17 +113,21 @@ describe('library shuffle in the player', () => {
     },
   );
 
-  it('a shuffled title ends into the next one, not into the end', () => {
+  it('a shuffled title goes straight into the next one, with no countdown', () => {
     for (const itemType of ['Movie', 'MusicVideo', 'Video', 'Episode']) {
-      expect(
-        decideEndOfPlayback({
-          autoplayEnabled: true,
-          consecutiveAutoAdvances: 0,
-          hasNextEpisode: true,
-          itemType,
-          shuffled: true,
-        }),
-      ).toBe('countdown');
+      for (const autoplayEnabled of [true, false]) {
+        // Shuffle is the viewer asking for one title after another; the
+        // next-episode countdown setting is not theirs to wait through.
+        expect(
+          decideEndOfPlayback({
+            autoplayEnabled,
+            consecutiveAutoAdvances: 0,
+            hasNextEpisode: true,
+            itemType,
+            shuffled: true,
+          }),
+        ).toBe('advance');
+      }
     }
     // The still-watching limit is the same as for episodes.
     expect(
