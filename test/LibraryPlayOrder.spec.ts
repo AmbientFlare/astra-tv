@@ -110,9 +110,36 @@ describe('createPageSource', () => {
 
   it('returns [] at once when the screen had loaded everything', async () => {
     const fetchPage = jest.fn();
-    const source = createPageSource(fetchPage, {} as never, 0, null);
-    fetchPage.mockResolvedValueOnce(fakePage([], 0));
+    const source = createPageSource(fetchPage, {} as never, 3, null, [], 3);
     expect(await source.next()).toEqual([]);
+    expect(fetchPage).not.toHaveBeenCalled();
+  });
+
+  it('does not hand back a film already in the loaded order', async () => {
+    const fetchPage = jest
+      .fn()
+      .mockResolvedValueOnce(
+        fakePage([make('b', 'Movie'), make('c', 'Movie')], 10),
+      );
+    const source = createPageSource(fetchPage, {} as never, 2, null, [
+      'a',
+      'b',
+    ]);
+    expect(await source.next()).toEqual(['c']);
+  });
+
+  it('rejects when a read fails and retries the same page next time', async () => {
+    const cursors = {L1: {next: 5, total: 50}};
+    const fetchPage = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(fakePage([film(7)], 50));
+    const source = createPageSource(fetchPage, {} as never, 5, cursors);
+    await expect(source.next()).rejects.toThrow('offline');
+    expect(await source.next()).toEqual(['film-7']);
+    expect(fetchPage.mock.calls[1][0]).toEqual(fetchPage.mock.calls[0][0]);
+    expect(fetchPage.mock.calls[0][0]).toMatchObject({startIndex: 5});
+    expect(fetchPage.mock.calls[1][2]).toBe(cursors);
   });
 
   it('skips ids it already returned and keeps its own cursors', async () => {

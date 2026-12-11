@@ -55,11 +55,15 @@ export const createPageSource = (
   query: GetItemsOptions,
   startIndex: number,
   cursors: ScopeCursors | null,
+  loadedIds: string[] = [],
+  knownTotal = Infinity,
 ): ShuffleSource => {
   let position = startIndex;
-  let total = Infinity;
+  let total = knownTotal;
   let held = cursors;
-  const given = new Set<string>();
+  // Seeded with the loaded order: a page shifted by an insert on the server
+  // must not hand a film back that is already in it.
+  const given = new Set<string>(loadedIds);
   return {
     next: async () => {
       while (position < total) {
@@ -102,6 +106,7 @@ export const libraryPlayOrder = ({
   query,
   cursors,
   nextStart,
+  totalCount,
 }: {
   items: JellyfinMediaItem[];
   index: number;
@@ -111,13 +116,23 @@ export const libraryPlayOrder = ({
   cursors: ScopeCursors | null;
   /** Where the screen's own next page would start. */
   nextStart: number;
+  /** Size of the whole view, once the screen knows it. */
+  totalCount?: number;
 }): PlayOrder | undefined => {
   const picked = items[index];
   if (sort === 'random' || !picked || !isPlayableFilm(picked)) {
     return undefined;
   }
+  const ids = playOrderFrom(items, index);
   return {
-    ids: playOrderFrom(items, index),
-    source: createPageSource(fetchPage, query, nextStart, cursors),
+    ids,
+    source: createPageSource(
+      fetchPage,
+      query,
+      nextStart,
+      cursors,
+      ids,
+      totalCount,
+    ),
   };
 };

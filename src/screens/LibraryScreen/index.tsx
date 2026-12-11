@@ -227,6 +227,7 @@ export const LibraryScreen = ({
       },
       cursors: cursorsRef.current,
       nextStart: nextPageStartRef.current,
+      totalCount,
     });
 
   const posterMenu = usePosterMenu({
