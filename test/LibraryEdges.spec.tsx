@@ -223,10 +223,13 @@ describe('where the TV may move focus on its own', () => {
   const gridProps = {
     items: makeItems(0, 3),
     view: 'posters' as const,
-    focusedIndex: 0,
     gridRef: {current: null},
-    focusedCardRef: {current: null},
-    firstCardRef: {current: null},
+    cards: {
+      refFor: () => () => undefined,
+      focusedIndexRef: {current: 0},
+      focusedCardRef: {current: null},
+      firstCardRef: {current: null},
+    },
     onFocusCard: () => {},
     onPressCard: () => {},
     onMenuCard: () => {},

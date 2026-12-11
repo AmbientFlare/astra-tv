@@ -8,9 +8,23 @@ import React from 'react';
 import {act, render} from '@testing-library/react-native';
 import type {JellyfinMediaItem} from '../src/services/jellyfin';
 import {LibraryGrid} from '../src/screens/LibraryScreen/LibraryGrid';
+import {useCardNodes} from '../src/screens/LibraryScreen/useCardNodes';
+import {useLatestCallbacks} from '../src/hooks/useLatestCallbacks';
 
 const mockRenders = new Map<string, number>();
 const mockLatestProps = new Map<string, Record<string, any>>();
+let mockCardBuilds = 0;
+
+jest.mock('../src/screens/LibraryScreen/libraryCard', () => {
+  const actual = jest.requireActual('../src/screens/LibraryScreen/libraryCard');
+  return {
+    ...actual,
+    libraryCard: (...args: unknown[]) => {
+      mockCardBuilds += 1;
+      return actual.libraryCard(...args);
+    },
+  };
+});
 
 jest.mock('@amazon-devices/react-native-kepler', () => {
   const MockReact = require('react');
@@ -49,29 +63,35 @@ const Grid = (props: {
   onFocusCard: (item: JellyfinMediaItem, index: number) => void;
   onPressCard: (item: JellyfinMediaItem) => void;
   onMenuCard: (item: JellyfinMediaItem) => void;
-}) => (
-  <LibraryGrid
-    items={props.items ?? items}
-    view="posters"
-    gridRef={{current: null}}
-    focusedCardRef={refs.focused}
-    firstCardRef={refs.first}
-    onEndReached={() => undefined}
-    focusedIndex={props.focusedIndex}
-    onFocusCard={props.onFocusCard}
-    onPressCard={props.onPressCard}
-    onMenuCard={props.onMenuCard}
-  />
-);
-const refs = {focused: {current: null}, first: {current: null}};
+}) => {
+  const cards = useCardNodes(props.focusedIndex);
+  // The screen hands the grid handlers that keep their identity.
+  const handlers = useLatestCallbacks({
+    onFocusCard: props.onFocusCard,
+    onPressCard: props.onPressCard,
+    onMenuCard: props.onMenuCard,
+    onEndReached: () => undefined,
+  });
+  return (
+    <LibraryGrid
+      items={props.items ?? items}
+      view="posters"
+      gridRef={gridRef}
+      cards={cards}
+      {...handlers}
+    />
+  );
+};
+const gridRef = {current: null};
 
 describe('library grid redraws', () => {
   beforeEach(() => {
     mockRenders.clear();
     mockLatestProps.clear();
+    mockCardBuilds = 0;
   });
 
-  it('redraws only the cards whose focus changed when focus moves', () => {
+  it('draws nothing again when focus moves', () => {
     const screen = render(
       <Grid
         focusedIndex={0}
@@ -82,6 +102,7 @@ describe('library grid redraws', () => {
     );
     const before = new Map(mockRenders);
     expect(before.get('item-5')).toBe(1);
+    const builds = mockCardBuilds;
 
     // The screen hands over fresh handlers on each draw, as it does today.
     screen.rerender(
@@ -96,7 +117,9 @@ describe('library grid redraws', () => {
     const redrawn = [...mockRenders.keys()].filter(
       (id) => mockRenders.get(id) !== before.get(id),
     );
-    expect(redrawn.sort()).toEqual(['item-0', 'item-1']);
+    expect(redrawn).toEqual([]);
+    // Nor does the grid lay its cards out again.
+    expect(mockCardBuilds).toBe(builds);
   });
 
   it('keeps preferring the card it opened on while focus moves', () => {

@@ -9,6 +9,7 @@ import {colors} from '../../theme';
 import {CARD_SIZES, HomeCard} from '../HomeScreen/HomeCard';
 import {GRID_COLUMNS, libraryCard} from './libraryCard';
 import type {LibraryView} from './libraryQuery';
+import type {CardNodes} from './useCardNodes';
 
 /** Gap between cards and rows. */
 const GRID_GAP = 14;
@@ -22,12 +23,10 @@ const DEFAULT_WIDTH = 760;
 interface LibraryGridProps {
   items: JellyfinMediaItem[];
   view: LibraryView;
-  focusedIndex: number;
   /** The grid's list, for scrolling it to a card. */
   gridRef: React.MutableRefObject<any>;
-  /** The card that holds focus, and the first card, as press targets. */
-  focusedCardRef: React.MutableRefObject<any>;
-  firstCardRef: React.MutableRefObject<any>;
+  /** Where each card's view goes, and where focus is in the list. */
+  cards: CardNodes;
   onFocusCard: (item: JellyfinMediaItem, index: number) => void;
   onPressCard: (item: JellyfinMediaItem) => void;
   /** Hold or Menu on a card. */
@@ -138,20 +137,22 @@ const useOpening = (
 };
 
 /** Posters or backdrops in columns, with the title and year under each. */
-export const LibraryGrid = ({
+/**
+ * Drawn again only when what it shows changes: a focus move draws nothing
+ * here, since the TV moves focus between cards on its own.
+ */
+export const LibraryGrid = React.memo(function LibraryGrid({
   items,
   view,
-  focusedIndex,
   gridRef,
-  focusedCardRef,
-  firstCardRef,
+  cards,
   onFocusCard,
   onPressCard,
   onMenuCard,
   onEndReached,
   onBlurCard,
   claimFocus = true,
-}: LibraryGridProps) => {
+}: LibraryGridProps) {
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const handlersFor = useCardHandlers(items, {
     onFocusCard,
@@ -165,27 +166,16 @@ export const LibraryGrid = ({
   );
   const imageScale = cardWidth / CARD_SIZES[shape].width;
 
-  // The first card is the one a screen sends focus to when the bar goes; it
-  // is also the focused card while focus is there.
-  const firstOnly = useCallback(
-    (node: any) => {
-      firstCardRef.current = node;
-    },
-    [firstCardRef],
-  );
-  const firstFocused = useCallback(
-    (node: any) => {
-      firstCardRef.current = node;
-      focusedCardRef.current = node;
-    },
-    [firstCardRef, focusedCardRef],
-  );
-
   /**
    * Clamped so a library that lost items while the user was away still hands
    * focus to a card that exists rather than to none of them.
    */
-  const opening = useOpening(view, items, focusedIndex, claimFocus);
+  const opening = useOpening(
+    view,
+    items,
+    cards.focusedIndexRef.current,
+    claimFocus,
+  );
   const preferredFocusIndex = opening.claimFocus
     ? Math.max(Math.min(opening.index, items.length - 1), 0)
     : -1;
@@ -223,14 +213,6 @@ export const LibraryGrid = ({
         renderItem={({index, item}) => {
           const card = libraryCard(item, view);
           const handlers = handlersFor(item, index);
-          const focusRef =
-            index === 0
-              ? index === focusedIndex
-                ? firstFocused
-                : firstOnly
-              : index === focusedIndex
-              ? focusedCardRef
-              : undefined;
           return (
             <View
               style={[
@@ -241,7 +223,7 @@ export const LibraryGrid = ({
                 id={item.id}
                 accent={colors.fill.accent}
                 captionSize={CAPTION_SIZE}
-                focusRef={focusRef}
+                focusRef={cards.refFor(index)}
                 imageScale={imageScale}
                 onBlur={onBlurCard}
                 onFocus={handlers.onFocus}
@@ -257,7 +239,7 @@ export const LibraryGrid = ({
       />
     </TVFocusGuideView>
   );
-};
+});
 
 interface LibraryStatusProps {
   isLoading: boolean;

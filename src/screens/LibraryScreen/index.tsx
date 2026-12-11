@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {PosterMenuLayer} from '../../components/posterActions/PosterMenuLayer';
 import {usePosterMenu} from '../../components/posterActions/usePosterMenu';
@@ -8,6 +8,8 @@ import {AlphaBar, AlphaSpacer} from './AlphaBar';
 import {type AlphaKey, type AlphaOffsets} from './alphaIndex';
 import {GRID_COLUMNS, menuCardSize} from './libraryCard';
 import {LibraryGrid, LibraryStatus} from './LibraryGrid';
+import {useCardNodes} from './useCardNodes';
+import {useLatestCallbacks} from '../../hooks/useLatestCallbacks';
 import {LibraryPanels} from './LibraryPanels';
 import {LibraryPills, type LibraryPanelId} from './LibraryPills';
 import {activeFilterCount, EMPTY_FILTERS} from './libraryQuery';
@@ -83,8 +85,8 @@ export const LibraryScreen = ({
     restored ? restored.items[restored.focusedIndex] ?? null : null,
   );
   const [focusedIndex, setFocusedIndex] = useState(restored?.focusedIndex ?? 0);
-  const focusedCardRef = useRef<any>(null);
-  const firstCardRef = useRef<any>(null);
+  const cards = useCardNodes(focusedIndex);
+  const {focusedCardRef, firstCardRef} = cards;
   const focusedItemIdRef = useRef<string | undefined>(undefined);
   const mountedRef = useRef(true);
   focusedItemIdRef.current = focusedItem?.id;
@@ -97,13 +99,12 @@ export const LibraryScreen = ({
     };
   }, []);
 
-  const {itemDetails, ensureDetails} =
-    useLibraryDetails({
-      serverProfile,
-      restoredDetails: restored?.itemDetails,
-      mountedRef,
-      focusedItemIdRef,
-    });
+  const {itemDetails, ensureDetails} = useLibraryDetails({
+    serverProfile,
+    restoredDetails: restored?.itemDetails,
+    mountedRef,
+    focusedItemIdRef,
+  });
 
   const {
     items,
@@ -211,7 +212,27 @@ export const LibraryScreen = ({
     openItem: (item) => onSelectItem?.(item),
     focusCard: () => focusedCardRef.current?.requestTVFocus?.(),
   });
-  const shown = posterMenu.patchItems(items);
+  const {patchItems} = posterMenu;
+  // The same list each draw unless it changed, so the grid is not drawn again.
+  const shown = useMemo(() => patchItems(items), [patchItems, items]);
+  // Handlers that keep their identity, for the same reason.
+  const gridHandlers = useLatestCallbacks({
+    onFocusCard: (item: JellyfinMediaItem, index: number) => {
+      cardFocusedRef.current = true;
+      onFocusCard(item, index);
+    },
+    onBlurCard: () => {
+      cardFocusedRef.current = false;
+    },
+    onPressCard: (item: JellyfinMediaItem) => onSelectItem?.(item),
+    onMenuCard: (item: JellyfinMediaItem) =>
+      posterMenu.openMenu(
+        'grid',
+        posterMenu.patch(itemDetails[item.id] ?? item),
+        focusedCardRef.current,
+      ),
+    onEndReached: () => loadNextPage(),
+  });
   const shuffle = useLibraryShuffle({
     serverProfile,
     libraryId,
@@ -276,9 +297,7 @@ export const LibraryScreen = ({
   const total = Math.max(totalCount, itemsStartIndex + items.length);
 
   return (
-    <View
-      style={[styles.screen, styles.opaque]}
-      testID="library-screen">
+    <View style={[styles.screen, styles.opaque]} testID="library-screen">
       <LibraryPills
         searchActive={Boolean(searchTerm)}
         filterCount={activeFilterCount(libraryFilters)}
@@ -305,17 +324,10 @@ export const LibraryScreen = ({
         <LibraryGrid
           items={shown}
           view={view}
-          focusedIndex={focusedIndex}
           gridRef={gridRef}
-          focusedCardRef={focusedCardRef}
-          firstCardRef={firstCardRef}
-          onFocusCard={(item, index) => {
-            cardFocusedRef.current = true;
-            onFocusCard(item, index);
-          }}
-          onBlurCard={() => {
-            cardFocusedRef.current = false;
-          }}
+          cards={cards}
+          onFocusCard={gridHandlers.onFocusCard}
+          onBlurCard={gridHandlers.onBlurCard}
           claimFocus={
             !menuVisible &&
             !openPoster &&
@@ -323,15 +335,9 @@ export const LibraryScreen = ({
             !alphaFocusedRef.current &&
             !pillFocusedRef.current
           }
-          onPressCard={(item) => onSelectItem?.(item)}
-          onMenuCard={(item) =>
-            posterMenu.openMenu(
-              'grid',
-              posterMenu.patch(itemDetails[item.id] ?? item),
-              focusedCardRef.current,
-            )
-          }
-          onEndReached={() => loadNextPage()}
+          onPressCard={gridHandlers.onPressCard}
+          onMenuCard={gridHandlers.onMenuCard}
+          onEndReached={gridHandlers.onEndReached}
         />
         {alphaVisible ? (
           <AlphaBar

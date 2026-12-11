@@ -12,6 +12,13 @@ jest.mock('../src/services/jellyfin', () => ({
   getItemsPage: (...args: unknown[]) => mockGetItemsPage(...args),
 }));
 
+const cards = () => ({
+  refFor: () => () => undefined,
+  focusedIndexRef: {current: 0},
+  focusedCardRef: {current: null},
+  firstCardRef: {current: null},
+});
+
 const makeItems = (from: number, count: number): JellyfinMediaItem[] =>
   Array.from({length: count}, (_, i) => ({
     id: `item-${from + i}`,
@@ -25,10 +32,8 @@ describe('library grid edges', () => {
       <LibraryGrid
         items={makeItems(0, 3)}
         view="posters"
-        focusedIndex={0}
         gridRef={{current: null}}
-        focusedCardRef={{current: null}}
-        firstCardRef={{current: null}}
+        cards={cards()}
         onFocusCard={() => {}}
         onPressCard={() => {}}
         onMenuCard={() => {}}
@@ -47,10 +52,8 @@ describe('the grid while focus runs through it', () => {
       <LibraryGrid
         items={makeItems(0, 30)}
         view="posters"
-        focusedIndex={0}
         gridRef={{current: null}}
-        focusedCardRef={{current: null}}
-        firstCardRef={{current: null}}
+        cards={cards()}
         onFocusCard={() => {}}
         onPressCard={() => {}}
         onMenuCard={() => {}}
