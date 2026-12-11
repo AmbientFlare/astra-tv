@@ -9,6 +9,7 @@ import {type AlphaKey, type AlphaOffsets} from './alphaIndex';
 import {GRID_COLUMNS, menuCardSize} from './libraryCard';
 import {LibraryGrid, LibraryStatus} from './LibraryGrid';
 import {useCardNodes} from './useCardNodes';
+import {usePacedRows} from './usePacedRows';
 import {useLatestCallbacks} from '../../hooks/useLatestCallbacks';
 import {LibraryPanels} from './LibraryPanels';
 import {LibraryPills, type LibraryPanelId} from './LibraryPills';
@@ -212,6 +213,14 @@ export const LibraryScreen = ({
     openItem: (item) => onSelectItem?.(item),
     focusCard: () => focusedCardRef.current?.requestTVFocus?.(),
   });
+  const columns = GRID_COLUMNS[view];
+  const rows = usePacedRows({
+    nodeAt: cards.nodeAt,
+    focusedIndexRef: cards.focusedIndexRef,
+    gridRef,
+    columns,
+    count: items.length,
+  });
   const {patchItems} = posterMenu;
   // The same list each draw unless it changed, so the grid is not drawn again.
   const shown = useMemo(() => patchItems(items), [patchItems, items]);
@@ -219,6 +228,7 @@ export const LibraryScreen = ({
   const gridHandlers = useLatestCallbacks({
     onFocusCard: (item: JellyfinMediaItem, index: number) => {
       cardFocusedRef.current = true;
+      rows.noteFocus(index);
       onFocusCard(item, index);
     },
     onBlurCard: () => {
@@ -246,7 +256,6 @@ export const LibraryScreen = ({
   });
   const {menu: openPoster, picker} = posterMenu.layer;
 
-  const columns = GRID_COLUMNS[view];
   const onFocusCard = useCardFocus({
     items,
     itemsStartIndex,
@@ -285,6 +294,7 @@ export const LibraryScreen = ({
     pillRefs,
     focusedCardRef,
     firstCardRef,
+    rows,
     loadPreviousPage: (column, gridColumns) =>
       loadPreviousPage(column, gridColumns, () => cardFocusedRef.current),
     loadAlphaIndex,

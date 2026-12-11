@@ -214,11 +214,15 @@ export const LibraryGrid = React.memo(function LibraryGrid({
           const card = libraryCard(item, view);
           const handlers = handlersFor(item, index);
           return (
-            <View
+            // UP and DOWN are the keys' to pace, a row at a time: left to the
+            // TV, a held key ran ahead of the screen.
+            <TVFocusGuideView
               style={[
                 styles.cell,
                 {marginRight: (index + 1) % columns === 0 ? 0 : GRID_GAP},
-              ]}>
+              ]}
+              trapFocusUp
+              trapFocusDown>
               <HomeCard
                 id={item.id}
                 accent={colors.fill.accent}
@@ -233,7 +237,7 @@ export const LibraryGrid = React.memo(function LibraryGrid({
                 testID={`media-card-${item.name}`}
                 {...card}
               />
-            </View>
+            </TVFocusGuideView>
           );
         }}
       />

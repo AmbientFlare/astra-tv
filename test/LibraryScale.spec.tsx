@@ -80,6 +80,7 @@ describe('library page scale', () => {
           focusedIndexRef: {current: 0},
           focusedCardRef: {current: null},
           firstCardRef: {current: null},
+          nodeAt: () => null,
         }}
         onFocusCard={() => {}}
         onPressCard={() => {}}

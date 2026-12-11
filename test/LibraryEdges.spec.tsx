@@ -82,8 +82,13 @@ describe('library keys at the edges of the grid', () => {
       mountedRef: {current: true},
       ...over,
     };
-    renderHook(() => useLibraryKeys(props as never));
-    return {props, pill, card, letterKey};
+    const rows = {
+      step: jest.fn(),
+      here: jest.fn(() => props.focusedIndex as number),
+      noteFocus: jest.fn(),
+    };
+    renderHook(() => useLibraryKeys({rows, ...props} as never));
+    return {props, pill, card, letterKey, rows};
   };
 
   beforeEach(() => {
@@ -134,6 +139,22 @@ describe('library keys at the edges of the grid', () => {
     expect(props.loadPreviousPage).not.toHaveBeenCalled();
   });
 
+  it('hands UP and DOWN between rows to the pacer, not the TV', () => {
+    const {rows} = setup({focusedIndex: COLUMNS + 1});
+    press('down');
+    press('up');
+    expect(rows.step.mock.calls).toEqual([[1], [-1]]);
+  });
+
+  it('goes by the row the pacer has moved to, before the screen hears of it', () => {
+    const {pill, rows} = setup({focusedIndex: COLUMNS + 1});
+    rows.here.mockReturnValue(2);
+    press('up');
+    jest.advanceTimersByTime(200);
+    expect(pill.requestTVFocus).toHaveBeenCalled();
+    expect(rows.step).not.toHaveBeenCalled();
+  });
+
   it('takes DOWN from the pills back to the poster it came from', () => {
     const {card} = setup({
       cardFocusedRef: {current: false},
@@ -145,7 +166,7 @@ describe('library keys at the edges of the grid', () => {
   });
 
   it('keeps UP and DOWN off the grid while a panel is open', () => {
-    const {pill, card, props} = setup({
+    const {pill, card, props, rows} = setup({
       menuVisible: true,
       focusedIndex: 1,
       pillFocusedRef: {current: true},
@@ -156,6 +177,7 @@ describe('library keys at the edges of the grid', () => {
     expect(pill.requestTVFocus).not.toHaveBeenCalled();
     expect(card.requestTVFocus).not.toHaveBeenCalled();
     expect(props.loadPreviousPage).not.toHaveBeenCalled();
+    expect(rows.step).not.toHaveBeenCalled();
   });
 });
 
@@ -229,6 +251,7 @@ describe('where the TV may move focus on its own', () => {
       focusedIndexRef: {current: 0},
       focusedCardRef: {current: null},
       firstCardRef: {current: null},
+      nodeAt: () => null,
     },
     onFocusCard: () => {},
     onPressCard: () => {},
@@ -238,9 +261,19 @@ describe('where the TV may move focus on its own', () => {
 
   it('keeps UP on the top row inside the grid, for the keys to decide', () => {
     render(<LibraryGrid {...gridProps} />);
-    expect(screen.UNSAFE_getByType(TVFocusGuideView).props.trapFocusUp).toBe(
-      true,
-    );
+    expect(
+      screen.UNSAFE_getAllByType(TVFocusGuideView)[0].props.trapFocusUp,
+    ).toBe(true);
+  });
+
+  it('keeps every poster from moving UP or DOWN on its own, for the keys to pace', () => {
+    render(<LibraryGrid {...gridProps} />);
+    const cells = screen.UNSAFE_getAllByType(TVFocusGuideView).slice(1);
+    expect(cells).toHaveLength(3);
+    for (const cell of cells) {
+      expect(cell.props.trapFocusUp).toBe(true);
+      expect(cell.props.trapFocusDown).toBe(true);
+    }
   });
 
   it('keeps DOWN and RIGHT on the pills from falling onto the A–Z bar', () => {
