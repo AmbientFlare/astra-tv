@@ -2178,7 +2178,6 @@ export const PlayerScreen = ({
         selectedSubtitleBurnIn.current = false;
         subtitleSelectionPinned.current = true;
         setSelectedSubtitleTrackIndex(track?.index);
-        closeOptionsPanel();
         trace('subtitle.switch', `inPlace index=${track?.index ?? 'off'}`);
         reportProgress();
         return;

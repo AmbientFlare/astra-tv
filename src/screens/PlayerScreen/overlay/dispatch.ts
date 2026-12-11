@@ -1,6 +1,7 @@
 import type {
   ButtonId,
   KeyPhase,
+  OptionsPanel,
   OverlayState,
   PlayerCommand,
   PlayerUiState,
@@ -141,12 +142,17 @@ const landingRow = (rows: readonly {selected: boolean}[]) =>
     rows.findIndex((row) => row.selected),
   );
 
-/** Opens the Menu pop-up on the Audio column's selected row. */
-const openOptions = (o: OverlayState, s: PlayerUiState): OverlayState => ({
+/** Opens a panel on its first column's selected row. */
+const openOptions = (
+  o: OverlayState,
+  s: PlayerUiState,
+  panel: OptionsPanel,
+): OverlayState => ({
   ...o,
   layer: 'options',
+  optionsPanel: panel,
   optionsColumn: 0,
-  optionsRow: landingRow(optionsModel(s).columns[0].rows),
+  optionsRow: landingRow(optionsModel(s, panel).columns[0].rows),
 });
 
 const pressButton = (
@@ -180,8 +186,9 @@ const pressButton = (
       };
     }
     case 'audioSubs':
+      return {overlay: openOptions(o, s, 'tracks'), commands: []};
     case 'options':
-      return {overlay: openOptions(o, s), commands: []};
+      return {overlay: openOptions(o, s, 'settings'), commands: []};
     case 'chapters':
       return {
         overlay: {
@@ -201,7 +208,7 @@ const dispatchOptions = (
   s: PlayerUiState,
   key: UiKey,
 ): DispatchResult => {
-  const {columns} = optionsModel(s);
+  const {columns} = optionsModel(s, o.optionsPanel);
   const column = clamp(o.optionsColumn, columns.length - 1);
   const rows = columns[column].rows;
   const row = clamp(o.optionsRow, rows.length - 1);
@@ -324,12 +331,13 @@ const dispatchPress = (
     }
   }
 
-  // Rule 4: Menu or more toggles the Menu pop-up.
+  // Rule 4: Menu or more toggles the Menu pop-up; any open panel closes.
   if (isMenu(key)) {
     if (phase === 'repeat') {
       return result(o);
     }
-    const overlay = o.layer === 'options' ? openControls(o) : openOptions(o, s);
+    const overlay =
+      o.layer === 'options' ? openControls(o) : openOptions(o, s, 'all');
     return result(overlay, [], true, true);
   }
 

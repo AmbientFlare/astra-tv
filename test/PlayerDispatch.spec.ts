@@ -1,6 +1,7 @@
 import type {
   ButtonId,
   KeyPhase,
+  OptionsPanel,
   OverlayState,
   PlayerCommand,
   PlayerUiState,
@@ -32,8 +33,11 @@ const peek = at({layer: 'peek'});
 const bar = at({layer: 'controls', focus: 'seekbar'});
 const row = (buttonIndex: number) =>
   at({layer: 'controls', focus: 'buttons', buttonIndex});
-const popup = (optionsColumn = 0, optionsRow = 0) =>
-  at({layer: 'options', optionsColumn, optionsRow});
+const popup = (
+  optionsColumn = 0,
+  optionsRow = 0,
+  optionsPanel: OptionsPanel = 'all',
+) => at({layer: 'options', optionsColumn, optionsRow, optionsPanel});
 const chapters = at({
   layer: 'chapters',
   focus: 'buttons',
@@ -578,8 +582,8 @@ describe('dispatchKey: controls, buttons focused', () => {
         cmds({type: 'seekStep', direction: 1, phase: 'press'}),
       );
     });
-    it.each(['audioSubs', 'options'] as ButtonId[])(
-      "%s opens the pop-up on the Audio column's selected row",
+    it.each(['audioSubs'] as ButtonId[])(
+      "%s opens the panel on the Audio column's selected row",
       (id) => {
         const s = withState(ep, {selectedAudioIndex: 2});
         const b = visibleButtons(s);
@@ -649,6 +653,76 @@ describe('dispatchKey: controls, buttons focused', () => {
   });
 });
 
+describe('dispatchKey: the separate panels', () => {
+  it('Select on Audio & subtitles opens the tracks panel', () => {
+    const b = visibleButtons(ep);
+    const r = run(row(b.indexOf('audioSubs')), ep, 'select', 'press', b);
+    expect(r.overlay).toMatchObject({
+      layer: 'options',
+      optionsPanel: 'tracks',
+      optionsColumn: 0,
+      optionsRow: 0,
+    });
+  });
+  it('Select on Options opens the settings panel on the Sleep column', () => {
+    const b = visibleButtons(ep);
+    const r = run(row(b.indexOf('options')), ep, 'select', 'press', b);
+    expect(r.overlay).toMatchObject({
+      layer: 'options',
+      optionsPanel: 'settings',
+      optionsColumn: 0,
+      optionsRow: 0,
+    });
+  });
+  it('Menu from hidden or controls opens the whole pop-up', () => {
+    expect(run(hidden, ep, 'menu').overlay.optionsPanel).toBe('all');
+    expect(run(bar, ep, 'menu').overlay.optionsPanel).toBe('all');
+  });
+  it('the tracks panel lands on the selected audio track', () => {
+    const s = withState(ep, {selectedAudioIndex: 2});
+    const b = visibleButtons(s);
+    const r = run(row(b.indexOf('audioSubs')), s, 'select', 'press', b);
+    expect(r.overlay.optionsRow).toBe(1);
+  });
+  it('the tracks panel with no audio tracks opens without throwing', () => {
+    const s = withState(ep, {audioTracks: [], selectedAudioIndex: null});
+    const b = visibleButtons(s);
+    const r = run(row(b.indexOf('audioSubs')), s, 'select', 'press', b);
+    expect(r.overlay).toMatchObject({
+      layer: 'options',
+      optionsPanel: 'tracks',
+      optionsColumn: 0,
+      optionsRow: 0,
+    });
+    expect(run(r.overlay, s, 'select').commands).toEqual([]);
+    expect(run(r.overlay, s, 'right').overlay.optionsColumn).toBe(1);
+  });
+  it('Left and Right stop at the two columns of the tracks panel', () => {
+    expect(run(popup(1, 0, 'tracks'), ep, 'right').overlay.optionsColumn).toBe(
+      1,
+    );
+    expect(run(popup(0, 0, 'tracks'), ep, 'left').overlay.optionsColumn).toBe(
+      0,
+    );
+  });
+  it('a subtitle pick in the tracks panel keeps layer and row', () => {
+    const o = popup(1, 2, 'tracks');
+    const r = run(o, ep, 'select');
+    expect(r.overlay).toEqual(o);
+    expect(r.commands).toHaveLength(1);
+  });
+  it('Back and Menu close any panel to the controls', () => {
+    for (const panel of ['all', 'tracks', 'settings'] as OptionsPanel[]) {
+      for (const key of ['back', 'menu'] as UiKey[]) {
+        expect(run(popup(0, 0, panel), ep, key).overlay).toMatchObject({
+          layer: 'controls',
+          focus: 'seekbar',
+        });
+      }
+    }
+  });
+});
+
 describe('dispatchKey: the Menu pop-up', () => {
   // ep: audio [English 5.1 (sel), Spanish 2.0]; subtitles [Off (sel), 3 tracks];
   // sleep [Off (sel), 15, 30, 60, 90, End of episode]; diagnostics [2 toggles].
@@ -686,23 +760,23 @@ describe('dispatchKey: the Menu pop-up', () => {
     expect(run(popup(0, 0), s, 'select').commands).toEqual([]);
     expect(run(popup(0, 0), s, 'select').overlay).toEqual(popup(0, 0));
   });
-  it('an audio pick sends selectAudio and closes the pop-up', () => {
+  it('an audio pick sends selectAudio and keeps the panel open', () => {
     const r = run(popup(0, 1), ep, 'select');
     expect(r.commands).toEqual(cmds({type: 'selectAudio', index: 2}));
-    expect(r.overlay).toMatchObject({layer: 'hidden', focus: 'seekbar'});
+    expect(r.overlay).toEqual(popup(0, 1));
   });
-  it('subtitle picks, including Off, send selectSubtitle and close', () => {
-    expect(run(popup(1, 0), ep, 'select').commands).toEqual(
-      cmds({type: 'selectSubtitle', index: null}),
-    );
-    const r = run(popup(1, 3), ep, 'select');
+  it('subtitle picks, including Off, send selectSubtitle and stay open', () => {
+    const off = run(popup(1, 0, 'tracks'), ep, 'select');
+    expect(off.commands).toEqual(cmds({type: 'selectSubtitle', index: null}));
+    expect(off.overlay).toEqual(popup(1, 0, 'tracks'));
+    const r = run(popup(1, 3, 'tracks'), ep, 'select');
     expect(r.commands).toEqual(cmds({type: 'selectSubtitle', index: 5}));
-    expect(r.overlay.layer).toBe('hidden');
+    expect(r.overlay).toEqual(popup(1, 3, 'tracks'));
   });
-  it('a sleep pick sends setSleep and keeps the pop-up open', () => {
+  it('a sleep pick sends setSleep and closes the panel', () => {
     const r = run(popup(2, 2), ep, 'select');
     expect(r.commands).toEqual(cmds({type: 'setSleep', choice: 30}));
-    expect(r.overlay).toEqual(popup(2, 2));
+    expect(r.overlay).toMatchObject({layer: 'hidden', focus: 'seekbar'});
     expect(run(popup(2, 5), ep, 'select').commands).toEqual(
       cmds({type: 'setSleep', choice: 'endOfItem'}),
     );

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 #include <apmf/iface/com/amazon/kepler/uitoolkit/react/IFrame.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/view/IView2.h>
@@ -83,6 +84,9 @@ OptionsData parseOptionsModel(std::string const& text) {
       data.title = fieldAt(fields, 1);
     } else if (kind == "S") {
       data.streamInfo = fieldAt(fields, 1);
+    } else if (kind == "W") {
+      int const slots = std::atoi(fieldAt(fields, 1).c_str());
+      data.slots = slots > 0 ? slots : 0;
     } else if (kind == "C") {
       OptionsColumnData col;
       col.heading = fieldAt(fields, 1);
@@ -233,11 +237,28 @@ OptionsColumnView& AstraPlayerOptionsViewManager::column(OptionsState& s,
 void AstraPlayerOptionsViewManager::layout(OptionsState& s) {
   if (s.size.width <= 0 || s.size.height <= 0) return;
   float const k = s.size.width / kScreenW;
-  float const panelX = kPanelSide * k;
   float const panelY = kPanelTop * k;
-  float const panelW = s.size.width - 2 * kPanelSide * k;
   float const pad = kPanelPad * k;
+  // The full panel, as it was before panels had their own columns. Column
+  // width comes from the slots, so a panel with fewer columns keeps it.
+  float const fullPanelW = s.size.width - 2 * kPanelSide * k;
+  float const fullInnerW = fullPanelW - 2 * pad;
+  std::size_t const n = s.data.columns.size();
+  std::size_t const slots =
+      std::max(n, static_cast<std::size_t>(std::max(s.data.slots, 0)));
+  float const colW =
+      slots == 0
+          ? 0
+          : (fullInnerW - kColumnGap * k * (slots - 1)) /
+                static_cast<float>(slots);
+  bool const full = n == slots;
+  float const panelW =
+      full ? fullPanelW
+           : static_cast<float>(n) * colW +
+                 kColumnGap * k * static_cast<float>(n > 0 ? n - 1 : 0) +
+                 2 * pad;
   float const innerW = panelW - 2 * pad;
+  float const panelX = full ? kPanelSide * k : (s.size.width - panelW) / 2;
   float const x0 = panelX + pad;
 
   if (!s.data.valid) {
@@ -268,10 +289,6 @@ void AstraPlayerOptionsViewManager::layout(OptionsState& s) {
   stream.color = s.palette.get("streamInfo");
   Size const u = s.stream.place(painter_, stream, x0, y, innerW);
   y += u.height + kStreamGap * k;
-
-  std::size_t const n = s.data.columns.size();
-  float const colW =
-      n == 0 ? 0 : (innerW - kColumnGap * k * (n - 1)) / static_cast<float>(n);
 
   // Headings first, so every column's scroller starts on one line.
   float headingH = 0;

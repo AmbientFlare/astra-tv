@@ -2,6 +2,7 @@ import {t} from '../../../i18n';
 import {SLEEP_TIMER_MINUTES} from '../../../services/sleepTimer';
 import type {
   OptionsColumn,
+  OptionsPanel,
   PlayerCommand,
   PlayerUiState,
   TrackOption,
@@ -20,7 +21,7 @@ export interface OptionsRow {
   badge?: {label: string; tone: 'instant' | 'reload'};
   /** What Select sends. */
   command: PlayerCommand;
-  /** True when the pick reloads the stream, which closes the pop-up. */
+  /** True when Select closes the panel: a sleep pick does, a track pick does not. */
   closes: boolean;
 }
 
@@ -37,6 +38,8 @@ export interface OptionsModel {
   title: string;
   streamInfoLine: string;
   columns: OptionsColumnModel[];
+  /** Columns the panel is laid out for, so a short panel keeps column width. */
+  columnSlots: number;
 }
 
 const trackRow = (
@@ -57,7 +60,7 @@ const trackRow = (
       }
     : {}),
   command,
-  closes: true,
+  closes: false,
 });
 
 const sleepRow = (
@@ -68,13 +71,16 @@ const sleepRow = (
   label,
   selected: s.sleep.choice === choice,
   command: {type: 'setSleep', choice},
-  closes: false,
+  closes: true,
 });
 
 const onOff = (on: boolean) => (on ? t('player.on') : t('player.off'));
 
 /** The Menu pop-up (Playback Options), column by column. */
-export const optionsModel = (s: PlayerUiState): OptionsModel => {
+export const optionsModel = (
+  s: PlayerUiState,
+  panel: OptionsPanel = 'all',
+): OptionsModel => {
   const audio: OptionsColumnModel = {
     id: 'audio',
     heading: t('media.audio'),
@@ -97,7 +103,7 @@ export const optionsModel = (s: PlayerUiState): OptionsModel => {
         label: t('player.off'),
         selected: s.selectedSubtitleIndex === null,
         command: {type: 'selectSubtitle', index: null},
-        closes: true,
+        closes: false,
       },
       ...s.subtitleTracks.map((track) =>
         trackRow(
@@ -155,10 +161,18 @@ export const optionsModel = (s: PlayerUiState): OptionsModel => {
     hint: t('player.diagnosticsHint'),
   };
 
+  const columns =
+    panel === 'tracks'
+      ? [audio, subtitles]
+      : panel === 'settings'
+      ? [sleep, diagnostics]
+      : [audio, subtitles, sleep, diagnostics];
   return {
-    title: t('player.options'),
+    title:
+      panel === 'tracks' ? t('player.audioSubtitles') : t('player.options'),
     streamInfoLine: s.streamInfoLine,
-    columns: [audio, subtitles, sleep, diagnostics],
+    columns,
+    columnSlots: 4,
   };
 };
 

@@ -344,7 +344,11 @@ export const PlayerOverlay = ({
       ) : null}
       {layer === 'options' ? (
         <AstraPlayerOptions
-          {...optionsViewProps(optionsModel(state), overlay, rawPalette)}
+          {...optionsViewProps(
+            optionsModel(state, overlay.optionsPanel),
+            overlay,
+            rawPalette,
+          )}
           style={StyleSheet.absoluteFill}
         />
       ) : null}
