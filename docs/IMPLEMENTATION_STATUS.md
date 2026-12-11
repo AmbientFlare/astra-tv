@@ -5,6 +5,7 @@ Last updated: 2026-12-11
 ## PR review fixes
 
 - Live TV uses filtered channel listings for category cards and tuning. The All view keeps recommendations. LiveTvScreen regression tests cover filtering, missing listings and failed requests.
+- Library shuffle now checks for remaining playable titles on an empty first draw. LibraryShuffleSource covers the fallback.
 
 ## Delayed Astra 1.2 native fragment-parser crash review
 

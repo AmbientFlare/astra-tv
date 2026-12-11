@@ -9,6 +9,7 @@ in [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
 - Live TV now applies category filters to On Now cards and channel switching.
   On Now and Guide show separate loading, error and empty states.
+- Shuffle checks the library for playable titles when the first random batch is empty.
 
 ## 1.7.1 - 2026-12-04
 
