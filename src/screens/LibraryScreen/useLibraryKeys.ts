@@ -15,7 +15,6 @@ import {
 interface Options {
   serverProfile: ServerProfile;
   menuVisible: boolean;
-  onMenuVisibleChange: (visible: boolean) => void;
   onSelectItem?: (item: JellyfinMediaItem) => void;
   onPlayItem?: (item: JellyfinMediaItem) => void;
   onTransportKey?: () => boolean;
@@ -59,7 +58,6 @@ interface Options {
 export const useLibraryKeys = ({
   serverProfile,
   menuVisible,
-  onMenuVisibleChange,
   onSelectItem,
   onPlayItem,
   onTransportKey,
@@ -190,8 +188,9 @@ export const useLibraryKeys = ({
       return;
     }
 
-    if (event.eventType === 'back' && menuVisible) {
-      onMenuVisibleChange(false);
-    }
+    // Back is not handled here. Vega delivers it as a key event and as the
+    // system Back too; the open panel and the app's Back handler close the
+    // panel. Closing it here as well left the system Back with nothing open,
+    // so the same press then left the library.
   });
 };

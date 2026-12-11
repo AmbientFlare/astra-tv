@@ -254,7 +254,6 @@ export const LibraryScreen = ({
     serverProfile,
     // A pop-up over the grid owns the keys the same way a panel does.
     menuVisible: menuVisible || Boolean(openPoster || picker),
-    onMenuVisibleChange,
     onSelectItem,
     onPlayItem,
     onTransportKey,

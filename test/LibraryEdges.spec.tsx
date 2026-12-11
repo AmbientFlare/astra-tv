@@ -10,6 +10,7 @@ import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {AlphaBar} from '../src/screens/LibraryScreen/AlphaBar';
 import {LibraryGrid} from '../src/screens/LibraryScreen/LibraryGrid';
 import {LibraryPills} from '../src/screens/LibraryScreen/LibraryPills';
+import {SortPanel} from '../src/screens/LibraryScreen/SortPanel';
 import {useLibraryKeys} from '../src/screens/LibraryScreen/useLibraryKeys';
 import {useLibraryPrevious} from '../src/screens/LibraryScreen/useLibraryPrevious';
 import type {JellyfinMediaItem} from '../src/services/jellyfin/types';
@@ -155,6 +156,66 @@ describe('library keys at the edges of the grid', () => {
     expect(pill.requestTVFocus).not.toHaveBeenCalled();
     expect(card.requestTVFocus).not.toHaveBeenCalled();
     expect(props.loadPreviousPage).not.toHaveBeenCalled();
+  });
+});
+
+describe('Back with a panel open', () => {
+  beforeEach(() => {
+    mockTvHandlers.length = 0;
+  });
+
+  it('leaves Back to the panel, so the same press cannot close it and then leave the library', () => {
+    const onMenuVisibleChange = jest.fn();
+    renderHook(() =>
+      useLibraryKeys({
+        serverProfile: {} as never,
+        menuVisible: true,
+        onMenuVisibleChange,
+        items: makeItems(0, 6),
+        sortDescending: false,
+        alphaVisible: false,
+        itemsStartIndex: 0,
+        focusedIndex: 0,
+        gridColumns: 6,
+        alphaOffsets: {} as never,
+        activeLetter: 'A' as never,
+        setActiveLetter: jest.fn(),
+        alphaRefs: {current: {}} as never,
+        alphaFocusedRef: {current: false},
+        cardFocusedRef: {current: false},
+        pillFocusedRef: {current: false},
+        pillRefs: {current: {}} as never,
+        focusedCardRef: {current: null},
+        firstCardRef: {current: null},
+        loadPreviousPage: jest.fn(),
+        loadAlphaIndex: jest.fn(() => Promise.resolve(null)),
+        jumpToLetter: jest.fn(),
+        mountedRef: {current: true},
+      } as never),
+    );
+    press('back');
+    expect(onMenuVisibleChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('the Sort panel', () => {
+  it('scrolls, so every choice can be reached on the TV', () => {
+    render(
+      <SortPanel
+        sort="name"
+        ascending
+        view="posters"
+        onChange={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    const {ScrollView} = jest.requireActual('react-native');
+    const scroll = screen.UNSAFE_getByType(ScrollView);
+    for (const id of ['sort-name', 'sort-descending', 'view-backdrops']) {
+      let node: any = screen.getByTestId(id);
+      while (node && node !== scroll) node = node.parent;
+      expect(node).toBe(scroll);
+    }
   });
 });
 

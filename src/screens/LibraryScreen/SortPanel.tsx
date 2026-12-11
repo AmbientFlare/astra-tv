@@ -1,4 +1,5 @@
 import React from 'react';
+import {ScrollView} from 'react-native';
 
 import {GlassHeading, GlassPanel, GlassRow} from '../../components/GlassPanel';
 import {t} from '../../i18n';
@@ -39,42 +40,45 @@ export const SortPanel = ({
 
   return (
     <GlassPanel title={t('library.sortBy')} onClose={onClose}>
-      {sorts.map((option, index) => (
-        <GlassRow
-          accessibilityRole="radio"
-          checked={sort === option.value}
-          first={index === 0}
-          key={option.value}
-          label={option.label}
-          onPress={() => onChange({sort: option.value, ascending, view})}
-          testID={`sort-${option.value}`}
-          value={tick(sort === option.value)}
-        />
-      ))}
-      {sort !== 'random' &&
-        [true, false].map((value) => (
+      {/* Nine rows run past the bottom of the TV; focus scrolls the list. */}
+      <ScrollView>
+        {sorts.map((option, index) => (
           <GlassRow
             accessibilityRole="radio"
-            checked={ascending === value}
-            key={String(value)}
-            label={t(value ? 'library.ascending' : 'library.descending')}
-            onPress={() => onChange({sort, ascending: value, view})}
-            testID={value ? 'sort-ascending' : 'sort-descending'}
-            value={tick(ascending === value)}
+            checked={sort === option.value}
+            first={index === 0}
+            key={option.value}
+            label={option.label}
+            onPress={() => onChange({sort: option.value, ascending, view})}
+            testID={`sort-${option.value}`}
+            value={tick(sort === option.value)}
           />
         ))}
-      <GlassHeading label={t('library.display')} />
-      {views.map((option) => (
-        <GlassRow
-          accessibilityRole="radio"
-          checked={view === option.value}
-          key={option.value}
-          label={option.label}
-          onPress={() => onChange({sort, ascending, view: option.value})}
-          testID={`view-${option.value}`}
-          value={tick(view === option.value)}
-        />
-      ))}
+        {sort !== 'random' &&
+          [true, false].map((value) => (
+            <GlassRow
+              accessibilityRole="radio"
+              checked={ascending === value}
+              key={String(value)}
+              label={t(value ? 'library.ascending' : 'library.descending')}
+              onPress={() => onChange({sort, ascending: value, view})}
+              testID={value ? 'sort-ascending' : 'sort-descending'}
+              value={tick(ascending === value)}
+            />
+          ))}
+        <GlassHeading label={t('library.display')} />
+        {views.map((option) => (
+          <GlassRow
+            accessibilityRole="radio"
+            checked={view === option.value}
+            key={option.value}
+            label={option.label}
+            onPress={() => onChange({sort, ascending, view: option.value})}
+            testID={`view-${option.value}`}
+            value={tick(view === option.value)}
+          />
+        ))}
+      </ScrollView>
     </GlassPanel>
   );
 };
