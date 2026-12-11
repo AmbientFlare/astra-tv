@@ -67,14 +67,6 @@ export const promptViewProps = (
     palette:
       typeof palette === 'string'
         ? palette
-        : encodePalette(
-            // focusRingWidth is a number; the codec takes strings.
-            Object.fromEntries(
-              Object.entries(palette).map(([key, value]) => [
-                key,
-                String(value),
-              ]),
-            ),
-          ),
+        : encodePalette({...palette}),
   };
 };

@@ -36,6 +36,13 @@ describe('player palette codec', () => {
     expect(encodePalette({focusRingWidth: '2'})).toBe('focusRingWidth=2');
   });
 
+  it('passes numeric sizes through as numbers', () => {
+    expect(encodePalette({focusRingWidth: 1.5, accent: '#fff'})).toBe(
+      'focusRingWidth=1.5;accent=#FFFFFFFF',
+    );
+    expect(encodePalette({bad: Number.NaN})).toBe('');
+  });
+
   it('leaves out values it cannot read and unsafe keys', () => {
     expect(
       encodePalette({accent: 'blue', 'a;b': '#fff', ok: '#000'}),

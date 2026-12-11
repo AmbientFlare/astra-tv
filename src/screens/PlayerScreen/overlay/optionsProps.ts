@@ -95,10 +95,6 @@ export const optionsViewProps = (
     model: encodeOptionsModel(model),
     focusColumn,
     focusRow,
-    palette: encodePalette(
-      Object.fromEntries(
-        Object.entries(palette).map(([key, value]) => [key, String(value)]),
-      ),
-    ),
+    palette: encodePalette({...palette}),
   };
 };

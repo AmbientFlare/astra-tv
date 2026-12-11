@@ -49,10 +49,17 @@ export const normalizeColor = (value: string): string | null => {
   return null;
 };
 
-export const encodePalette = (p: Record<string, string>): string =>
+export const encodePalette = (p: Record<string, string | number>): string =>
   Object.entries(p)
     .flatMap(([key, value]) => {
-      if (!/^[A-Za-z][A-Za-z0-9]*$/.test(key) || typeof value !== 'string') {
+      if (!/^[A-Za-z][A-Za-z0-9]*$/.test(key)) {
+        return [];
+      }
+      // Sizes such as focusRingWidth arrive as numbers and pass through.
+      if (typeof value === 'number') {
+        return Number.isFinite(value) ? [`${key}=${value}`] : [];
+      }
+      if (typeof value !== 'string') {
         return [];
       }
       const trimmed = value.trim();
