@@ -1,6 +1,7 @@
 import React from 'react';
 import {act, render, renderHook, screen} from '@testing-library/react-native';
 import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
+import {FlashList} from '@shopify/flash-list';
 import {LibraryGrid} from '../src/screens/LibraryScreen/LibraryGrid';
 import {useLibraryJump} from '../src/screens/LibraryScreen/useLibraryJump';
 import type {JellyfinMediaItem} from '../src/services/jellyfin/types';
@@ -37,6 +38,40 @@ describe('library grid edges', () => {
     expect(screen.UNSAFE_getByType(TVFocusGuideView).props.trapFocusDown).toBe(
       true,
     );
+  });
+});
+
+describe('the grid while focus runs through it', () => {
+  const gridProps = () => {
+    render(
+      <LibraryGrid
+        items={makeItems(0, 30)}
+        view="posters"
+        focusedIndex={0}
+        gridRef={{current: null}}
+        focusedCardRef={{current: null}}
+        firstCardRef={{current: null}}
+        onFocusCard={() => {}}
+        onPressCard={() => {}}
+        onMenuCard={() => {}}
+        onEndReached={() => {}}
+      />,
+    );
+    return screen.UNSAFE_getByType(FlashList).props;
+  };
+
+  it('does not shift the scroll to hold cards in place', () => {
+    expect(gridProps().maintainVisibleContentPosition).toEqual({
+      disabled: true,
+    });
+  });
+
+  it('does not hand a card view that scrolled away to another title', () => {
+    expect(gridProps().maxItemsInRecyclePool).toBe(0);
+  });
+
+  it('draws well past the screen edge', () => {
+    expect(gridProps().drawDistance).toBeGreaterThanOrEqual(600);
   });
 });
 

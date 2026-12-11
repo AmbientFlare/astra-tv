@@ -44,6 +44,22 @@ interface LibraryGridProps {
 
 const keyExtractor = (item: JellyfinMediaItem) => item.id;
 
+/**
+ * Off: the list keeps its scroll where the TV's focus puts it. Left on, the
+ * list moved the scroll to keep the cards it had in view, the TV moved it
+ * back to the focused card, and the two threw the grid between two places
+ * several times a second, blank in between, with no key pressed.
+ */
+const HOLD_POSITION_OFF = {disabled: true};
+/**
+ * A card view that scrolls away is let go rather than handed to another
+ * title. Handed on, the view that held focus could come back as a card rows
+ * away, and focus went with it, against the key being held.
+ */
+const RECYCLE_POOL = 0;
+/** Cards drawn ahead of the screen edge, so a fast run is not blank. */
+const DRAW_AHEAD = 600;
+
 interface CardHandlers {
   item: JellyfinMediaItem;
   index: number;
@@ -198,6 +214,9 @@ export const LibraryGrid = ({
           Math.max(Math.min(opening.index, items.length - 1), 0) || undefined
         }
         keyExtractor={keyExtractor}
+        maintainVisibleContentPosition={HOLD_POSITION_OFF}
+        maxItemsInRecyclePool={RECYCLE_POOL}
+        drawDistance={DRAW_AHEAD}
         numColumns={columns}
         onEndReached={onEndReached}
         onEndReachedThreshold={1}
