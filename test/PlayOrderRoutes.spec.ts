@@ -21,7 +21,7 @@ describe('detailPlayOrder', () => {
 
 describe('nextPlayerPlayOrder', () => {
   it('extending the ids keeps the same source instance', () => {
-    const source = {next: jest.fn(), restart: jest.fn()};
+    const source = {next: jest.fn(), restart: jest.fn(), known: jest.fn()};
     const next = nextPlayerPlayOrder({ids: ['a'], source}, ['b', 'c']);
     expect(next?.ids).toEqual(['b', 'c']);
     expect(next?.source).toBe(source);

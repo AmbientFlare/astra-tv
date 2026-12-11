@@ -5,13 +5,26 @@ import type {LibrarySort, ScopeCursors} from './libraryQuery';
 import type {ShuffleSource} from './shuffleSource';
 
 /**
+ * More of a page's order, read as the player runs out. It keeps every id it
+ * has, so asking from the same film gives the same next film however often
+ * the player asks.
+ */
+export interface PageSource extends ShuffleSource {
+  /** The order so far: the loaded ids, then every film read since. */
+  known: () => string[];
+}
+
+/** Page reads per ask before giving up for now; the next ask carries on. */
+export const PAGE_READS_PER_ASK = 3;
+
+/**
  * The films after the one picked on a library page, in the page's order:
  * `ids` is what was loaded, `source` reads the pages after it as they are
  * needed. Next in the player follows it.
  */
 export interface PlayOrder {
   ids: string[];
-  source?: ShuffleSource;
+  source?: PageSource;
 }
 
 /** One page of the screen's view; `from` overrides where a split view resumes. */
@@ -46,9 +59,12 @@ export const playOrderFrom = (
 };
 
 /**
- * The pages after what the screen had loaded, a page per `next`. It keeps
- * its own read position, so the screen's own paging is left alone. A page
- * with no new films is read past; empty means the end.
+ * The pages after what the screen had loaded. It keeps its own read
+ * position, so the screen's own paging is left alone, and caches every film
+ * it reads in grid order (`known`). `next` reads only past the cache: up to
+ * PAGE_READS_PER_ASK pages, passing over pages with no new films, and gives
+ * the films it added. Asks made while a read is running share it. Empty
+ * means the end, or nothing found yet; a later ask carries on from there.
  */
 export const createPageSource = (
   fetchPage: FetchPage,
@@ -57,40 +73,55 @@ export const createPageSource = (
   cursors: ScopeCursors | null,
   loadedIds: string[] = [],
   knownTotal = Infinity,
-): ShuffleSource => {
+): PageSource => {
   let position = startIndex;
   let total = knownTotal;
   let held = cursors;
   // Seeded with the loaded order: a page shifted by an insert on the server
   // must not hand a film back that is already in it.
-  const given = new Set<string>(loadedIds);
-  return {
-    next: async () => {
-      while (position < total) {
-        const {page, cursors: after} = await fetchPage(
-          {...query, limit: LIBRARY_PAGE_SIZE, startIndex: position},
-          false,
-          held,
-        );
-        held = after;
-        total = page.totalRecordCount;
-        if (page.items.length === 0) {
-          total = position;
-          break;
-        }
-        position += page.items.length;
-        const ids = page.items
-          .filter(isPlayableFilm)
-          .map(({id}) => id)
-          .filter((id) => !given.has(id));
-        if (ids.length > 0) {
-          ids.forEach((id) => given.add(id));
-          return ids;
-        }
+  const cache = [...loadedIds];
+  const given = new Set<string>(cache);
+  let reading: Promise<string[]> | null = null;
+
+  const read = async (): Promise<string[]> => {
+    for (let reads = 0; reads < PAGE_READS_PER_ASK && position < total; ) {
+      const {page, cursors: after} = await fetchPage(
+        {...query, limit: LIBRARY_PAGE_SIZE, startIndex: position},
+        false,
+        held,
+      );
+      reads += 1;
+      held = after;
+      total = page.totalRecordCount;
+      if (page.items.length === 0) {
+        total = position;
+        break;
       }
-      return [];
+      position += page.items.length;
+      const ids = page.items
+        .filter(isPlayableFilm)
+        .map(({id}) => id)
+        .filter((id) => !given.has(id));
+      if (ids.length > 0) {
+        ids.forEach((id) => given.add(id));
+        cache.push(...ids);
+        return ids;
+      }
+    }
+    return [];
+  };
+
+  return {
+    next: () => {
+      if (!reading) {
+        reading = read().finally(() => {
+          reading = null;
+        });
+      }
+      return reading;
     },
     restart: () => {},
+    known: () => [...cache],
   };
 };
 

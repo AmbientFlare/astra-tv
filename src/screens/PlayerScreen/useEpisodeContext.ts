@@ -194,9 +194,11 @@ export const useEpisodeContext = ({
           console.warn('[Astra] Unable to resolve the next episode:', error);
         });
     } else if (playOrder && userId) {
+      // Everything the page source has read, so asking again from this
+      // film never reads past a page it already has.
       nextInShuffle({
         itemId,
-        order: playOrder.ids,
+        order: playOrder.source?.known() ?? playOrder.ids,
         repeat: false,
         source: playOrder.source,
       })

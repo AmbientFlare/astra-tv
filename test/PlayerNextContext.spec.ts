@@ -2,7 +2,10 @@ import {act, renderHook, waitFor} from '@testing-library/react-native';
 import {useEpisodeContext} from '../src/screens/PlayerScreen/useEpisodeContext';
 import {getAdjacentEpisodes, getItemDetails} from '../src/services/jellyfin';
 import {nextInCollection} from '../src/services/jellyfin/collections';
-import type {PlayOrder} from '../src/screens/LibraryScreen/playOrder';
+import {
+  createPageSource,
+  type PlayOrder,
+} from '../src/screens/LibraryScreen/playOrder';
 
 jest.mock('../src/services/jellyfin', () => ({
   getAdjacentEpisodes: jest.fn(),
@@ -74,7 +77,11 @@ describe('Next from a play order', () => {
   });
 
   it('at the end of the order the source supplies more', async () => {
-    const source = {next: jest.fn(async () => ['d']), restart: jest.fn()};
+    const source = {
+      next: jest.fn(async () => ['d']),
+      restart: jest.fn(),
+      known: () => ['a', 'b', 'c'],
+    };
     const {result} = run(film('c'), {ids: ['a', 'b', 'c'], source});
     await waitFor(() => expect(result.current.nextEpisode?.id).toBe('d'));
     await idle();
@@ -94,6 +101,7 @@ describe('Next from a play order', () => {
         throw new Error('offline');
       }),
       restart: jest.fn(),
+      known: () => ['c'],
     };
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     const {result} = run(film('c'), {ids: ['c'], source});
@@ -104,6 +112,96 @@ describe('Next from a play order', () => {
       expect.any(Error),
     );
     warn.mockRestore();
+  });
+
+  describe('from a page source', () => {
+    const page = (ids: string[]) => ({
+      page: {items: ids.map((id) => film(id)), totalRecordCount: 100},
+      cursors: null,
+    });
+    const pageOrder = (fetchPage: jest.Mock): PlayOrder => ({
+      ids: ['a', 'b', 'c'],
+      source: createPageSource(fetchPage, {} as never, 3, null, [
+        'a',
+        'b',
+        'c',
+      ]),
+    });
+
+    it('gives the same next film when asked twice from the same film', async () => {
+      const fetchPage = jest
+        .fn()
+        .mockResolvedValueOnce(page(['d', 'e']))
+        .mockResolvedValueOnce(page(['f']));
+      const order = pageOrder(fetchPage);
+      const first = run(film('c'), order);
+      await waitFor(() => expect(first.result.current.nextEpisode?.id).toBe('d'));
+      const second = run(film('c'), order);
+      await waitFor(() =>
+        expect(second.result.current.nextEpisode?.id).toBe('d'),
+      );
+      await idle();
+      expect(fetchPage).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives the same next film after Back to the detail page and Play again', async () => {
+      const fetchPage = jest
+        .fn()
+        .mockResolvedValueOnce(page(['d', 'e']))
+        .mockResolvedValueOnce(page(['f']));
+      const order = pageOrder(fetchPage);
+      const first = run(film('c'), order);
+      await waitFor(() => expect(first.result.current.nextEpisode?.id).toBe('d'));
+      first.unmount();
+      const again = run(film('c'), order);
+      await waitFor(() =>
+        expect(again.result.current.nextEpisode?.id).toBe('d'),
+      );
+      await idle();
+      expect(fetchPage).toHaveBeenCalledTimes(1);
+    });
+
+    it('a later film reads on from the cache, not from its own ids', async () => {
+      const fetchPage = jest
+        .fn()
+        .mockResolvedValueOnce(page(['d', 'e']))
+        .mockResolvedValueOnce(page(['f']));
+      const order = pageOrder(fetchPage);
+      const first = run(film('c'), order);
+      await waitFor(() => expect(first.result.current.nextEpisode?.id).toBe('d'));
+      // A later player is handed the new page as its ids. At the end of
+      // them it reads one more page, and asking again reads nothing.
+      const chained = {ids: ['d', 'e'], source: order.source};
+      const later = run(film('e'), chained);
+      await waitFor(() =>
+        expect(later.result.current.nextEpisode?.id).toBe('f'),
+      );
+      later.unmount();
+      const again = run(film('e'), chained);
+      await waitFor(() =>
+        expect(again.result.current.nextEpisode?.id).toBe('f'),
+      );
+      await idle();
+      expect(fetchPage).toHaveBeenCalledTimes(2);
+    });
+
+    it('retries a read that was turned down', async () => {
+      const fetchPage = jest
+        .fn()
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValueOnce(page(['d']));
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      const order = pageOrder(fetchPage);
+      const first = run(film('c'), order);
+      await idle();
+      expect(first.result.current.nextEpisode).toBeNull();
+      first.unmount();
+      const again = run(film('c'), order);
+      await waitFor(() =>
+        expect(again.result.current.nextEpisode?.id).toBe('d'),
+      );
+      warn.mockRestore();
+    });
   });
 
   it('an episode with a play order still gets its next episode', async () => {

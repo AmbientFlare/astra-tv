@@ -179,6 +179,52 @@ describe('createPageSource', () => {
     expect(fetchPage.mock.calls[1][2]).toBe(first);
   });
 
+  it('keeps every id it read after the loaded order, in grid order', async () => {
+    const fetchPage = jest
+      .fn()
+      .mockResolvedValueOnce(fakePage([film(3), show, film(4)], 10))
+      .mockResolvedValueOnce(fakePage([film(5)], 10));
+    const source = createPageSource(fetchPage, {} as never, 2, null, [
+      'film-1',
+      'film-2',
+    ]);
+    expect(source.known()).toEqual(['film-1', 'film-2']);
+    await source.next();
+    await source.next();
+    expect(source.known()).toEqual([
+      'film-1',
+      'film-2',
+      'film-3',
+      'film-4',
+      'film-5',
+    ]);
+  });
+
+  it('answers two asks at once with one read', async () => {
+    const fetchPage = jest.fn().mockResolvedValueOnce(fakePage([film(3)], 10));
+    const source = createPageSource(fetchPage, {} as never, 2, null, [
+      'film-1',
+    ]);
+    const [first, second] = await Promise.all([source.next(), source.next()]);
+    expect(first).toEqual(['film-3']);
+    expect(second).toEqual(['film-3']);
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads at most three pages per ask, then carries on from there', async () => {
+    const fetchPage = jest
+      .fn()
+      .mockResolvedValueOnce(fakePage([show], 100))
+      .mockResolvedValueOnce(fakePage([folder], 100))
+      .mockResolvedValueOnce(fakePage([boxSet], 100))
+      .mockResolvedValueOnce(fakePage([film(9)], 100));
+    const source = createPageSource(fetchPage, {} as never, 0, null);
+    expect(await source.next()).toEqual([]);
+    expect(fetchPage).toHaveBeenCalledTimes(3);
+    expect(await source.next()).toEqual(['film-9']);
+    expect(fetchPage.mock.calls[3][0]).toMatchObject({startIndex: 3});
+  });
+
   it('restart does nothing', async () => {
     const fetchPage = jest.fn().mockResolvedValue(fakePage([film(1)], 1));
     const source = createPageSource(fetchPage, {} as never, 0, null);
