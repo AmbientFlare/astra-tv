@@ -135,6 +135,26 @@ const openControls = (o: OverlayState): OverlayState => ({
   focus: 'seekbar',
 });
 
+/**
+ * Where closing a panel lands: a panel opened from a button goes back to
+ * that button; the Menu pop-up goes back to the seek bar.
+ */
+const closeOptions = (
+  o: OverlayState,
+  buttons: readonly ButtonId[],
+): OverlayState => {
+  const opener: ButtonId | null =
+    o.optionsPanel === 'tracks'
+      ? 'audioSubs'
+      : o.optionsPanel === 'settings'
+      ? 'options'
+      : null;
+  const index = opener === null ? -1 : buttons.indexOf(opener);
+  return index === -1
+    ? openControls(o)
+    : {...o, layer: 'controls', focus: 'buttons', buttonIndex: index};
+};
+
 /** The row a column opens on: its selected row, or its first. */
 const landingRow = (rows: readonly {selected: boolean}[]) =>
   Math.max(
@@ -207,6 +227,7 @@ const dispatchOptions = (
   o: OverlayState,
   s: PlayerUiState,
   key: UiKey,
+  buttons: readonly ButtonId[],
 ): DispatchResult => {
   const {columns} = optionsModel(s, o.optionsPanel);
   const column = clamp(o.optionsColumn, columns.length - 1);
@@ -214,7 +235,7 @@ const dispatchOptions = (
   const row = clamp(o.optionsRow, rows.length - 1);
   switch (key) {
     case 'back':
-      return result(openControls(o), [], true, true);
+      return result(closeOptions(o, buttons), [], true, true);
     case 'up':
     case 'down':
       return result({
@@ -337,7 +358,9 @@ const dispatchPress = (
       return result(o);
     }
     const overlay =
-      o.layer === 'options' ? openControls(o) : openOptions(o, s, 'all');
+      o.layer === 'options'
+        ? closeOptions(o, buttons)
+        : openOptions(o, s, 'all');
     return result(overlay, [], true, true);
   }
 
@@ -458,7 +481,7 @@ const dispatchPress = (
       return result(o, [], true, true);
 
     case 'options':
-      return dispatchOptions(o, s, key);
+      return dispatchOptions(o, s, key, buttons);
 
     case 'chapters':
       return dispatchChapters(o, s, key, buttons);

@@ -708,15 +708,47 @@ describe('dispatchKey: the separate panels', () => {
     expect(r.overlay).toEqual(o);
     expect(r.commands).toHaveLength(1);
   });
-  it('Back and Menu close any panel to the controls', () => {
-    for (const panel of ['all', 'tracks', 'settings'] as OptionsPanel[]) {
+  it('Back and Menu close the Menu pop-up to the seek bar', () => {
+    for (const key of ['back', 'menu'] as UiKey[]) {
+      expect(run(popup(0, 0, 'all'), ep, key).overlay).toMatchObject({
+        layer: 'controls',
+        focus: 'seekbar',
+      });
+    }
+  });
+  it('Back and Menu close Audio & Subtitles to its button', () => {
+    const b = visibleButtons(ep);
+    for (const key of ['back', 'menu'] as UiKey[]) {
+      const r = run(popup(1, 2, 'tracks'), ep, key, 'press', b);
+      expect(r.overlay).toMatchObject({
+        layer: 'controls',
+        focus: 'buttons',
+        buttonIndex: b.indexOf('audioSubs'),
+      });
+      expect(r.restartHideTimer).toBe(true);
+    }
+  });
+  it('Back and Menu close Options to its button', () => {
+    for (const s of [ep, movieNoChapters]) {
+      const b = visibleButtons(s);
       for (const key of ['back', 'menu'] as UiKey[]) {
-        expect(run(popup(0, 0, panel), ep, key).overlay).toMatchObject({
+        const r = run(popup(0, 1, 'settings'), s, key, 'press', b);
+        expect(r.overlay).toMatchObject({
           layer: 'controls',
-          focus: 'seekbar',
+          focus: 'buttons',
+          buttonIndex: b.indexOf('options'),
         });
       }
     }
+  });
+  it('a button panel opened and closed again lands where it started', () => {
+    const b = visibleButtons(ep);
+    const opened = run(row(b.indexOf('audioSubs')), ep, 'select', 'press', b);
+    expect(run(opened.overlay, ep, 'back', 'press', b).overlay).toMatchObject({
+      layer: 'controls',
+      focus: 'buttons',
+      buttonIndex: b.indexOf('audioSubs'),
+    });
   });
 });
 
