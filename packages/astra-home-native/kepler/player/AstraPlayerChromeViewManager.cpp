@@ -1,5 +1,8 @@
 #include "AstraPlayerChromeViewManager.h"
 
+#include <array>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/TileMode.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -257,15 +260,19 @@ void AstraPlayerChromeViewManager::drawBand(ChromeState& s,
   float const w = s.size.width;
   float const k = w / kScreenW;
   float const h = (top ? kTopBand : kBottomBand) * k;
-  float const row = h / 3;
-  // Three stepped rows, lightest where the band meets the picture.
-  Color const rows[3] = {s.palette.get("scrimFar"), s.palette.get("scrimMid"),
-                         s.palette.get("scrimBand")};
-  for (int i = 0; i < 3; ++i) {
-    int const idx = top ? i : 2 - i;
-    float const y0 = i * row;
-    canvas->drawRect(Rect{0, y0, w, y0 + row + 1}, painter_.fill(rows[idx]));
-  }
+  // One smooth gradient, darkest at the screen edge and clear where the band
+  // meets the picture. Stepped rows showed as hard lines on the TV.
+  Color const band = s.palette.get("scrimBand");
+  std::array<Color, 4> const stops{band, s.palette.get("scrimMid"),
+                                   s.palette.get("scrimFar"),
+                                   withAlpha(band, 0)};
+  Point const edge{0, top ? 0.0f : h};
+  Point const inner{0, top ? h : 0.0f};
+  auto const shader = graphicsModule_->makeLinearGradientShader(
+      edge, inner, stops, TileMode::CLAMP, nullptr, nullptr);
+  auto const paint = graphicsModule_->makePaint();
+  paint->setShader(shader);
+  canvas->drawRect(Rect{0, 0, w, h}, paint);
 }
 
 void AstraPlayerChromeViewManager::drawPill(ChromeState& s,
