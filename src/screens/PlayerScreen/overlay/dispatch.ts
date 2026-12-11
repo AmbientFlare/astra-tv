@@ -6,13 +6,16 @@ import type {
   PlayerUiState,
   UiKey,
 } from './contract';
+import {currentChapterIndex} from './chapters';
+import {optionsModel, promptModel} from './models';
 
 export interface DispatchResult {
   overlay: OverlayState;
   commands: PlayerCommand[];
   /**
-   * False when a focused native view (a sheet list, the chapters row or a
-   * prompt's buttons) owns the key and the handler does nothing more.
+   * False only for a key nothing in the player uses. Focus is virtual
+   * everywhere, so no native view takes a key: the player's own keys are
+   * always handled here.
    */
   handled: boolean;
   /** The key was used on the controls, so the hide timer starts again. */
@@ -56,19 +59,27 @@ const result = (
   restartHideTimer = false,
 ): DispatchResult => ({overlay, commands, handled, restartHideTimer});
 
-const owned = (o: OverlayState) => result(o, [], false);
+const clamp = (value: number, max: number) =>
+  Math.min(Math.max(0, max), Math.max(0, value));
 
 const dispatchPrompt = (
   o: OverlayState,
   s: PlayerUiState,
   key: UiKey,
 ): DispatchResult | null => {
-  switch (s.prompt.kind) {
-    case 'none':
-      return null;
+  const model = promptModel(s);
+  if (!model) {
+    return null;
+  }
+  // Back and Menu keep today's rule for each prompt.
+  switch (model.kind) {
     case 'connectionLost':
     case 'startupError':
-      return key === 'back' ? result(o, [{type: 'stop'}]) : owned(o);
+    case 'handoff':
+      if (key === 'back') {
+        return result(o, [{type: 'stop'}]);
+      }
+      break;
     case 'sleeping':
       if (key === 'back') {
         return result(o, [{type: 'stop'}]);
@@ -76,20 +87,36 @@ const dispatchPrompt = (
       return key === 'select' || key === 'playpause'
         ? result(o, [{type: 'togglePlay'}])
         : result(o);
-    case 'handoff':
-      return key === 'back' ? result(o, [{type: 'stop'}]) : result(o);
     case 'upNext':
       if (key === 'back') {
         return result(o, [{type: 'declineUpNext'}]);
       }
-      return isMenu(key) ? result(o) : owned(o);
+      if (isMenu(key)) {
+        return result(o);
+      }
+      break;
     case 'credits':
-      return key === 'back' || isMenu(key)
-        ? result(o, [{type: 'dismissCredits'}])
-        : owned(o);
+      if (key === 'back' || isMenu(key)) {
+        return result(o, [{type: 'dismissCredits'}]);
+      }
+      break;
     case 'exitConfirm':
-      return key === 'back' ? result(o, [{type: 'cancelStop'}]) : owned(o);
+      if (key === 'back') {
+        return result(o, [{type: 'cancelStop'}]);
+      }
+      break;
   }
+  // Prompt keys: Left and Right move the focused button, Select presses it.
+  // Everything else is swallowed, Play/Pause included.
+  const last = model.buttons.length - 1;
+  const index = clamp(o.promptIndex, last);
+  if (last >= 0 && (key === 'left' || key === 'right')) {
+    return result({...o, promptIndex: clamp(index + dirOf(key), last)});
+  }
+  if (last >= 0 && key === 'select') {
+    return result(o, [model.buttons[index].command]);
+  }
+  return result(o);
 };
 
 const openControls = (o: OverlayState): OverlayState => ({
@@ -98,18 +125,24 @@ const openControls = (o: OverlayState): OverlayState => ({
   focus: 'seekbar',
 });
 
-const openSheet = (
-  o: OverlayState,
-  section: OverlayState['sheetSection'],
-): OverlayState => ({
+/** The row a column opens on: its selected row, or its first. */
+const landingRow = (rows: readonly {selected: boolean}[]) =>
+  Math.max(
+    0,
+    rows.findIndex((row) => row.selected),
+  );
+
+/** Opens the Menu pop-up on the Audio column's selected row. */
+const openOptions = (o: OverlayState, s: PlayerUiState): OverlayState => ({
   ...o,
   layer: 'options',
-  sheetPane: 'rail',
-  sheetSection: section,
+  optionsColumn: 0,
+  optionsRow: landingRow(optionsModel(s).columns[0].rows),
 });
 
 const pressButton = (
   o: OverlayState,
+  s: PlayerUiState,
   id: ButtonId,
 ): {overlay: OverlayState; commands: PlayerCommand[]} => {
   switch (id) {
@@ -126,13 +159,100 @@ const pressButton = (
         commands: [{type: 'seekStep', direction: 1, phase: 'press'}],
       };
     case 'audioSubs':
-      return {overlay: openSheet(o, 'audio'), commands: []};
     case 'options':
-      return {overlay: openSheet(o, o.sheetSection), commands: []};
+      return {overlay: openOptions(o, s), commands: []};
     case 'chapters':
-      return {overlay: {...o, layer: 'chapters'}, commands: []};
+      return {
+        overlay: {
+          ...o,
+          layer: 'chapters',
+          chapterIndex: currentChapterIndex(s.chapters, s.positionSec),
+        },
+        commands: [],
+      };
     case 'next':
       return {overlay: o, commands: [{type: 'playNext'}]};
+  }
+};
+
+const dispatchOptions = (
+  o: OverlayState,
+  s: PlayerUiState,
+  key: UiKey,
+): DispatchResult => {
+  const {columns} = optionsModel(s);
+  const column = clamp(o.optionsColumn, columns.length - 1);
+  const rows = columns[column].rows;
+  const row = clamp(o.optionsRow, rows.length - 1);
+  switch (key) {
+    case 'back':
+      return result(openControls(o), [], true, true);
+    case 'up':
+    case 'down':
+      return result({
+        ...o,
+        optionsColumn: column,
+        optionsRow: clamp(row + (key === 'down' ? 1 : -1), rows.length - 1),
+      });
+    case 'left':
+    case 'right': {
+      const next = clamp(column + dirOf(key), columns.length - 1);
+      return result({
+        ...o,
+        optionsColumn: next,
+        optionsRow: landingRow(columns[next].rows),
+      });
+    }
+    case 'select': {
+      const picked = rows[row];
+      if (!picked) {
+        return result(o);
+      }
+      return result(
+        picked.closes ? {...o, layer: 'hidden', focus: 'seekbar'} : o,
+        [picked.command],
+      );
+    }
+    default:
+      return result(o);
+  }
+};
+
+const dispatchChapters = (
+  o: OverlayState,
+  s: PlayerUiState,
+  key: UiKey,
+  buttons: readonly ButtonId[],
+): DispatchResult => {
+  const last = s.chapters.length - 1;
+  const index = clamp(o.chapterIndex, last);
+  switch (key) {
+    case 'back': {
+      const chapters = buttons.indexOf('chapters');
+      return result({
+        ...o,
+        layer: 'controls',
+        focus: 'buttons',
+        buttonIndex: chapters === -1 ? o.buttonIndex : chapters,
+      });
+    }
+    case 'left':
+    case 'right':
+      return result({...o, chapterIndex: clamp(index + dirOf(key), last)});
+    case 'select': {
+      const chapter = s.chapters[index];
+      if (!chapter) {
+        return result(o);
+      }
+      return result(
+        openControls(o),
+        [{type: 'seekTo', seconds: chapter.startSec}],
+        true,
+        true,
+      );
+    }
+    default:
+      return result(o);
   }
 };
 
@@ -149,10 +269,11 @@ const dispatchPress = (
     return prompt;
   }
 
-  const sheetLayer = o.layer === 'options' || o.layer === 'chapters';
+  const popupLayer = o.layer === 'options' || o.layer === 'chapters';
 
-  // Rule 3: a pending seek.
-  if (s.seekPreviewSec !== null) {
+  // Rule 3: a pending seek. The pop-up and the chapters row own their keys
+  // even if a voice or Media Controls seek lands while they are open.
+  if (s.seekPreviewSec !== null && !popupLayer) {
     const keep = (cmds: PlayerCommand[]) => result(o, cmds, true, true);
     if (key === 'select') {
       return keep([{type: 'commitSeek'}]);
@@ -182,13 +303,12 @@ const dispatchPress = (
     }
   }
 
-  // Rule 4: Menu or more toggles the options sheet.
+  // Rule 4: Menu or more toggles the Menu pop-up.
   if (isMenu(key)) {
     if (phase === 'repeat') {
       return result(o);
     }
-    const overlay =
-      o.layer === 'options' ? openControls(o) : openSheet(o, o.sheetSection);
+    const overlay = o.layer === 'options' ? openControls(o) : openOptions(o, s);
     return result(overlay, [], true, true);
   }
 
@@ -199,7 +319,7 @@ const dispatchPress = (
 
   // Rule 6: Rewind and Fast forward.
   if (isTransport(key)) {
-    if (sheetLayer) {
+    if (popupLayer) {
       return result(o);
     }
     if (!s.live) {
@@ -218,7 +338,7 @@ const dispatchPress = (
     }
   }
 
-  // Rule 7: live channel changes, with no sheet open.
+  // Rule 7: live channel changes, with no pop-up open.
   if (s.live && o.layer !== 'options') {
     const direction =
       key === 'up' || key === 'channel_up'
@@ -298,7 +418,7 @@ const dispatchPress = (
         if (id === undefined) {
           return result(o, [], true, true);
         }
-        const pressed = pressButton(o, id);
+        const pressed = pressButton(o, s, id);
         return result(
           pressed.overlay,
           pressed.commands,
@@ -309,24 +429,10 @@ const dispatchPress = (
       return result(o, [], true, true);
 
     case 'options':
-      if (key === 'back') {
-        return o.sheetPane === 'choices'
-          ? result({...o, sheetPane: 'rail'})
-          : result(openControls(o));
-      }
-      return owned(o);
+      return dispatchOptions(o, s, key);
 
     case 'chapters':
-      if (key === 'back') {
-        const chapters = buttons.indexOf('chapters');
-        return result({
-          ...o,
-          layer: 'controls',
-          focus: 'buttons',
-          buttonIndex: chapters === -1 ? o.buttonIndex : chapters,
-        });
-      }
-      return owned(o);
+      return dispatchChapters(o, s, key, buttons);
   }
 };
 

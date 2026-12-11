@@ -34,3 +34,20 @@ export const chapterTarget = (
   }
   return current === 0 ? 0 : starts[current - 1];
 };
+
+/**
+ * The chapter the chapters row opens on: the last one that has started by
+ * `fromSec` (the first one before any has).
+ */
+export const currentChapterIndex = (
+  chapters: readonly ChapterInfo[],
+  fromSec: number,
+): number => {
+  let current = 0;
+  chapters.forEach((chapter, i) => {
+    if (chapter.startSec <= fromSec) {
+      current = i;
+    }
+  });
+  return current;
+};

@@ -2,7 +2,6 @@ import type {SleepTimerChoice} from '../../../services/sleepTimer';
 
 export type Layer = 'hidden' | 'peek' | 'controls' | 'options' | 'chapters';
 export type ControlsFocus = 'seekbar' | 'buttons';
-export type SheetPane = 'rail' | 'choices';
 export type KeyPhase = 'press' | 'repeat' | 'release';
 export type UiKey =
   | 'up'
@@ -28,8 +27,7 @@ export type ButtonId =
   | 'chapters'
   | 'next'
   | 'options';
-export type SheetSection = 'audio' | 'subtitles' | 'sleep' | 'stats';
-export type StatsLevel = 'off' | 'on' | 'logs';
+export type OptionsColumn = 'audio' | 'subtitles' | 'sleep' | 'diagnostics';
 
 export interface TrackOption {
   /** The stream index reloadWithTrack takes. */
@@ -83,9 +81,14 @@ export interface PlayerUiState {
   chapters: ChapterInfo[];
   prompt: PromptState;
   sleep: {choice: SleepTimerChoice; minutesLeft?: number};
-  statsLevel: StatsLevel;
+  showStats: boolean;
+  showTraces: boolean;
   streamInfoLine: string;
   isEpisode: boolean;
+  /** The item's own name (an episode's title, not its series), for the startup panel. */
+  itemName: string;
+  /** Picks the startup error's first line: episode, movie or anything else. */
+  itemType: 'episode' | 'movie' | 'other';
 }
 
 export type PlayerCommand =
@@ -98,7 +101,8 @@ export type PlayerCommand =
   | {type: 'selectAudio'; index: number}
   | {type: 'selectSubtitle'; index: number | null}
   | {type: 'setSleep'; choice: SleepTimerChoice}
-  | {type: 'setStats'; level: StatsLevel}
+  | {type: 'toggleStats'}
+  | {type: 'toggleTraces'}
   | {type: 'playNext'}
   | {type: 'startOver'}
   | {type: 'skipCredits'}
@@ -114,15 +118,20 @@ export interface OverlayState {
   layer: Layer;
   focus: ControlsFocus;
   buttonIndex: number;
-  sheetPane: SheetPane;
-  /** Focus memory for the session. */
-  sheetSection: SheetSection;
+  /** Index into optionsModel(s).columns. */
+  optionsColumn: number;
+  optionsRow: number;
+  chapterIndex: number;
+  /** The focused button in the prompt on screen. */
+  promptIndex: number;
 }
 
 export const initialOverlay = (): OverlayState => ({
   layer: 'hidden',
   focus: 'seekbar',
   buttonIndex: 0,
-  sheetPane: 'rail',
-  sheetSection: 'audio',
+  optionsColumn: 0,
+  optionsRow: 0,
+  chapterIndex: 0,
+  promptIndex: 0,
 });

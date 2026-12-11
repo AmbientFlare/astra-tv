@@ -23,9 +23,12 @@ const base: PlayerUiState = {
   chapters: [],
   prompt: {kind: 'none'},
   sleep: {choice: null},
-  statsLevel: 'off',
+  showStats: false,
+  showTraces: false,
   streamInfoLine: '',
   isEpisode: false,
+  itemName: '',
+  itemType: 'other',
 };
 
 export const withState = (
@@ -99,6 +102,8 @@ export const pausedEpisode: PlayerUiState = {
   ],
   streamInfoLine: '1080p · HEVC · Direct play',
   isEpisode: true,
+  itemName: 'The Sample Episode',
+  itemType: 'episode',
 };
 
 /** A pending seek, 90 s ahead of the playhead, on the episode above. */
@@ -126,6 +131,8 @@ export const movieNoChapters: PlayerUiState = {
   durationSec: 6000,
   seekStepSec: 30,
   title: 'Sample Movie',
+  itemName: 'Sample Movie',
+  itemType: 'movie',
   audioTracks: [
     {
       index: 1,
@@ -145,5 +152,6 @@ export const liveChannel: PlayerUiState = {
   ...base,
   live: true,
   title: 'Sample Channel',
+  itemName: 'Sample Channel',
   subtitle: 'Sample Now Playing',
 };
