@@ -1,9 +1,11 @@
-import React, {ReactNode, useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import {
   AstraPlayerButtons,
   AstraPlayerChapters,
   AstraPlayerChrome,
+  AstraPlayerOptions,
+  AstraPlayerPrompt,
   AstraSeekBar,
   BUTTONS_HEIGHT,
   CHAPTERS_HEIGHT,
@@ -17,7 +19,10 @@ import type {ButtonId, OverlayState, PlayerUiState} from './contract';
 import {visibleButtons} from './dispatch';
 import {clockTime} from './format';
 import {chapterImageUrl, OverlayMedia, trickplaySheetUrl} from './mediaUrls';
+import {optionsModel, promptModel} from './models';
+import {optionsViewProps} from './optionsProps';
 import {encodePalette} from './paletteCodec';
+import {promptViewProps} from './promptProps';
 import {playerPalette} from './palette';
 import {trickplayTile} from './trickplay';
 import type {HoldRing} from './transportHold';
@@ -67,16 +72,6 @@ export interface PlayerOverlayProps {
   onHide: () => void;
   /** A seek preview appeared while hidden. */
   onPeek: () => void;
-  /**
-   * SLOT: the Menu pop-up. Called while the layer is `options`; mount
-   * <AstraPlayerOptions> here.
-   */
-  renderOptions?: () => ReactNode;
-  /**
-   * SLOT: the prompt. Called while `state.prompt.kind` is not `none`; mount
-   * <AstraPlayerPrompt> here.
-   */
-  renderPrompt?: () => ReactNode;
 }
 
 /**
@@ -172,25 +167,18 @@ export const PlayerOverlay = ({
   releaseImages,
   onHide,
   onPeek,
-  renderOptions,
-  renderPrompt,
 }: PlayerOverlayProps) => {
   // Built once: the theme is written into `colors` before any screen loads.
-  const palette = useMemo(
-    () =>
-      encodePalette(
-        Object.fromEntries(
-          Object.entries(playerPalette(colors)).map(([key, value]) => [
-            key,
-            String(value),
-          ]),
-        ),
-      ),
-    [],
-  );
+  const rawPalette = useMemo(() => playerPalette(colors), []);
+  const palette = useMemo(() => encodePalette({...rawPalette}), [rawPalette]);
   const {layer} = overlay;
   const seekPending = state.seekPreviewSec !== null || state.seekInProgress;
   const promptShowing = state.prompt.kind !== 'none';
+  // The Menu pop-up covers the credits prompt, as it always has.
+  const prompt =
+    layer === 'options' && state.prompt.kind === 'credits'
+      ? null
+      : promptModel(state);
 
   useOverlayTimers({
     layer,
@@ -255,7 +243,11 @@ export const PlayerOverlay = ({
       : null;
 
   const showChrome =
-    !state.live && (layer !== 'hidden' || holdRing !== null || noticeVisible);
+    !state.live &&
+    (layer !== 'hidden' ||
+      holdRing !== null ||
+      noticeVisible ||
+      startingSpinner);
   const peek = layer === 'peek';
   const rowHeight = layer === 'chapters' ? CHAPTERS_HEIGHT : BUTTONS_HEIGHT;
   const hold = holdRing
@@ -287,7 +279,9 @@ export const PlayerOverlay = ({
           statusText={
             startingSpinner ? t('player.startingPlayback') : state.statusText
           }
-          showTop={layer === 'controls' || layer === 'chapters'}
+          showTop={
+            layer === 'controls' || layer === 'chapters' || startingSpinner
+          }
           showBottom={layer !== 'hidden'}
           hold={hold}
           notice={noticeVisible ? t('player.noNextEpisode') : null}
@@ -342,8 +336,18 @@ export const PlayerOverlay = ({
           style={[styles.bottom, {bottom: BOTTOM_MARGIN}]}
         />
       ) : null}
-      {layer === 'options' && renderOptions ? renderOptions() : null}
-      {promptShowing && renderPrompt ? renderPrompt() : null}
+      {layer === 'options' ? (
+        <AstraPlayerOptions
+          {...optionsViewProps(optionsModel(state), overlay, rawPalette)}
+          style={StyleSheet.absoluteFill}
+        />
+      ) : null}
+      {prompt ? (
+        <AstraPlayerPrompt
+          {...promptViewProps(prompt, overlay, palette)}
+          style={StyleSheet.absoluteFill}
+        />
+      ) : null}
     </View>
   );
 };

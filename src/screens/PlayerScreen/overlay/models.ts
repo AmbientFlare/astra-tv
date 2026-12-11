@@ -11,7 +11,7 @@ import type {
  * Two pure view models. They turn the player state into what the native views
  * draw and what Select does, and the dispatcher reads the same functions, so a
  * focus index and the row it points at can't drift apart. Copy comes from t()
- * as `PlaybackSettingsOverlay.tsx` and `PlayerPanels.tsx` used it.
+ * as the old React Native pop-up and prompts used it.
  */
 
 export interface OptionsRow {

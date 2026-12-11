@@ -121,7 +121,6 @@ import {
 import {createPositionStore} from './positionStore';
 import {syncPlay, type SyncPlayPlayer} from '../../services/syncPlay';
 import {t} from '../../i18n';
-import {ConnectionNotice} from '../../components/ConnectionNotice';
 import {useConnectionLoss} from '../../services/network/connection';
 import {
   clearSleepTimer,
@@ -147,7 +146,6 @@ import {
 } from './playbackPolicy';
 import {formatDiagnosticTime} from './formatDiagnostics';
 import {ExternalSubtitleOverlay} from './ExternalSubtitleOverlay';
-import {PlaybackSettingsOverlay} from './PlaybackSettingsOverlay';
 import {PlaybackStatsOverlay} from './PlaybackStatsOverlay';
 import {styles} from './styles';
 import {classifyRemoteKey} from './remoteKeys';
@@ -163,13 +161,6 @@ import {
   loadVideoSource as loadSourceIntoVideo,
   preloadStreamEngine,
 } from './loadVideoSource';
-import {
-  CreditsPrompt,
-  EndOfEpisodePrompt,
-  ExitConfirm,
-  SleepNotice,
-  StartupPanel,
-} from './PlayerPanels';
 import type {PlayerRefs} from './playerRefs';
 import {releaseNativePlayer} from './releaseNativePlayer';
 import {closeOutSessionTelemetry, emitStreamDecision} from './sessionTelemetry';
@@ -201,7 +192,6 @@ export {
   startupFailureMessage,
 } from './playbackPolicy';
 export {ExternalSubtitleOverlay} from './ExternalSubtitleOverlay';
-export {PlaybackSettingsOverlay} from './PlaybackSettingsOverlay';
 export {PlaybackStatsOverlay} from './PlaybackStatsOverlay';
 
 interface PlayerScreenProps {
@@ -2805,7 +2795,6 @@ export const PlayerScreen = ({
       userId,
     ],
   );
-  const promptIndex = overlay.overlay.promptIndex;
 
   return (
     <View style={styles.screen} testID="player-screen">
@@ -2824,9 +2813,6 @@ export const PlayerScreen = ({
         size={subtitleSize}
         color={subtitleColor}
       />
-      {isStarting && !startupError && !connection.lost ? (
-        <StartupPanel error={null} itemType={item.type} title={item.name} />
-      ) : null}
       {decoderRiskWarned ? (
         <View style={styles.decoderWarning}>
           <Text style={styles.decoderWarningText}>{decoderRiskWarning()}</Text>
@@ -2851,68 +2837,6 @@ export const PlayerScreen = ({
         overlay={overlay.overlay}
         positionStore={positionStore}
         releaseImages={imagesReleased}
-        renderOptions={() =>
-          currentStream ? (
-            <PlaybackSettingsOverlay
-              focusColumn={overlay.overlay.optionsColumn}
-              focusRow={overlay.overlay.optionsRow}
-              isEpisode={item.type === 'Episode'}
-              selectedAudioIndex={selectedAudioTrackIndex}
-              selectedSubtitleIndex={selectedSubtitleTrackIndex}
-              showStats={showPlaybackStats}
-              showTraces={showPlaybackTraces}
-              sleepMinutesLeft={sleepMinutesLeft}
-              sleepTimer={sleepTimerChoice(sleepTimer)}
-              streamInfo={currentStream}
-            />
-          ) : null
-        }
-        renderPrompt={() => {
-          switch (overlay.uiState.prompt.kind) {
-            case 'connectionLost':
-              return (
-                <ConnectionNotice
-                  checking={connection.checking}
-                  focusIndex={promptIndex}
-                  inert
-                  onBack={handleBack}
-                  onRetry={() => undefined}
-                  stillOffline={connectionStillOffline}
-                />
-              );
-            case 'sleeping':
-              return <SleepNotice />;
-            case 'startupError':
-              return (
-                <StartupPanel
-                  error={startupError}
-                  focusIndex={promptIndex}
-                  itemType={item.type}
-                  title={item.name}
-                />
-              );
-            case 'exitConfirm':
-              return <ExitConfirm focusIndex={promptIndex} />;
-            case 'credits':
-              return (
-                <CreditsPrompt
-                  focusIndex={promptIndex}
-                  hasNext={Boolean(nextEpisode && onPlayNext)}
-                  nextIsEpisode={!nextEpisode || nextEpisode.type === 'Episode'}
-                />
-              );
-            case 'upNext':
-              return endPrompt && nextEpisode ? (
-                <EndOfEpisodePrompt
-                  focusIndex={promptIndex}
-                  nextEpisode={nextEpisode}
-                  prompt={endPrompt}
-                />
-              ) : null;
-            default:
-              return null;
-          }
-        }}
         startingSpinner={overlay.startingSpinner}
         state={overlay.uiState}
       />

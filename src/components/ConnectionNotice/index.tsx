@@ -10,13 +10,6 @@ interface ConnectionNoticeProps {
   /** The player offers a way out as well; browse screens use Back. */
   onBack?: () => void;
   stillOffline?: boolean;
-  /**
-   * The player draws the notice only: it takes no focus and no presses, and
-   * its own key handling highlights the button at `focusIndex` (0 Retry,
-   * 1 Back).
-   */
-  inert?: boolean;
-  focusIndex?: number;
 }
 
 const NoticeButton = ({
@@ -25,27 +18,14 @@ const NoticeButton = ({
   preferred,
   testID,
   buttonRef,
-  inert,
-  highlighted,
 }: {
   label: string;
   onPress: () => void;
   preferred?: boolean;
   testID: string;
   buttonRef?: React.MutableRefObject<any>;
-  inert?: boolean;
-  highlighted?: boolean;
 }) => {
   const [isFocused, setFocused] = useState(false);
-  if (inert) {
-    return (
-      <View
-        style={[styles.button, highlighted && focusStyles.control]}
-        testID={testID}>
-        <Text style={styles.buttonLabel}>{label}</Text>
-      </View>
-    );
-  }
   return (
     <TouchableOpacity
       accessibilityLabel={label}
@@ -68,36 +48,27 @@ export const ConnectionNotice = ({
   onRetry,
   onBack,
   stillOffline,
-  inert = false,
-  focusIndex = -1,
 }: ConnectionNoticeProps) => {
   const retryRef = useRef<any>(null);
 
   // Same reason as CapabilityNotice: focus must land on Retry, not on
   // whatever the screen underneath had focused.
   useEffect(() => {
-    if (inert) {
-      return undefined;
-    }
     const timer = setTimeout(() => {
       retryRef.current?.requestTVFocus?.();
     }, 120);
     return () => clearTimeout(timer);
-  }, [inert]);
+  }, []);
 
-  const Card = inert ? View : TVFocusGuideView;
-  const cardProps = inert
-    ? {}
-    : {
-        autoFocus: true,
-        trapFocusDown: true,
-        trapFocusLeft: true,
-        trapFocusRight: true,
-        trapFocusUp: true,
-      };
   return (
     <View style={styles.backdrop} testID="connection-notice">
-      <Card {...cardProps} style={styles.card}>
+      <TVFocusGuideView
+        autoFocus
+        trapFocusDown
+        trapFocusLeft
+        trapFocusRight
+        trapFocusUp
+        style={styles.card}>
         <Text style={styles.title}>{t('connection.title')}</Text>
         <Text style={styles.body}>{t('connection.body')}</Text>
         {stillOffline ? (
@@ -112,20 +83,16 @@ export const ConnectionNotice = ({
             onPress={onRetry}
             preferred
             testID="connection-retry"
-            inert={inert}
-            highlighted={focusIndex === 0}
           />
           {onBack ? (
             <NoticeButton
               label={t('common.back')}
               onPress={onBack}
               testID="connection-back"
-              inert={inert}
-              highlighted={focusIndex === 1}
             />
           ) : null}
         </View>
-      </Card>
+      </TVFocusGuideView>
     </View>
   );
 };

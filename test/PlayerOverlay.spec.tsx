@@ -153,11 +153,10 @@ describe('PlayerOverlay layers', () => {
     expect(chapters(noMedia.view)?.props.imageUrl).toBe('');
   });
 
-  it('draws only the slots for live', () => {
+  it('draws no chrome, bar or buttons for live', () => {
     const {view} = setup({
       state: liveChannel,
       overlay: layerOf('controls'),
-      renderPrompt: undefined,
     });
     expect(chrome(view)).toBeUndefined();
     expect(bar(view)).toBeUndefined();
@@ -189,18 +188,31 @@ describe('PlayerOverlay layers', () => {
     expect(chrome(view)?.props.holdKind).toBe('next');
   });
 
-  it('calls the render slots for their layer only', () => {
-    const renderOptions = jest.fn(() => null);
-    const renderPrompt = jest.fn(() => null);
-    const closed = setup({renderOptions, renderPrompt});
-    expect(renderOptions).not.toHaveBeenCalled();
-    expect(renderPrompt).not.toHaveBeenCalled();
-    closed.view.unmount();
-    setup({overlay: layerOf('options'), renderOptions, renderPrompt});
-    expect(renderOptions).toHaveBeenCalled();
-    expect(renderPrompt).not.toHaveBeenCalled();
-    setup({state: upNextCountdown, renderPrompt});
-    expect(renderPrompt).toHaveBeenCalled();
+  it('mounts the Menu pop-up only on the options layer', () => {
+    const optionsHost = (v: ReturnType<typeof setup>['view']) =>
+      v.queryAllByTestId('native-host').find((h) => 'focusColumn' in h.props);
+    expect(optionsHost(setup().view)).toBeUndefined();
+    const open = setup({overlay: layerOf('options')});
+    const popup = optionsHost(open.view);
+    expect(popup?.props.model.startsWith('AO1\n')).toBe(true);
+    expect(typeof popup?.props.palette).toBe('string');
+  });
+
+  it('mounts the prompt view while a prompt shows', () => {
+    const promptHost = (v: ReturnType<typeof setup>['view']) =>
+      v.queryAllByTestId('native-host').find((h) => 'progressMs' in h.props);
+    expect(promptHost(setup().view)).toBeUndefined();
+    const up = setup({state: upNextCountdown});
+    expect(promptHost(up.view)?.props.model.split('\u001f')[0]).toBe(
+      'upNext',
+    );
+    expect(promptHost(up.view)?.props.progressMs).toBeGreaterThan(0);
+  });
+
+  it('shows the starting line with the top chrome while hidden', () => {
+    const {view} = setup({overlay: layerOf('hidden'), startingSpinner: true});
+    expect(chrome(view)?.props.showTop).toBe(true);
+    expect(chrome(view)?.props.showBottom).toBe(false);
   });
 
   it('builds the palette once', () => {
