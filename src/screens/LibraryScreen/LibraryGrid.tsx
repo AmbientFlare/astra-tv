@@ -106,6 +106,7 @@ const useCardHandlers = (
  * and threw the grid between the top and the bottom. A list that starts over
  * (a jump to a letter, a new sort or filter, the other view) takes the card
  * focus is on then, and only if nothing outside the grid holds focus then.
+ * The ask ends once a card has focus.
  */
 const useOpening = (
   view: LibraryView,
@@ -137,8 +138,18 @@ export const LibraryGrid = ({
   claimFocus = true,
 }: LibraryGridProps) => {
   const [width, setWidth] = useState(DEFAULT_WIDTH);
+  const opening = useOpening(view, items, focusedIndex, claimFocus);
+  const preferredFocusIndex = opening.claimFocus
+    ? Math.max(Math.min(opening.index, items.length - 1), 0)
+    : -1;
   const handlersFor = useCardHandlers(items, {
-    onFocusCard,
+    onFocusCard: (item, index) => {
+      // Focus is in the grid: from here the TV and the keys move it. A card
+      // view still asking for focus would pull it back each time the grid
+      // reused that view while scrolling, against a held key.
+      opening.claimFocus = false;
+      onFocusCard(item, index);
+    },
     onPressCard,
     onMenuCard,
   });
@@ -169,10 +180,6 @@ export const LibraryGrid = ({
    * Clamped so a library that lost items while the user was away still hands
    * focus to a card that exists rather than to none of them.
    */
-  const opening = useOpening(view, items, focusedIndex, claimFocus);
-  const preferredFocusIndex = opening.claimFocus
-    ? Math.max(Math.min(opening.index, items.length - 1), 0)
-    : -1;
 
   return (
     <TVFocusGuideView
