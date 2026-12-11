@@ -179,6 +179,7 @@ import {
   serverTransport,
   warmTranscode,
 } from '../../services/episodePlayback/transcodeWarmup';
+import type {PlayOrder} from '../LibraryScreen/playOrder';
 import type {ShuffleSource} from '../LibraryScreen/shuffleSource';
 
 /** Pause before restarting after a restart that failed to start. */
@@ -233,6 +234,8 @@ interface PlayerScreenProps {
     options: {
       automatic: boolean;
       shuffleIds?: string[];
+      /** The play order, when more of it was read for this step. */
+      playOrderIds?: string[];
       unattendedSinceMs?: number;
     },
   ) => void;
@@ -242,6 +245,8 @@ interface PlayerScreenProps {
   shuffleRepeat?: boolean;
   /** Where more of a library shuffle's order comes from. */
   shuffleSource?: ShuffleSource;
+  /** The films after this one on the page it was picked from. */
+  playOrder?: PlayOrder;
   serverUrl: string;
   userId?: string;
 }
@@ -260,6 +265,7 @@ export const PlayerScreen = ({
   shuffleIds,
   shuffleRepeat,
   shuffleSource,
+  playOrder,
   serverUrl,
   subtitleStreamIndex,
   userId,
@@ -561,21 +567,23 @@ export const PlayerScreen = ({
   // beneath an active movie.
   // The session transition below awaits audio release before claiming video.
 
-  const {mediaSegments, nextEpisode, nextShuffleIds} = useEpisodeContext({
-    accessToken,
-    item,
-    serverUrl,
-    userId,
-    shuffleIds,
-    shuffleRepeat,
-    shuffleSource,
-    onPreferences: (preferences) => {
-      episodePreferences.current = preferences;
-      setSubtitleAppearance(preferences.subtitleAppearance);
-      setSubtitleSize(preferences.subtitleSize);
-      setSubtitleColor(preferences.subtitleColor);
-    },
-  });
+  const {mediaSegments, nextEpisode, nextShuffleIds, nextPlayOrderIds} =
+    useEpisodeContext({
+      accessToken,
+      item,
+      serverUrl,
+      userId,
+      shuffleIds,
+      shuffleRepeat,
+      shuffleSource,
+      playOrder,
+      onPreferences: (preferences) => {
+        episodePreferences.current = preferences;
+        setSubtitleAppearance(preferences.subtitleAppearance);
+        setSubtitleSize(preferences.subtitleSize);
+        setSubtitleColor(preferences.subtitleColor);
+      },
+    });
   const externalSubtitleCues = useExternalSubtitleCues(
     currentStream,
     selectedSubtitleTrackIndex,
@@ -1244,6 +1252,7 @@ export const PlayerScreen = ({
       onPlayNext(next, {
         automatic,
         ...(nextShuffleIds ? {shuffleIds: nextShuffleIds} : {}),
+        ...(nextPlayOrderIds ? {playOrderIds: nextPlayOrderIds} : {}),
         ...(carriedSince === undefined
           ? {}
           : {unattendedSinceMs: carriedSince}),
@@ -1254,6 +1263,7 @@ export const PlayerScreen = ({
       cancelCountdown,
       consecutiveAutoAdvances,
       nextShuffleIds,
+      nextPlayOrderIds,
       onPlayNext,
       releaseForHandoff,
     ],
