@@ -841,6 +841,8 @@ describe('PlayerScreen native session integration', () => {
       true,
     );
     await act(async () => {
+      // A real remote releases the first press before the second.
+      mockRemote({eventType: 'menu', eventKeyAction: 1});
       mockRemote({eventType: 'context_menu'});
     });
     await act(async () => {
@@ -1708,26 +1710,19 @@ describe('PlayerScreen next episode', () => {
     await settle(400);
   };
 
-  it('plays the next episode with Down once the controls are up', async () => {
+  it('no longer plays the next episode with Down', async () => {
+    // Next episode is a button on the new controls; Down only moves focus.
     const onPlayNext = jest.fn();
     const view = mountEpisode(onPlayNext);
     await start(view);
     await settle();
-    // Let the controls hide, so the first Down only brings them back.
     await settle(10_000);
-    expect(view.queryByTestId('player-next-episode-hint')).toBeNull();
 
     await press('down');
-    expect(onPlayNext).not.toHaveBeenCalled();
-    expect(view.getByTestId('player-next-episode-hint')).toBeTruthy();
-
+    await press('down');
     await press('down');
     await settle();
-    expect(onPlayNext).toHaveBeenCalledTimes(1);
-    expect(onPlayNext).toHaveBeenCalledWith(
-      expect.objectContaining({id: 'ep-2'}),
-      {automatic: false},
-    );
+    expect(onPlayNext).not.toHaveBeenCalled();
     await act(async () => {
       view.unmount();
       await flush();

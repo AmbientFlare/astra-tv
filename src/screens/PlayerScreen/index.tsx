@@ -154,6 +154,7 @@ import {PlaybackSettingsOverlay} from './PlaybackSettingsOverlay';
 import {PlaybackStatsOverlay} from './PlaybackStatsOverlay';
 import {styles} from './styles';
 import {classifyRemoteKey, isMenuKey, isPlayPauseKey} from './remoteKeys';
+import {useOverlayAdapter} from './overlay/useOverlayAdapter';
 import {useControlsVisibility} from './useControlsVisibility';
 import {useEpisodeContext} from './useEpisodeContext';
 import {useExternalSubtitleCues} from './useExternalSubtitleCues';
@@ -192,6 +193,12 @@ import {
   warmTranscode,
 } from '../../services/episodePlayback/transcodeWarmup';
 import type {ShuffleSource} from '../LibraryScreen/shuffleSource';
+
+/**
+ * Keys go through the overlay adapter (overlay/useOverlayAdapter). False keeps
+ * the old key switch below reachable until the native overlay renders (6b).
+ */
+const USE_NEW_OVERLAY = true;
 
 /** Pause before restarting after a restart that failed to start. */
 const RECOVERY_RETRY_DELAY_MS = 2000;
@@ -337,6 +344,10 @@ export const PlayerScreen = ({
     () => undefined,
   );
   const requestSeek = useRef<(position: number) => void>(() => undefined);
+  // Media Controls Rewind and Fast forward: one tap per press.
+  const mediaControlsTransport = useRef<(direction: 1 | -1) => void>(
+    () => undefined,
+  );
   const mediaControlsOwnSeeking = useRef(false);
   const playbackRecoveryAttempt = useRef(0);
   const playbackReadyAtMs = useRef<number | null>(null);
@@ -1592,6 +1603,11 @@ export const PlayerScreen = ({
                 requestSeek.current(position);
               }
             },
+            (direction) => {
+              if (videoRef.current === video) {
+                mediaControlsTransport.current(direction);
+              }
+            },
           ),
         );
         mediaControlsOwnSeeking.current = true;
@@ -2317,6 +2333,29 @@ export const PlayerScreen = ({
       event.eventType,
       event.eventKeyAction,
     );
+    if (USE_NEW_OVERLAY) {
+      // The front half is today's: seek keys skip the dedupe, and so do
+      // Select and Back while a seek is pending. A transport key's D-pad copy
+      // doesn't tap a second time when Media Controls already did (the
+      // adapter pairs them); it still feeds the hold.
+      const bypassDedupe =
+        !released &&
+        (seekDirection !== 0 ||
+          (Boolean(seekController.current?.pending) &&
+            (key === 'select' || key === 'back')));
+      if (!released && !bypassDedupe) {
+        const now = Date.now();
+        if (
+          lastHandledKeyEvent.current.type === key &&
+          now - lastHandledKeyEvent.current.time < 350
+        ) {
+          return;
+        }
+        lastHandledKeyEvent.current = {time: now, type: key};
+      }
+      overlay.onKey(event);
+      return;
+    }
     if (released) {
       if (seekDirection && seekAcceleration.current.release(seekDirection)) {
         setScanStep(null);
@@ -2772,6 +2811,163 @@ export const PlayerScreen = ({
       console.warn('[Astra] Unable to play the next episode:', error);
     });
   };
+  const onToggleStats = () =>
+    setShowPlaybackStats((visible) => {
+      const next = !visible;
+      writePlaybackPreferences({showPlaybackStats: next}).catch((error) =>
+        console.warn('[Astra] Failed to save diagnostics preference:', error),
+      );
+      return next;
+    });
+  const onToggleTraces = () => setShowPlaybackTraces((value) => !value);
+  const canPlayNext = Boolean(nextEpisode && onPlayNext);
+  const findTrack = (tracks: JellyfinMediaTrack[] | undefined, index: number) =>
+    tracks?.find((track) => track.index === index);
+
+  // The overlay adapter: builds PlayerUiState from this screen's state and
+  // maps every PlayerCommand onto the functions above (spec section 8).
+  const overlay = useOverlayAdapter({
+    readPositionSec: positionStore.get,
+    screen: {
+      positionSec: positionStore.get(),
+      durationSec: durationSeconds,
+      isPaused,
+      isBuffering,
+      isStarting,
+      playbackFinished,
+      isLive,
+      seekPreview,
+      seekInProgress,
+      scanStep,
+      preferredSeekSeconds,
+      item,
+      nextEpisode: canPlayNext ? nextEpisode ?? null : null,
+      currentStream,
+      selectedAudioTrackIndex,
+      selectedSubtitleTrackIndex,
+      statusText,
+      sleepChoice: sleepTimerChoice(sleepTimer),
+      sleepMinutesLeft: sleepMinutesLeft,
+      showStats: showPlaybackStats,
+      showTraces: showPlaybackTraces,
+      ticksPerSecond: TICKS_PER_SECOND,
+      connectionLost: connection.lost,
+      connectionChecking: connection.checking,
+      connectionStillOffline,
+      sleeping,
+      handoff: handoffInProgress.current,
+      startupError,
+      showExitConfirm,
+      endPrompt,
+      creditsPrompt: creditsPrompt !== null,
+      optionsOpen: settingsPanel !== null,
+    },
+    surface: {
+      isLive: () => isLive,
+      hasNext: () => canPlayNext,
+      canSeek: () => canRequestSeek(),
+      positionSec: () => currentPositionTicks() / TICKS_PER_SECOND,
+      pendingSeekSec: () => seekPreview,
+      chapters: () =>
+        (item.chapters ?? []).map((chapter) => ({
+          name: chapter.name,
+          startSec: chapter.startPositionTicks / TICKS_PER_SECOND,
+        })),
+      togglePlay: togglePlayPause,
+      skipStep: (direction) => requestSkip.current(undefined, direction),
+      releaseSeekKey: (direction) => {
+        if (seekAcceleration.current.release(direction)) {
+          setScanStep(null);
+        }
+      },
+      commitSeek: () => seekController.current?.commit(),
+      cancelSeek: () => seekController.current?.cancelPreview(),
+      seekToSeconds: (seconds) => {
+        seekToSeconds(seconds).catch(() => undefined);
+      },
+      selectAudio: (index) => {
+        const track = findTrack(currentStream?.audioTracks, index);
+        if (track) {
+          void reloadWithTrack({audioTrack: track});
+        }
+      },
+      selectSubtitle: (index) => {
+        if (index === null) {
+          void reloadWithTrack({subtitleTrack: null});
+          return;
+        }
+        const track = findTrack(currentStream?.subtitleTracks, index);
+        if (track) {
+          void reloadWithTrack({subtitleTrack: track});
+        }
+      },
+      setSleep: (choice) => {
+        trace('sleep.set', String(choice ?? 'off'));
+        setSleepTimer(choice);
+      },
+      toggleStats: onToggleStats,
+      toggleTraces: onToggleTraces,
+      playNext: () => {
+        if (nextEpisode && onPlayNext) {
+          trace('next.manual', 'overlay');
+          playNextEpisode(nextEpisode);
+        }
+      },
+      skipCredits: () => {
+        if (creditsPrompt) {
+          skipCredits(creditsPrompt).catch((error) => {
+            console.warn('[Astra] Unable to skip credits:', error);
+          });
+        }
+      },
+      dismissCredits: () => {
+        if (creditsPrompt) {
+          dismissCreditsPrompt(creditsPrompt);
+        }
+      },
+      declineUpNext: () => {
+        if (endPrompt?.kind === 'countdown') {
+          cancelCountdown();
+          setEndPrompt(null);
+          setStatusText(t('player.finished'));
+        } else {
+          handleBack();
+        }
+      },
+      changeChannel: (direction) => {
+        void changeChannel(direction);
+      },
+      askStop: () => setShowExitConfirm(true),
+      cancelStop: () => setShowExitConfirm(false),
+      stop: handleBack,
+      retry: () => {
+        if (connection.lost) {
+          retryConnection().catch(() => undefined);
+        } else {
+          retryStartup();
+        }
+      },
+    },
+  });
+  // Until the native overlay renders (6b), the old Playback Options panel
+  // follows the overlay's Menu pop-up layer.
+  const optionsLayerOpen = overlay.overlay.layer === 'options';
+  useEffect(() => {
+    if (USE_NEW_OVERLAY) {
+      setSettingsPanel(optionsLayerOpen ? 'audio' : null);
+    }
+  }, [optionsLayerOpen]);
+  // And back: a pick that reloads closes the panel from the screen's side.
+  const panelWasOpen = useRef(false);
+  useEffect(() => {
+    if (USE_NEW_OVERLAY && panelWasOpen.current && settingsPanel === null) {
+      overlay.adapter.closeOptions();
+    }
+    panelWasOpen.current = settingsPanel !== null;
+  }, [overlay.adapter, settingsPanel]);
+  mediaControlsTransport.current = USE_NEW_OVERLAY
+    ? overlay.mediaControlsTransport
+    : (direction) => requestSkip.current(undefined, direction);
 
   return (
     <View style={styles.screen} testID="player-screen">
@@ -2863,19 +3059,7 @@ export const PlayerScreen = ({
         <PlaybackSettingsOverlay
           onSelectAudio={(track) => reloadWithTrack({audioTrack: track})}
           onSelectSubtitle={(track) => reloadWithTrack({subtitleTrack: track})}
-          onToggleStats={() =>
-            setShowPlaybackStats((visible) => {
-              const next = !visible;
-              writePlaybackPreferences({showPlaybackStats: next}).catch(
-                (error) =>
-                  console.warn(
-                    '[Astra] Failed to save diagnostics preference:',
-                    error,
-                  ),
-              );
-              return next;
-            })
-          }
+          onToggleStats={onToggleStats}
           selectedAudioIndex={selectedAudioTrackIndex}
           selectedSubtitleIndex={selectedSubtitleTrackIndex}
           isEpisode={item.type === 'Episode'}
@@ -2887,7 +3071,7 @@ export const PlayerScreen = ({
           sleepTimer={sleepTimerChoice(sleepTimer)}
           showStats={showPlaybackStats}
           showTraces={showPlaybackTraces}
-          onToggleTraces={() => setShowPlaybackTraces((value) => !value)}
+          onToggleTraces={onToggleTraces}
           streamInfo={currentStream}
         />
       ) : null}
