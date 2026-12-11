@@ -33,6 +33,13 @@ interface LibraryGridProps {
   /** Hold or Menu on a card. */
   onMenuCard: (item: JellyfinMediaItem) => void;
   onEndReached: () => void;
+  onBlurCard?: () => void;
+  /**
+   * A new list may take focus as it draws. Off while a panel is open or the
+   * A–Z bar has focus: the list a filter or a letter brings in must not pull
+   * focus out from under them.
+   */
+  claimFocus?: boolean;
 }
 
 const keyExtractor = (item: JellyfinMediaItem) => item.id;
@@ -98,19 +105,20 @@ const useCardHandlers = (
  * as it scrolls, so a flag that followed focus pulled focus onto reused views
  * and threw the grid between the top and the bottom. A list that starts over
  * (a jump to a letter, a new sort or filter, the other view) takes the card
- * focus is on then.
+ * focus is on then, and only if nothing outside the grid holds focus then.
  */
-const useOpeningIndex = (
+const useOpening = (
   view: LibraryView,
   items: JellyfinMediaItem[],
   focusedIndex: number,
+  claimFocus: boolean,
 ) => {
   const firstId = items[0]?.id;
-  const opening = useRef({view, firstId, index: focusedIndex});
+  const opening = useRef({view, firstId, index: focusedIndex, claimFocus});
   if (opening.current.view !== view || opening.current.firstId !== firstId) {
-    opening.current = {view, firstId, index: focusedIndex};
+    opening.current = {view, firstId, index: focusedIndex, claimFocus};
   }
-  return opening.current.index;
+  return opening.current;
 };
 
 /** Posters or backdrops in columns, with the title and year under each. */
@@ -125,6 +133,8 @@ export const LibraryGrid = ({
   onPressCard,
   onMenuCard,
   onEndReached,
+  onBlurCard,
+  claimFocus = true,
 }: LibraryGridProps) => {
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const handlersFor = useCardHandlers(items, {
@@ -159,11 +169,10 @@ export const LibraryGrid = ({
    * Clamped so a library that lost items while the user was away still hands
    * focus to a card that exists rather than to none of them.
    */
-  const openingIndex = useOpeningIndex(view, items, focusedIndex);
-  const preferredFocusIndex = Math.max(
-    Math.min(openingIndex, items.length - 1),
-    0,
-  );
+  const opening = useOpening(view, items, focusedIndex, claimFocus);
+  const preferredFocusIndex = opening.claimFocus
+    ? Math.max(Math.min(opening.index, items.length - 1), 0)
+    : -1;
 
   return (
     <TVFocusGuideView
@@ -174,14 +183,20 @@ export const LibraryGrid = ({
       // DOWN on the last row stays put: left free, the TV hands focus to the
       // nearest thing below, the bottom of the A–Z bar, and every DOWN after
       // that jumps the grid a letter. The bar is reached with RIGHT.
-      trapFocusDown>
+      trapFocusDown
+      // UP on the top row is the keys' to decide: the pills, or the rows
+      // above when the grid starts partway in. Left free, the TV picked the
+      // bar.
+      trapFocusUp>
       <FlashList
         ref={gridRef}
         key={`library-grid-${view}`}
         contentContainerStyle={styles.grid}
         data={items}
         horizontal={false}
-        initialScrollIndex={preferredFocusIndex || undefined}
+        initialScrollIndex={
+          Math.max(Math.min(opening.index, items.length - 1), 0) || undefined
+        }
         keyExtractor={keyExtractor}
         numColumns={columns}
         onEndReached={onEndReached}
@@ -209,6 +224,7 @@ export const LibraryGrid = ({
                 captionSize={CAPTION_SIZE}
                 focusRef={focusRef}
                 imageScale={imageScale}
+                onBlur={onBlurCard}
                 onFocus={handlers.onFocus}
                 onLongPress={handlers.onLongPress}
                 onPress={handlers.onPress}

@@ -22,6 +22,7 @@ import {
   type LibrarySession,
 } from './librarySessions';
 import {useLibraryJump} from './useLibraryJump';
+import {useLibraryPrevious} from './useLibraryPrevious';
 
 interface Options {
   serverProfile: ServerProfile;
@@ -72,6 +73,12 @@ export interface LibraryItems {
   scopeParents: string[] | null;
   loadItems: (mounted?: boolean) => Promise<void>;
   loadNextPage: () => Promise<void>;
+  /** The rows above the first one loaded, after a jump. */
+  loadPreviousPage: (
+    column: number,
+    columns: number,
+    stillWanted?: () => boolean,
+  ) => Promise<void>;
   jumpToOffset: (
     offset: number,
     letter?: AlphaKey,
@@ -409,6 +416,29 @@ export const useLibraryItems = ({
     setActiveLetter,
   });
 
+  const loadPreviousPage = useLibraryPrevious({
+    serverProfile,
+    libraryId,
+    libraryType,
+    filterQuery,
+    imageType,
+    searchTerm,
+    sortBy,
+    sortDescending,
+    itemsStartIndex,
+    itemsRef,
+    loadGenerationRef,
+    pageInFlightRef,
+    setItems,
+    setItemsStartIndex,
+    setFocusedIndex,
+    setFocusedItem,
+    ensureDetails,
+    mountedRef,
+    gridRef,
+    focusedCardRef,
+  });
+
   return {
     items,
     totalCount,
@@ -420,6 +450,7 @@ export const useLibraryItems = ({
     scopeParents,
     loadItems,
     loadNextPage,
+    loadPreviousPage,
     jumpToOffset,
   };
 };

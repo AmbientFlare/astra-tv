@@ -17,6 +17,8 @@ interface LibraryPillsProps {
   /** The pill each panel opened from, refocused when the panel closes. */
   pillRefs: React.MutableRefObject<Partial<Record<LibraryPanelId, any>>>;
   onOpen: (panel: LibraryPanelId) => void;
+  /** True while one of the pills holds focus. */
+  focusedRef?: React.MutableRefObject<boolean>;
   /** Plays the library shuffled; the pill shows only when set. */
   onShuffle?: () => void;
 }
@@ -47,14 +49,26 @@ export const LibraryPills = ({
   pillRefs,
   onOpen,
   onShuffle,
+  focusedRef,
 }: LibraryPillsProps) => {
   const pill = (id: LibraryPanelId) => (node: any) => {
     pillRefs.current[id] = node;
   };
+  const focus = {
+    onFocus: () => {
+      if (focusedRef) focusedRef.current = true;
+    },
+    onBlur: () => {
+      if (focusedRef) focusedRef.current = false;
+    },
+  };
   return (
-    <TVFocusGuideView style={styles.row}>
+    // DOWN goes back to the poster and RIGHT stops at Sort; left to the TV,
+    // both fell onto the A–Z bar under Sort.
+    <TVFocusGuideView style={styles.row} trapFocusDown trapFocusRight>
       {onShuffle ? (
         <FocusableItem
+          {...focus}
           onPress={onShuffle}
           style={styles.pill}
           testID="library-shuffle-button">
@@ -64,6 +78,7 @@ export const LibraryPills = ({
         </FocusableItem>
       ) : null}
       <FocusableItem
+        {...focus}
         accessibilityLabel={t('library.search')}
         focusRef={pill('search')}
         onPress={() => onOpen('search')}
@@ -72,6 +87,7 @@ export const LibraryPills = ({
         <Text style={styles.icon}>⌕</Text>
       </FocusableItem>
       <FocusableItem
+        {...focus}
         focusRef={pill('filter')}
         onPress={() => onOpen('filter')}
         style={[styles.pill, filterCount > 0 && styles.active]}
@@ -83,6 +99,7 @@ export const LibraryPills = ({
         </Text>
       </FocusableItem>
       <FocusableItem
+        {...focus}
         focusRef={pill('sort')}
         onPress={() => onOpen('sort')}
         style={styles.pill}

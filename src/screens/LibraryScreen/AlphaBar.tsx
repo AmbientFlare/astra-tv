@@ -1,5 +1,6 @@
 import React from 'react';
 import {ScrollView, StyleSheet, Text, View} from 'react-native';
+import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {FocusableItem} from '../../components/FocusableItem';
 import {colors} from '../../theme';
 import {ALPHA_KEYS, type AlphaKey} from './alphaIndex';
@@ -25,30 +26,34 @@ export const AlphaBar = ({
   // A fixed column: left to size itself, the bar took half the page and
   // squeezed the posters into a strip.
   <View style={styles.column} testID="library-alpha-column">
-    <ScrollView
-      style={styles.bar}
-      showsVerticalScrollIndicator={false}
-      testID="library-alpha-bar">
-      {ALPHA_KEYS.map((letter) => (
-        <FocusableItem
-          key={letter}
-          focusRef={(node) => {
-            keyRefs.current[letter] = node;
-          }}
-          onFocus={() => {
-            focusedRef.current = true;
-            onFocusLetter(letter);
-          }}
-          onBlur={() => {
-            focusedRef.current = false;
-          }}
-          onPress={() => onPress(letter)}
-          style={[styles.key, activeLetter === letter && styles.keyActive]}
-          testID={`library-alpha-${letter}`}>
-          <Text style={styles.text}>{letter}</Text>
-        </FocusableItem>
-      ))}
-    </ScrollView>
+    {/* UP and DOWN move through the letters (the keys handle them), never
+        off the ends onto Sort above or anything below. */}
+    <TVFocusGuideView style={styles.bar} trapFocusDown trapFocusUp>
+      <ScrollView
+        style={styles.bar}
+        showsVerticalScrollIndicator={false}
+        testID="library-alpha-bar">
+        {ALPHA_KEYS.map((letter) => (
+          <FocusableItem
+            key={letter}
+            focusRef={(node) => {
+              keyRefs.current[letter] = node;
+            }}
+            onFocus={() => {
+              focusedRef.current = true;
+              onFocusLetter(letter);
+            }}
+            onBlur={() => {
+              focusedRef.current = false;
+            }}
+            onPress={() => onPress(letter)}
+            style={[styles.key, activeLetter === letter && styles.keyActive]}
+            testID={`library-alpha-${letter}`}>
+            <Text style={styles.text}>{letter}</Text>
+          </FocusableItem>
+        ))}
+      </ScrollView>
+    </TVFocusGuideView>
   </View>
 );
 

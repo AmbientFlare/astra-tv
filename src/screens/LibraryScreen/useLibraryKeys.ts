@@ -4,6 +4,7 @@ import type {JellyfinMediaItem} from '../../services/jellyfin';
 import {normalizeKeyEvent} from '../../hooks/useRemoteInput';
 import {resolveQuickPlay} from '../../services/quickPlay';
 import type {ServerProfile} from '../../services/storage';
+import type {LibraryPanelId} from './LibraryPills';
 import {
   ALPHA_KEYS,
   letterForIndex,
@@ -30,6 +31,15 @@ interface Options {
   setActiveLetter: (letter: AlphaKey) => void;
   alphaRefs: React.MutableRefObject<Partial<Record<AlphaKey, any>>>;
   alphaFocusedRef: React.MutableRefObject<boolean>;
+  /** True while a poster holds focus. */
+  cardFocusedRef: React.MutableRefObject<boolean>;
+  /** True while one of the Search, Filter and Sort pills holds focus. */
+  pillFocusedRef: React.MutableRefObject<boolean>;
+  pillRefs: React.MutableRefObject<Partial<Record<LibraryPanelId, any>>>;
+  focusedCardRef: React.MutableRefObject<any>;
+  firstCardRef: React.MutableRefObject<any>;
+  /** Brings in the rows above the first one loaded. */
+  loadPreviousPage: (column: number, columns: number) => void;
   loadAlphaIndex: () => Promise<AlphaOffsets | null>;
   jumpToLetter: (letter: AlphaKey, focusCard?: boolean) => void;
   /** Shared with the screen, which owns the mount. */
@@ -39,6 +49,12 @@ interface Options {
 /**
  * The remote's keys on the grid: the A-Z bar and quick play. The Menu key
  * belongs to the poster it is pressed on.
+ *
+ * The grid, the pills and the bar each keep the TV from moving focus out of
+ * them on its own; the ways between them are here. UP from the top row goes
+ * to the pills (or brings in the rows above, after a jump), DOWN from the
+ * pills comes back to the poster, and only RIGHT from the last column reaches
+ * the bar.
  */
 export const useLibraryKeys = ({
   serverProfile,
@@ -58,6 +74,12 @@ export const useLibraryKeys = ({
   setActiveLetter,
   alphaRefs,
   alphaFocusedRef,
+  cardFocusedRef,
+  pillFocusedRef,
+  pillRefs,
+  focusedCardRef,
+  firstCardRef,
+  loadPreviousPage,
   loadAlphaIndex,
   jumpToLetter,
   mountedRef,
@@ -100,8 +122,21 @@ export const useLibraryKeys = ({
 
     const action = normalizeKeyEvent(event.eventType);
     const hasAlphaRail = Boolean(alphaVisible && alphaOffsets);
+    const onCard = !menuVisible && cardFocusedRef.current;
+    if (onCard && action === 'up' && focusedIndex < gridColumns) {
+      if (itemsStartIndex > 0) {
+        loadPreviousPage(focusedIndex, gridColumns);
+      } else {
+        pillRefs.current.search?.requestTVFocus?.();
+      }
+      return;
+    }
+    if (!menuVisible && pillFocusedRef.current && action === 'down') {
+      (focusedCardRef.current ?? firstCardRef.current)?.requestTVFocus?.();
+      return;
+    }
     if (
-      !menuVisible &&
+      onCard &&
       alphaVisible &&
       action === 'right' &&
       focusedIndex % gridColumns === gridColumns - 1

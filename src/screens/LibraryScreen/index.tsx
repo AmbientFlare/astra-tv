@@ -77,6 +77,8 @@ export const LibraryScreen = ({
   const gridRef = useRef<any>(null);
   const alphaRefs = useRef<Partial<Record<AlphaKey, any>>>({});
   const alphaFocusedRef = useRef(false);
+  const cardFocusedRef = useRef(false);
+  const pillFocusedRef = useRef(false);
   const pillRefs = useRef<Partial<Record<LibraryPanelId, any>>>({});
   const focusAfterJumpRef = useRef(false);
   const [focusedItem, setFocusedItem] = useState<JellyfinMediaItem | null>(
@@ -122,6 +124,7 @@ export const LibraryScreen = ({
     filterQuery,
     loadItems,
     loadNextPage,
+    loadPreviousPage,
     jumpToOffset,
   } = useLibraryItems({
     serverProfile,
@@ -266,6 +269,13 @@ export const LibraryScreen = ({
     setActiveLetter,
     alphaRefs,
     alphaFocusedRef,
+    cardFocusedRef,
+    pillFocusedRef,
+    pillRefs,
+    focusedCardRef,
+    firstCardRef,
+    loadPreviousPage: (column, gridColumns) =>
+      loadPreviousPage(column, gridColumns, () => cardFocusedRef.current),
     loadAlphaIndex,
     jumpToLetter,
     mountedRef,
@@ -298,6 +308,7 @@ export const LibraryScreen = ({
         sort={sortBy}
         ascending={!sortDescending}
         pillRefs={pillRefs}
+        focusedRef={pillFocusedRef}
         onOpen={openPanel}
         onShuffle={shuffle.onShuffle}
       />
@@ -321,7 +332,20 @@ export const LibraryScreen = ({
           gridRef={gridRef}
           focusedCardRef={focusedCardRef}
           firstCardRef={firstCardRef}
-          onFocusCard={onFocusCard}
+          onFocusCard={(item, index) => {
+            cardFocusedRef.current = true;
+            onFocusCard(item, index);
+          }}
+          onBlurCard={() => {
+            cardFocusedRef.current = false;
+          }}
+          claimFocus={
+            !menuVisible &&
+            !openPoster &&
+            !picker &&
+            !alphaFocusedRef.current &&
+            !pillFocusedRef.current
+          }
           onPressCard={(item) => onSelectItem?.(item)}
           onMenuCard={(item) =>
             posterMenu.openMenu(
