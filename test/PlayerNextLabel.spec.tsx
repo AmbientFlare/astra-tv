@@ -5,7 +5,6 @@
 import React from 'react';
 import {render} from '@testing-library/react-native';
 import {
-  ControlsBar,
   CreditsPrompt,
   EndOfEpisodePrompt,
 } from '../src/screens/PlayerScreen/PlayerPanels';
@@ -22,48 +21,13 @@ const next = (type: string) =>
     indexNumber: 2,
   } as JellyfinMediaItem);
 
-const bar = (nextIsEpisode?: boolean) => (
-  <ControlsBar
-    durationSeconds={3600}
-    hasNextEpisode={true}
-    nextIsEpisode={nextIsEpisode}
-    positionSeconds={600}
-    seekInProgress={false}
-    seekPreview={null}
-    seekStepSeconds={10}
-    statusText="Paused"
-    title="Sample Movie"
-  />
-);
-
 const confirm = (type: string) => (
-  <EndOfEpisodePrompt
-    nextEpisode={next(type)}
-    onDecline={jest.fn()}
-    onPlayNext={jest.fn()}
-    prompt={{kind: 'confirm'}}
-  />
+  <EndOfEpisodePrompt nextEpisode={next(type)} prompt={{kind: 'confirm'}} />
 );
 
 describe('player next-title label', () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
-
-  it('says Next Episode on the controls before an episode', () => {
-    const view = render(bar());
-    expect(view.getByTestId('player-next-episode-hint').props.children).toBe(
-      `▼  ${t('detail.nextEpisode')}`,
-    );
-    view.unmount();
-  });
-
-  it('says Up next on the controls before a title that is not an episode', () => {
-    const view = render(bar(false));
-    expect(view.getByTestId('player-next-episode-hint').props.children).toBe(
-      `▼  ${t('player.upNext')}`,
-    );
-    view.unmount();
-  });
 
   it('keeps the episode wording on the end prompt before an episode', () => {
     const view = render(confirm('Episode'));
@@ -85,19 +49,11 @@ describe('player next-title label', () => {
   );
 
   it('names the next title on the credits prompt by its kind', () => {
-    const episode = render(
-      <CreditsPrompt onNextEpisode={jest.fn()} onSkip={jest.fn()} />,
-    );
+    const episode = render(<CreditsPrompt hasNext />);
     expect(episode.getByText(t('detail.nextEpisode'))).toBeTruthy();
     episode.unmount();
 
-    const movie = render(
-      <CreditsPrompt
-        nextIsEpisode={false}
-        onNextEpisode={jest.fn()}
-        onSkip={jest.fn()}
-      />,
-    );
+    const movie = render(<CreditsPrompt hasNext nextIsEpisode={false} />);
     expect(movie.queryByText(t('detail.nextEpisode'))).toBeNull();
     expect(movie.getByText(t('player.upNext'))).toBeTruthy();
     movie.unmount();

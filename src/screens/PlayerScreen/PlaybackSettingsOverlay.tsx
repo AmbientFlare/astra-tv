@@ -1,44 +1,40 @@
 import React from 'react';
 import {ScrollView, StyleSheet, Text, View} from 'react-native';
-import {FocusableItem} from '../../components/FocusableItem';
-import type {
-  JellyfinMediaTrack,
-  JellyfinStreamInfo,
-} from '../../services/jellyfin';
+import type {JellyfinStreamInfo} from '../../services/jellyfin';
 import {SLEEP_TIMER_MINUTES, SleepTimerChoice} from '../../services/sleepTimer';
 import {t} from '../../i18n';
-import {colors} from '../../theme';
+import {colors, focusStyles} from '../../theme';
 
 // Only track selection lives in-player; quality/speed/chapters were removed
 // deliberately — chapters ride the FF/RW keys, and quality is meant to be
 // configured outside the playback window.
+//
+// It only displays: the overlay's dispatcher owns focus and keys, and the row
+// at `focusColumn` and `focusRow` (the order optionsModel lists them in) is
+// drawn focused.
 export const PlaybackSettingsOverlay = ({
+  focusColumn = -1,
+  focusRow = -1,
   isEpisode = false,
-  onSelectAudio,
-  onSelectSleepTimer,
-  onSelectSubtitle,
-  onToggleStats,
   selectedAudioIndex,
   selectedSubtitleIndex,
   showStats,
   showTraces,
   sleepMinutesLeft,
   sleepTimer = null,
-  onToggleTraces,
   streamInfo,
 }: {
+  /** Column of the focused row (0 Audio .. 3 Diagnostics); -1 for none. */
+  focusColumn?: number;
+  /** Row within that column. */
+  focusRow?: number;
   isEpisode?: boolean;
-  onSelectAudio: (track: JellyfinMediaTrack) => void;
-  onSelectSleepTimer?: (choice: SleepTimerChoice) => void;
-  onSelectSubtitle: (track: JellyfinMediaTrack | null) => void;
-  onToggleStats: () => void;
   selectedAudioIndex?: number;
   selectedSubtitleIndex?: number;
   showStats: boolean;
   showTraces: boolean;
   sleepMinutesLeft?: number;
   sleepTimer?: SleepTimerChoice;
-  onToggleTraces: () => void;
   streamInfo: JellyfinStreamInfo;
 }) => (
   <View style={styles.settingsOverlay} testID="player-settings-overlay">
@@ -59,11 +55,11 @@ export const PlaybackSettingsOverlay = ({
     <View style={styles.settingsGrid}>
       <SettingsColumn title={t('media.audio')}>
         {streamInfo.audioTracks.length ? (
-          streamInfo.audioTracks.map((track) => (
+          streamInfo.audioTracks.map((track, row) => (
             <SettingsButton
               key={track.id}
+              focused={focusColumn === 0 && focusRow === row}
               label={track.title}
-              onPress={() => onSelectAudio(track)}
               selected={track.index === selectedAudioIndex}
             />
           ))
@@ -73,13 +69,14 @@ export const PlaybackSettingsOverlay = ({
       </SettingsColumn>
       <SettingsColumn title={t('player.subtitles')}>
         <SettingsButton
+          focused={focusColumn === 1 && focusRow === 0}
           label={t('player.off')}
-          onPress={() => onSelectSubtitle(null)}
           selected={selectedSubtitleIndex === undefined}
         />
-        {streamInfo.subtitleTracks.map((track) => (
+        {streamInfo.subtitleTracks.map((track, row) => (
           <SettingsButton
             key={track.id}
+            focused={focusColumn === 1 && focusRow === row + 1}
             // A release with twenty tracks mixes formats Astra draws itself
             // with picture-based ones the server has to paint into the video.
             // Those cost very different things to pick, and nothing in the
@@ -90,34 +87,35 @@ export const PlaybackSettingsOverlay = ({
                 : {label: t('player.instant'), tone: 'instant'}
             }
             label={track.title}
-            onPress={() => onSelectSubtitle(track)}
             selected={track.index === selectedSubtitleIndex}
           />
         ))}
         <Text style={styles.settingsHint}>{t('player.subtitleBadgeHint')}</Text>
       </SettingsColumn>
-      {onSelectSleepTimer ? (
+      {
         <SettingsColumn title={t('player.sleepTimer')}>
           <SettingsButton
+            focused={focusColumn === 2 && focusRow === 0}
             label={t('player.off')}
-            onPress={() => onSelectSleepTimer(null)}
             selected={sleepTimer === null}
           />
-          {SLEEP_TIMER_MINUTES.map((minutes) => (
+          {SLEEP_TIMER_MINUTES.map((minutes, row) => (
             <SettingsButton
               key={minutes}
+              focused={focusColumn === 2 && focusRow === row + 1}
               label={t('player.sleepMinutes', {minutes})}
-              onPress={() => onSelectSleepTimer(minutes)}
               selected={sleepTimer === minutes}
             />
           ))}
           <SettingsButton
+            focused={
+              focusColumn === 2 && focusRow === SLEEP_TIMER_MINUTES.length + 1
+            }
             label={
               isEpisode
                 ? t('player.sleepEndOfEpisode')
                 : t('player.sleepEndOfVideo')
             }
-            onPress={() => onSelectSleepTimer('endOfItem')}
             selected={sleepTimer === 'endOfItem'}
           />
           <Text style={styles.settingsHint}>
@@ -128,20 +126,20 @@ export const PlaybackSettingsOverlay = ({
               : t('player.sleepHint')}
           </Text>
         </SettingsColumn>
-      ) : null}
+      }
       <SettingsColumn title={t('player.diagnostics')}>
         <SettingsButton
+          focused={focusColumn === 3 && focusRow === 0}
           label={`${t('settings.statsForNerds')}: ${
             showStats ? t('player.on') : t('player.off')
           }`}
-          onPress={onToggleStats}
           selected={showStats}
         />
         <SettingsButton
+          focused={focusColumn === 3 && focusRow === 1}
           label={`${t('settings.statsWithLogs')}: ${
             showTraces ? t('player.on') : t('player.off')
           }`}
-          onPress={onToggleTraces}
           selected={showTraces}
         />
         <Text style={styles.settingsHint}>{t('player.diagnosticsHint')}</Text>
@@ -166,18 +164,21 @@ const SettingsColumn = ({
 
 const SettingsButton = ({
   badge,
+  focused = false,
   label,
-  onPress,
   selected = false,
 }: {
   badge?: {label: string; tone: 'instant' | 'reload'};
+  focused?: boolean;
   label: string;
-  onPress: () => void;
   selected?: boolean;
 }) => (
-  <FocusableItem
-    onPress={onPress}
-    style={[styles.settingsButton, selected && styles.settingsButtonSelected]}>
+  <View
+    style={[
+      styles.settingsButton,
+      selected && styles.settingsButtonSelected,
+      focused && focusStyles.control,
+    ]}>
     <View style={[styles.radioCircle, selected && styles.radioCircleSelected]}>
       {selected ? <View style={styles.radioDot} /> : null}
     </View>
@@ -195,7 +196,7 @@ const SettingsButton = ({
         {badge.label}
       </Text>
     ) : null}
-  </FocusableItem>
+  </View>
 );
 
 const styles = StyleSheet.create({
