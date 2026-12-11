@@ -28,6 +28,8 @@ export type {
   GuideGridTimeLabel,
 } from './AstraGuideGrid';
 export {guideGridCommands} from './AstraGuideGridCommands';
+export {default as AstraKeyPace} from './AstraKeyPaceSpec';
+export type {AstraKeyPaceProps} from './AstraKeyPaceSpec';
 export {AstraPressTarget} from './AstraPressTarget';
 export {pressTargetCommands} from './AstraPressTargetCommands';
 export type {

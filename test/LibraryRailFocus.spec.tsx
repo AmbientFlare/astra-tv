@@ -76,6 +76,12 @@ describe('the grid while focus runs through it', () => {
   it('draws well past the screen edge', () => {
     expect(gridProps().drawDistance).toBeGreaterThanOrEqual(600);
   });
+
+  // A held key moves a row each pace; rows not drawn yet when focus gets
+  // there let the TV send focus to whatever card is drawn, far away.
+  it('draws enough rows ahead for a held key to stay on drawn rows', () => {
+    expect(gridProps().drawDistance).toBeGreaterThanOrEqual(1400);
+  });
 });
 
 describe('jumping through the A–Z bar', () => {

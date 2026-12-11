@@ -42,8 +42,6 @@ interface HomeCardProps {
   countPill?: string;
   blurred?: boolean;
   preferredFocus?: boolean;
-  /** Least time between moves up or down; see AstraPressTarget. */
-  verticalPaceMs?: number;
   focusRef?: React.Ref<CardFocusTarget>;
   testID?: string;
   onFocus?(): void;
@@ -67,7 +65,6 @@ export const HomeCard = React.memo(function HomeCard({
   countPill,
   blurred,
   preferredFocus,
-  verticalPaceMs,
   focusRef,
   testID,
   onFocus,
@@ -84,7 +81,6 @@ export const HomeCard = React.memo(function HomeCard({
       accessibilityRole="button"
       accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
       hasTVPreferredFocus={preferredFocus}
-      verticalPaceMs={verticalPaceMs}
       onBlur={() => {
         setFocusedId(null);
         onBlur?.();

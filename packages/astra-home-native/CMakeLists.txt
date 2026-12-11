@@ -24,6 +24,7 @@ kepler_add_library(${LIB_NAME} SHARED
   kepler/ViewManagerFactory.cpp
   kepler/card/AstraCardArtViewManager.cpp
   kepler/guide/AstraGuideGridViewManager.cpp
+  kepler/pace/AstraKeyPaceViewManager.cpp
   kepler/press/AstraPressTargetViewManager.cpp
   kepler/rail/AstraRailViewManager.cpp
   kepler/stage/AstraStageViewManager.cpp

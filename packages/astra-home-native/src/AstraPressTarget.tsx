@@ -14,13 +14,6 @@ export interface AstraPressTargetProps {
   onFocus?(): void;
   onBlur?(): void;
   hasTVPreferredFocus?: boolean;
-  /**
-   * The least time between two moves up or down, in ms. A held key's repeats
-   * that come sooner are dropped in native code, so a long grid that cannot
-   * draw as fast as the key repeats is never outrun. 0 (the default) leaves
-   * UP and DOWN to the TV.
-   */
-  verticalPaceMs?: number;
   accessibilityLabel?: string;
   accessibilityRole?: AccessibilityRole;
   style?: StyleProp<ViewStyle>;
@@ -50,7 +43,6 @@ export const AstraPressTarget = forwardRef<
     onFocus,
     onBlur,
     hasTVPreferredFocus,
-    verticalPaceMs,
     accessibilityLabel,
     accessibilityRole,
     style,
@@ -79,7 +71,6 @@ export const AstraPressTarget = forwardRef<
       ref={attach}
       focusable
       hasTVPreferredFocus={hasTVPreferredFocus}
-      verticalPaceMs={verticalPaceMs}
       accessibilityLabel={accessibilityLabel}
       accessibilityRole={accessibilityRole}
       testID={testID}

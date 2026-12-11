@@ -19,4 +19,7 @@ const NativeHost = forwardRef<View, Record<string, unknown>>((props, ref) => (
 // <AstraPressTarget> is a box: the View above forwards its children.
 export const AstraPressTarget = NativeHost;
 
+// <AstraKeyPace> is a box too.
+export const AstraKeyPace = NativeHost;
+
 export default NativeHost;

@@ -1,5 +1,5 @@
-// Registers the native <AstraPressTarget> view. Its one prop of its own is
-// the vertical pace; style and the focus props are base view props.
+// Registers the native <AstraPressTarget> view. It reads no props of its own;
+// style and the focus props are base view props.
 // @ts-ignore: the helper ships without a typed module path
 import register from '@amazon-devices/react-native-kepler/Libraries/Utilities/registerGeneratedViewConfig';
 import type {
@@ -14,7 +14,6 @@ export interface AstraPressTargetNativeProps extends ViewProps {
     event: NativeSyntheticEvent<{reason: 'hold' | 'menu'}>,
   ) => void;
   onFocusChange?: (event: NativeSyntheticEvent<{focused: boolean}>) => void;
-  verticalPaceMs?: number;
 }
 
 const NAME = 'AstraPressTarget';
@@ -29,7 +28,6 @@ register(NAME, {
   },
   validAttributes: {
     focusable: true,
-    verticalPaceMs: true,
   },
 });
 

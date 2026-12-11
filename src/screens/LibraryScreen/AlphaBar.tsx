@@ -15,47 +15,55 @@ interface AlphaBarProps {
   onPress: (letter: AlphaKey) => void;
 }
 
-/** The letters down the right edge: jump to the titles that start with one. */
-export const AlphaBar = ({
+/**
+ * The letters down the right edge: jump to the titles that start with one.
+ *
+ * Drawn again only when its props change. The screen draws on every focus
+ * move, and drawing all the letters each time cost the stick most of the
+ * time between two rows of a held key.
+ */
+export const AlphaBar = React.memo(function AlphaBar({
   activeLetter,
   keyRefs,
   focusedRef,
   onFocusLetter,
   onPress,
-}: AlphaBarProps) => (
-  // A fixed column: left to size itself, the bar took half the page and
-  // squeezed the posters into a strip.
-  <View style={styles.column} testID="library-alpha-column">
-    {/* UP and DOWN move through the letters (the keys handle them), never
+}: AlphaBarProps) {
+  return (
+    // A fixed column: left to size itself, the bar took half the page and
+    // squeezed the posters into a strip.
+    <View style={styles.column} testID="library-alpha-column">
+      {/* UP and DOWN move through the letters (the keys handle them), never
         off the ends onto Sort above or anything below. */}
-    <TVFocusGuideView style={styles.bar} trapFocusDown trapFocusUp>
-      <ScrollView
-        style={styles.bar}
-        showsVerticalScrollIndicator={false}
-        testID="library-alpha-bar">
-        {ALPHA_KEYS.map((letter) => (
-          <FocusableItem
-            key={letter}
-            focusRef={(node) => {
-              keyRefs.current[letter] = node;
-            }}
-            onFocus={() => {
-              focusedRef.current = true;
-              onFocusLetter(letter);
-            }}
-            onBlur={() => {
-              focusedRef.current = false;
-            }}
-            onPress={() => onPress(letter)}
-            style={[styles.key, activeLetter === letter && styles.keyActive]}
-            testID={`library-alpha-${letter}`}>
-            <Text style={styles.text}>{letter}</Text>
-          </FocusableItem>
-        ))}
-      </ScrollView>
-    </TVFocusGuideView>
-  </View>
-);
+      <TVFocusGuideView style={styles.bar} trapFocusDown trapFocusUp>
+        <ScrollView
+          style={styles.bar}
+          showsVerticalScrollIndicator={false}
+          testID="library-alpha-bar">
+          {ALPHA_KEYS.map((letter) => (
+            <FocusableItem
+              key={letter}
+              focusRef={(node) => {
+                keyRefs.current[letter] = node;
+              }}
+              onFocus={() => {
+                focusedRef.current = true;
+                onFocusLetter(letter);
+              }}
+              onBlur={() => {
+                focusedRef.current = false;
+              }}
+              onPress={() => onPress(letter)}
+              style={[styles.key, activeLetter === letter && styles.keyActive]}
+              testID={`library-alpha-${letter}`}>
+              <Text style={styles.text}>{letter}</Text>
+            </FocusableItem>
+          ))}
+        </ScrollView>
+      </TVFocusGuideView>
+    </View>
+  );
+});
 
 /**
  * The bar's room, held while the bar is hidden: the grid keeps one width, so

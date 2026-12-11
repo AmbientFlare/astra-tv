@@ -2,6 +2,7 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
 import {FlashList} from '@shopify/flash-list';
 import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
+import {AstraKeyPace} from '@astra/home-native';
 import {FocusableItem} from '../../components/FocusableItem';
 import {t} from '../../i18n';
 import type {JellyfinMediaItem} from '../../services/jellyfin';
@@ -56,8 +57,12 @@ const HOLD_POSITION_OFF = {disabled: true};
  * away, and focus went with it, against the key being held.
  */
 const RECYCLE_POOL = 0;
-/** Cards drawn ahead of the screen edge, so a fast run is not blank. */
-const DRAW_AHEAD = 600;
+/**
+ * Cards drawn ahead of the screen edge, about seven rows. A held key moves a
+ * row each pace; a row not drawn yet when focus gets there leaves the TV to
+ * send focus to whatever card is drawn, far up or down the list.
+ */
+const DRAW_AHEAD = 1400;
 
 /**
  * Holding UP or DOWN moves a row at most this often, the same as pressing
@@ -201,50 +206,52 @@ export const LibraryGrid = React.memo(function LibraryGrid({
       // above when the grid starts partway in. Left free, the TV picked the
       // bar.
       trapFocusUp>
-      <FlashList
-        ref={gridRef}
-        key={`library-grid-${view}`}
-        contentContainerStyle={styles.grid}
-        data={items}
-        horizontal={false}
-        initialScrollIndex={
-          Math.max(Math.min(opening.index, items.length - 1), 0) || undefined
-        }
-        keyExtractor={keyExtractor}
-        maintainVisibleContentPosition={HOLD_POSITION_OFF}
-        maxItemsInRecyclePool={RECYCLE_POOL}
-        drawDistance={DRAW_AHEAD}
-        numColumns={columns}
-        onEndReached={onEndReached}
-        onEndReachedThreshold={1}
-        renderItem={({index, item}) => {
-          const card = libraryCard(item, view);
-          const handlers = handlersFor(item, index);
-          return (
-            <View
-              style={[
-                styles.cell,
-                {marginRight: (index + 1) % columns === 0 ? 0 : GRID_GAP},
-              ]}>
-              <HomeCard
-                id={item.id}
-                accent={colors.fill.accent}
-                captionSize={CAPTION_SIZE}
-                focusRef={cards.refFor(index)}
-                imageScale={imageScale}
-                onBlur={onBlurCard}
-                onFocus={handlers.onFocus}
-                onLongPress={handlers.onLongPress}
-                onPress={handlers.onPress}
-                preferredFocus={index === preferredFocusIndex}
-                verticalPaceMs={ROW_PACE_MS}
-                testID={`media-card-${item.name}`}
-                {...card}
-              />
-            </View>
-          );
-        }}
-      />
+      {/* The list sits inside, so the box sees each key before it. */}
+      <AstraKeyPace style={styles.guide} verticalPaceMs={ROW_PACE_MS}>
+        <FlashList
+          ref={gridRef}
+          key={`library-grid-${view}`}
+          contentContainerStyle={styles.grid}
+          data={items}
+          horizontal={false}
+          initialScrollIndex={
+            Math.max(Math.min(opening.index, items.length - 1), 0) || undefined
+          }
+          keyExtractor={keyExtractor}
+          maintainVisibleContentPosition={HOLD_POSITION_OFF}
+          maxItemsInRecyclePool={RECYCLE_POOL}
+          drawDistance={DRAW_AHEAD}
+          numColumns={columns}
+          onEndReached={onEndReached}
+          onEndReachedThreshold={1}
+          renderItem={({index, item}) => {
+            const card = libraryCard(item, view);
+            const handlers = handlersFor(item, index);
+            return (
+              <View
+                style={[
+                  styles.cell,
+                  {marginRight: (index + 1) % columns === 0 ? 0 : GRID_GAP},
+                ]}>
+                <HomeCard
+                  id={item.id}
+                  accent={colors.fill.accent}
+                  captionSize={CAPTION_SIZE}
+                  focusRef={cards.refFor(index)}
+                  imageScale={imageScale}
+                  onBlur={onBlurCard}
+                  onFocus={handlers.onFocus}
+                  onLongPress={handlers.onLongPress}
+                  onPress={handlers.onPress}
+                  preferredFocus={index === preferredFocusIndex}
+                  testID={`media-card-${item.name}`}
+                  {...card}
+                />
+              </View>
+            );
+          }}
+        />
+      </AstraKeyPace>
     </TVFocusGuideView>
   );
 });

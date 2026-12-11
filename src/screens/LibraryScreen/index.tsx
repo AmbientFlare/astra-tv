@@ -245,6 +245,10 @@ export const LibraryScreen = ({
     hasTitles: !isLoading && !errorText && items.length > 0,
   });
   const {menu: openPoster, picker} = posterMenu.layer;
+  // The same for the A–Z bar: the jump changes with every focus move.
+  const alphaHandlers = useLatestCallbacks({
+    onPress: (letter: AlphaKey) => jumpToLetter(letter),
+  });
 
   const columns = GRID_COLUMNS[view];
   const onFocusCard = useCardFocus({
@@ -345,7 +349,7 @@ export const LibraryScreen = ({
             keyRefs={alphaRefs}
             focusedRef={alphaFocusedRef}
             onFocusLetter={setActiveLetter}
-            onPress={jumpToLetter}
+            onPress={alphaHandlers.onPress}
           />
         ) : (
           <AlphaSpacer />

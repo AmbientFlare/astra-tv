@@ -67,9 +67,6 @@ struct PressState {
   Ptr<ISubscription> lifecycleSubscription;
 
   bool parked{false};
-
-  // Least time between two moves up or down; 0 leaves them to the TV.
-  int verticalPaceMs{0};
 };
 
 // Native view manager for <AstraPressTarget>; see src/AstraPressTargetSpec.ts.
@@ -120,9 +117,6 @@ struct AstraPressTargetViewManager
   Ptr<IFocusManager> focusManager_;
   std::unordered_map<IView*, std::unique_ptr<PressState>> targets_;
   std::deque<IView*> parked_;
-  // When UP or DOWN last went on to move focus, across every target: a move
-  // lands on another target, which must count from the same moment.
-  std::chrono::steady_clock::time_point lastVerticalAt_{};
 };
 
 }  // namespace astrahome
