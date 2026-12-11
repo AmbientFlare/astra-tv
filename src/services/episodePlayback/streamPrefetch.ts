@@ -67,6 +67,17 @@ export const takePrefetchedStream = (
   return nowMs - entry.atMs <= PREFETCH_MAX_AGE_MS ? entry.stream : undefined;
 };
 
+/** The stream fetched for `key`, left in place for the player to take. */
+export const peekPrefetchedStream = (
+  key: PrefetchKey,
+  nowMs: number = Date.now(),
+): Promise<JellyfinStreamInfo> | undefined =>
+  pending &&
+  sameKey(pending.key, key) &&
+  nowMs - pending.atMs <= PREFETCH_MAX_AGE_MS
+    ? pending.stream
+    : undefined;
+
 export const clearPrefetchedStream = (): void => {
   pending = null;
 };

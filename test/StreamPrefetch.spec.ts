@@ -6,6 +6,7 @@
 import {
   PREFETCH_MAX_AGE_MS,
   clearPrefetchedStream,
+  peekPrefetchedStream,
   prefetchStream,
   takePrefetchedStream,
 } from '../src/services/episodePlayback/streamPrefetch';
@@ -70,5 +71,20 @@ describe('next stream prefetch', () => {
     );
     await new Promise((resolve) => setImmediate(resolve));
     expect(takePrefetchedStream(key, 2000)).toBeUndefined();
+  });
+
+  it('can be looked at without being taken', async () => {
+    prefetchStream(key, async () => stream, 1000);
+    await expect(peekPrefetchedStream(key, 2000)).resolves.toBe(stream);
+    await expect(takePrefetchedStream(key, 2000)).resolves.toBe(stream);
+    expect(peekPrefetchedStream(key, 2000)).toBeUndefined();
+  });
+
+  it('is not looked at for another title or once old', () => {
+    prefetchStream(key, async () => stream, 1000);
+    expect(peekPrefetchedStream({...key, itemId: 'other'}, 2000)).toBeUndefined();
+    expect(
+      peekPrefetchedStream(key, 1000 + PREFETCH_MAX_AGE_MS + 1),
+    ).toBeUndefined();
   });
 });

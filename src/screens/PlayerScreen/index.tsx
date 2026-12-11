@@ -181,9 +181,16 @@ import {settleTogether} from './settleTogether';
 import {rememberedSourceFor} from './versionPick';
 import {useNextStreamPrefetch} from './useNextStreamPrefetch';
 import {
+  peekPrefetchedStream,
   prefetchStream,
   takePrefetchedStream,
+  type PrefetchKey,
 } from '../../services/episodePlayback/streamPrefetch';
+import {
+  needsWarmup,
+  serverTransport,
+  warmTranscode,
+} from '../../services/episodePlayback/transcodeWarmup';
 import type {ShuffleSource} from '../LibraryScreen/shuffleSource';
 
 /** Pause before restarting after a restart that failed to start. */
@@ -2664,6 +2671,7 @@ export const PlayerScreen = ({
   // the last seconds of this one and the next player starts without the wait.
   // Same request the next player would make with no choices of its own; it
   // takes the answer only if that still holds (see loadStream).
+  const prefetchKeyRef = useRef<PrefetchKey | null>(null);
   const prefetchNext = useCallback(
     (next: JellyfinMediaItem) => {
       const video = next.mediaStreams?.find((track) => track.type === 'Video');
@@ -2676,14 +2684,16 @@ export const PlayerScreen = ({
         .then((pick) => {
           const nextSourceId = rememberedSourceFor(next, pick);
           trace('stream.prefetch', `to=${next.id.slice(0, 8)}`);
+          const key: PrefetchKey = {
+            serverUrl,
+            userId,
+            itemId: next.id,
+            startTicks,
+            mediaSourceId: nextSourceId,
+          };
+          prefetchKeyRef.current = key;
           prefetchStream(
-            {
-              serverUrl,
-              userId,
-              itemId: next.id,
-              startTicks,
-              mediaSourceId: nextSourceId,
-            },
+            key,
             async () => {
               const seriesTrackPick =
                 next.seriesId && userId
@@ -2718,12 +2728,35 @@ export const PlayerScreen = ({
     },
     [accessToken, serverUrl, userId],
   );
+  // Starts the next title's transcode on the server. It runs under the next
+  // title's own play session, so the title playing now is never stopped.
+  const warmNext = useCallback(
+    (next: JellyfinMediaItem) => {
+      const key = prefetchKeyRef.current;
+      const pending =
+        key && key.itemId === next.id ? peekPrefetchedStream(key) : undefined;
+      pending
+        ?.then((stream) => {
+          if (!needsWarmup(stream)) {
+            return undefined;
+          }
+          trace('stream.warm', `to=${next.id.slice(0, 8)}`);
+          return warmTranscode(stream.url, serverTransport(accessToken)).then(
+            (ok) =>
+              trace('stream.warmed', `to=${next.id.slice(0, 8)} ok=${ok}`),
+          );
+        })
+        .catch(() => undefined);
+    },
+    [accessToken],
+  );
   useNextStreamPrefetch({
     enabled: Boolean(shuffleIds) && !isLive,
     next: nextEpisode ?? undefined,
     durationSeconds,
     positionStore,
     prefetch: prefetchNext,
+    warm: warmNext,
   });
   const liveSession = useMemo(
     () => ({accessToken, serverUrl, userId: userId ?? ''}),

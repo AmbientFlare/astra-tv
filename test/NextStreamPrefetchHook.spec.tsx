@@ -6,6 +6,7 @@ import {act, renderHook} from '@testing-library/react-native';
 import {createPositionStore} from '../src/screens/PlayerScreen/positionStore';
 import {
   PREFETCH_LEAD_SECONDS,
+  WARMUP_LEAD_SECONDS,
   useNextStreamPrefetch,
 } from '../src/screens/PlayerScreen/useNextStreamPrefetch';
 
@@ -65,6 +66,25 @@ describe('useNextStreamPrefetch', () => {
       prefetch,
     });
     expect(prefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts the next transcode once, closer to the end than the prefetch', () => {
+    const warm = jest.fn();
+    const {positionStore, prefetch} = setup({warm});
+    act(() => positionStore.set(200 - PREFETCH_LEAD_SECONDS + 1));
+    expect(prefetch).toHaveBeenCalledTimes(1);
+    expect(warm).not.toHaveBeenCalled();
+    act(() => positionStore.set(200 - WARMUP_LEAD_SECONDS + 1));
+    act(() => positionStore.set(199));
+    expect(warm).toHaveBeenCalledTimes(1);
+    expect(warm).toHaveBeenCalledWith(next);
+  });
+
+  it('does not start a transcode outside a shuffle', () => {
+    const warm = jest.fn();
+    const {positionStore} = setup({enabled: false, warm});
+    act(() => positionStore.set(199));
+    expect(warm).not.toHaveBeenCalled();
   });
 
   it('does nothing while the length is unknown', () => {
