@@ -34,6 +34,7 @@ import {
   type LibraryInitialSort,
   type LibraryScope,
 } from '../screens/LibraryScreen/libraryQuery';
+import {detailPlayOrder, nextPlayerPlayOrder} from './playOrderRoutes';
 import type {PlayOrder} from '../screens/LibraryScreen/playOrder';
 import type {ShuffleSource} from '../screens/LibraryScreen/shuffleSource';
 import {favoritesScope, SeeAllTarget} from '../screens/HomeScreen/rowStrip';
@@ -1206,12 +1207,14 @@ export const RootNavigator = () => {
         // The order belongs to the film the page was opened for; a trailer
         // or extra played from here has none.
         onPlay={(item, options) =>
-          playItem(
-            item,
-            item.id === current.item.id
-              ? {...options, playOrder: current.playOrder}
-              : options,
-          )
+          playItem(item, {
+            ...options,
+            playOrder: detailPlayOrder(
+              current.item.id,
+              item.id,
+              current.playOrder,
+            ),
+          })
         }
         onSelectItem={openItem}
         onSelectPerson={(personId, personName) =>
@@ -1366,9 +1369,7 @@ export const RootNavigator = () => {
             shuffleIds: shuffleIds ?? current.shuffleIds,
             shuffleRepeat: current.shuffleRepeat,
             shuffleSource: current.shuffleSource,
-            playOrder: playOrderIds
-              ? {ids: playOrderIds, source: current.playOrder?.source}
-              : current.playOrder,
+            playOrder: nextPlayerPlayOrder(current.playOrder, playOrderIds),
             consecutiveAutoAdvances: nextAutoAdvanceCount(
               autoAdvances,
               automatic,
