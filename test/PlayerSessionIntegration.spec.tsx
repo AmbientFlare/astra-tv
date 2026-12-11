@@ -158,6 +158,7 @@ import {
   ExternalSubtitleOverlay,
 } from '../src/screens/PlayerScreen';
 import {getSleepTimer, setSleepTimer} from '../src/services/sleepTimer';
+import {audioPlayback} from '../src/services/audioPlayer';
 import {getUserPreferences, recordPlayback} from '../src/services/storage';
 import {createPositionStore} from '../src/screens/PlayerScreen/positionStore';
 import * as playbackStats from '../src/services/telemetry/playbackStats';
@@ -852,6 +853,92 @@ describe('PlayerScreen native session integration', () => {
     // The pick asked the server for a new stream, and the panel is still up.
     expect((getStreamUrl as jest.Mock).mock.calls.length).toBe(calls + 1);
     expect(optionsHost(view)).toBeDefined();
+    await act(async () => {
+      view.unmount();
+      await flush();
+    });
+  });
+
+  // The audio rows of the open pop-up that carry the check mark.
+  const checkedRows = (view: ReturnType<typeof mount>) =>
+    String(optionsHost(view)?.props.model ?? '')
+      .split('\n')
+      .filter((line) => line.startsWith('R|1|'));
+  const twoAudioTracks = () => {
+    const audio = (index: number, title: string): any => ({
+      id: `audio-${index}`,
+      index,
+      title,
+    });
+    return [audio(1, 'English'), audio(2, 'Spanish')];
+  };
+
+  it('moves the audio check mark at once, before the stream is released', async () => {
+    (getStreamUrl as jest.Mock).mockImplementation(async () => ({
+      ...stream,
+      audioTracks: twoAudioTracks(),
+    }));
+    const view = mount();
+    await start(view);
+    await act(async () => {
+      mockRemote({eventType: 'menu'});
+    });
+    expect(checkedRows(view)[0]).toContain('English');
+    // The release of the old stream has not finished yet.
+    const released = deferred<void>();
+    (audioPlayback.stop as jest.Mock).mockReturnValueOnce(released.promise);
+    let checkedWhileReleasing: string | undefined;
+    try {
+      await tap('down');
+      await tap('select');
+      checkedWhileReleasing = checkedRows(view)[0];
+    } finally {
+      await act(async () => {
+        released.resolve();
+        await flush();
+      });
+    }
+    expect(checkedWhileReleasing).toContain('Spanish');
+    expect(checkedRows(view)[0]).toContain('Spanish');
+    await act(async () => {
+      view.unmount();
+      await flush();
+    });
+  });
+
+  it('puts the audio pick back and closes the pop-up when the reload fails', async () => {
+    let calls = 0;
+    (getStreamUrl as jest.Mock).mockImplementation(async () => {
+      calls += 1;
+      if (calls === 2) {
+        throw new Error('offline');
+      }
+      return {...stream, audioTracks: twoAudioTracks()};
+    });
+    const view = mount();
+    await start(view);
+    await act(async () => {
+      mockRemote({eventType: 'menu'});
+    });
+    await tap('down');
+    await tap('select');
+    expect((getStreamUrl as jest.Mock).mock.calls).toHaveLength(2);
+    // The error prompt is up, with no pop-up left open under it.
+    expect(promptKind(view)).toBe('startupError');
+    expect(optionsHost(view)).toBeUndefined();
+
+    // Retry asks for the track that played before the failed pick. The
+    // pick's Select was never released, so wait out its repeat window.
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    await tap('select');
+    expect((getStreamUrl as jest.Mock).mock.calls).toHaveLength(3);
+    expect((getStreamUrl as jest.Mock).mock.calls[2][5].audioStreamIndex).toBe(
+      1,
+    );
+    await act(async () => {
+      mockRemote({eventType: 'menu'});
+    });
+    expect(checkedRows(view)[0]).toContain('English');
     await act(async () => {
       view.unmount();
       await flush();

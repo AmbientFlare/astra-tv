@@ -1900,6 +1900,18 @@ export const PlayerScreen = ({
       if (reason !== 'track') {
         closeOptionsPanel();
       }
+      // The check mark moves at once, not after the old stream is released;
+      // a reload that fails puts the pick back to the track that played.
+      const previousAudioIndex = selectedAudioIndex.current;
+      if (audioTrack) {
+        setSelectedAudioTrackIndex(audioTrack.index);
+      }
+      const restoreAudioPick = () => {
+        if (audioTrack) {
+          selectedAudioIndex.current = previousAudioIndex;
+          setSelectedAudioTrackIndex(previousAudioIndex);
+        }
+      };
       setEndPrompt(null);
       cancelCountdown();
       setStatusText(
@@ -1928,7 +1940,6 @@ export const PlayerScreen = ({
             selectedAudioIndex.current = audioTrack.index;
             selectedAllowAudioStreamCopy.current = true;
             playbackRecoveryAttempt.current = 0;
-            setSelectedAudioTrackIndex(audioTrack.index);
           }
           if (subtitleTrack !== undefined) {
             selectedSubtitleIndex.current = subtitleTrack?.index;
@@ -2116,6 +2127,9 @@ export const PlayerScreen = ({
             return;
           }
           setStarting(false);
+          restoreAudioPick();
+          // The error prompt takes over; no panel stays open under it.
+          closeOptionsPanel();
           setStartupError(
             startupFailureMessage(
               sourceVideoRangeType.current,
@@ -2134,6 +2148,8 @@ export const PlayerScreen = ({
       } catch (error) {
         if (!isPlaybackCancelled(error) && !unmountedRef.current) {
           setStarting(false);
+          restoreAudioPick();
+          closeOptionsPanel();
           setStartupError(t('player.releasePlayerFailed'));
         }
       }
@@ -2300,6 +2316,7 @@ export const PlayerScreen = ({
           await releaseMedia();
           if (!unmountedRef.current) {
             setStarting(false);
+            closeOptionsPanel();
             setStartupError(
               startupFailureMessage(
                 sourceVideoRangeType.current,
