@@ -133,6 +133,11 @@ export class OverlayAdapter {
       return;
     }
     this.promptKind = kind;
+    if (kind !== 'none') {
+      // syncPrompt also runs during render. Clear the ring without emitting.
+      this.hold.cancel(false);
+      this.ring = null;
+    }
     const model = promptModel(state);
     this.overlay = {...this.overlay, promptIndex: model?.defaultIndex ?? 0};
   }
@@ -178,6 +183,9 @@ export class OverlayAdapter {
     );
     let changed = result.overlay !== this.overlay;
     this.overlay = result.overlay;
+    if (!this.holdAllowed(state)) {
+      this.hold.cancel();
+    }
     if (result.restartHideTimer) {
       this.activity += 1;
       changed = true;
@@ -225,6 +233,12 @@ export class OverlayAdapter {
 
   /** Media Controls Rewind or Fast forward. One tap per physical press. */
   mediaControlsTransport(direction: 1 | -1): void {
+    const state = this.deps.buildState();
+    this.syncPrompt(state);
+    if (!this.holdAllowed(state) || !this.deps.surface().canSeek()) {
+      this.mediaControlsTap = null;
+      return;
+    }
     if (this.hold.isHolding(direction)) {
       // A held key never chapter-jumps more than once.
       this.keyTap = null;

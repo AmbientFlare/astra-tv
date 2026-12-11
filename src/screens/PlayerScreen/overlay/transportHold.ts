@@ -121,7 +121,7 @@ export class TransportHold {
     }
   }
 
-  private cancel(emit = true): void {
+  cancel(emit = true): void {
     const hold = this.active;
     if (!hold) {
       return;
