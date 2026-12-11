@@ -350,7 +350,7 @@ export const es: Messages = {
   'settings.subtitleMode': 'Modo de subtítulos',
   'settings.subtitleAppearance': 'Aspecto de los subtítulos',
   'settings.textWithShadow': 'Texto con sombra',
-  'settings.nextEpisodeAutoplay': 'Reproducir el siguiente episodio',
+  'settings.nextEpisodeAutoplay': 'Reproducir automáticamente el siguiente título',
   'settings.countdownValue': 'Cuenta atrás: {seconds} s',
   'settings.countdownDuration': 'Duración de la cuenta atrás',
   'settings.stillWatching': 'Preguntar si sigues viendo',

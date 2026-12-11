@@ -349,7 +349,7 @@ export const pt: Messages = {
   'settings.subtitleMode': 'Modo de legendas',
   'settings.subtitleAppearance': 'Aparência das legendas',
   'settings.textWithShadow': 'Texto com sombra',
-  'settings.nextEpisodeAutoplay': 'Reproduzir o próximo episódio',
+  'settings.nextEpisodeAutoplay': 'Reproduzir o próximo título automaticamente',
   'settings.countdownValue': 'Contagem regressiva: {seconds} s',
   'settings.countdownDuration': 'Duração da contagem regressiva',
   'settings.stillWatching': 'Perguntar se ainda está assistindo',

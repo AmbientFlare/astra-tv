@@ -344,7 +344,7 @@ export const en = {
   'settings.subtitleMode': 'Subtitle mode',
   'settings.subtitleAppearance': 'Subtitle appearance',
   'settings.textWithShadow': 'Text with shadow',
-  'settings.nextEpisodeAutoplay': 'Next episode autoplay',
+  'settings.nextEpisodeAutoplay': 'Play the next title automatically',
   'settings.countdownValue': 'Countdown: {seconds}s',
   'settings.countdownDuration': 'Countdown duration',
   'settings.stillWatching': 'Ask if still watching',

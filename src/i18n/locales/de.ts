@@ -358,7 +358,7 @@ export const de: Messages = {
   'settings.subtitleMode': 'Untertitelmodus',
   'settings.subtitleAppearance': 'Untertiteldarstellung',
   'settings.textWithShadow': 'Text mit Schatten',
-  'settings.nextEpisodeAutoplay': 'Nächste Folge automatisch abspielen',
+  'settings.nextEpisodeAutoplay': 'Nächsten Titel automatisch abspielen',
   'settings.countdownValue': 'Countdown: {seconds} s',
   'settings.countdownDuration': 'Countdown-Dauer',
   'settings.stillWatching': 'Fragen, ob noch geschaut wird',

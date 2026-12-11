@@ -358,7 +358,7 @@ export const fr: Messages = {
   'settings.subtitleMode': 'Mode des sous-titres',
   'settings.subtitleAppearance': 'Apparence des sous-titres',
   'settings.textWithShadow': 'Texte avec ombre',
-  'settings.nextEpisodeAutoplay': 'Lecture auto de l’épisode suivant',
+  'settings.nextEpisodeAutoplay': 'Lire automatiquement le titre suivant',
   'settings.countdownValue': 'Compte à rebours : {seconds} s',
   'settings.countdownDuration': 'Durée du compte à rebours',
   'settings.stillWatching': 'Demander si vous regardez encore',
