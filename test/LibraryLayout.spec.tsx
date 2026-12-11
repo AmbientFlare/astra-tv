@@ -13,9 +13,14 @@ import {
   LibraryScreen,
   resetLibrarySessions,
 } from '../src/screens/LibraryScreen';
-import {getItemsPage, JellyfinMediaItem} from '../src/services/jellyfin';
+import {
+  getItemDetails,
+  getItemsPage,
+  JellyfinMediaItem,
+} from '../src/services/jellyfin';
 import {ShellContext} from '../src/navigation/AppShell';
 import {ServerProfile} from '../src/services/storage';
+import {PosterActionMenu} from '../src/components/posterActions/PosterActionMenu';
 
 jest.mock('@amazon-devices/react-native-kepler', () => {
   const MockReact = require('react');
@@ -375,5 +380,31 @@ describe('LibraryScreen layout', () => {
     expect(await screen.findByTestId('poster-action-menu')).toBeTruthy();
     expect(onSelect).not.toHaveBeenCalled();
     expect(onPlayItem).not.toHaveBeenCalled();
+  });
+
+  it("the pop-up's Details keeps the page order, as a press on the poster does", async () => {
+    jest
+      .mocked(getItemDetails)
+      .mockImplementation(async (_url, _token, _user, id) =>
+        titles.find((title) => title.id === id)!,
+      );
+    const screen = await renderLibrary();
+    await focusPoster(screen, 1);
+
+    fireEvent(screen.getByTestId('media-card-Movie 1'), 'longPress', {
+      nativeEvent: {reason: 'hold'},
+    });
+    await screen.findByTestId('poster-action-menu');
+    await act(async () => {
+      screen.UNSAFE_getByType(PosterActionMenu).props.onSelect('details');
+    });
+    await settle();
+
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    const [opened, order] = onSelect.mock.calls[0];
+    expect(opened.id).toBe('movie-1');
+    expect(order?.ids?.slice(0, 2)).toEqual(['movie-1', 'movie-2']);
+    expect(order?.source).toBeDefined();
+    jest.mocked(getItemDetails).mockImplementation(async () => ({} as never));
   });
 });

@@ -234,7 +234,8 @@ export const LibraryScreen = ({
     serverProfile,
     play: (item, options) =>
       onPlayItem?.(item, {...options, playOrder: playOrderFor(item)}),
-    openItem: (item) => onSelectItem?.(item),
+    // Details keeps the order too, as a press on the poster does.
+    openItem: (item) => onSelectItem?.(item, playOrderFor(item)),
     focusCard: () => focusedCardRef.current?.requestTVFocus?.(),
   });
   const {patchItems} = posterMenu;
