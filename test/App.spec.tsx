@@ -5,9 +5,12 @@ import * as React from 'react';
 import {App} from '../src/App';
 import {SearchScreen} from '../src/screens/SearchScreen';
 import {onMemoryTrim} from '../src/services/memoryTrim';
+import {closeLeftoverSession} from '../src/services/playbackSession/openSession';
+import {startDiagnostics} from '../src/services/startup/diagnostics';
 import {checkAstraProReceipt} from '../src/services/iap';
 import {
   getItems,
+  getItemsPage,
   getLibraries,
   initiateQuickConnect,
   isQuickConnectEnabled,
@@ -142,7 +145,77 @@ jest.mock('@amazon-devices/keplerscript-netmgr-lib', () => ({
   refresh: () => mockNetRefresh(),
 }));
 
+// The movie page and the player are stand-ins: the test only follows what the
+// page hands to Play and what the navigation hands on to the player.
+const mockPlayerProps = jest.fn();
+// It also names the movie it was first drawn with, so a test can tell a fresh
+// page from one reused for the next movie.
+jest.mock('../src/screens/MovieScreen', () => {
+  const MockReact = require('react');
+  const {Pressable, Text, View} = require('react-native');
+  return {
+    MovieScreen: ({item, onPlay, onSelectItem}: any) => {
+      const [mountedWith] = MockReact.useState(item.id);
+      return MockReact.createElement(
+        View,
+        null,
+        MockReact.createElement(Pressable, {
+          testID: 'mock-movie-play',
+          onPress: () =>
+            onPlay(item, {
+              mediaSourceId: 'v2',
+              audioStreamIndex: 2,
+              subtitleStreamIndex: -1,
+            }),
+        }),
+        MockReact.createElement(Pressable, {
+          testID: 'mock-movie-similar',
+          onPress: () =>
+            onSelectItem({id: 'm2', name: 'Other Sample Movie', type: 'Movie'}),
+        }),
+        MockReact.createElement(Text, null, `movie page for ${mountedWith}`),
+      );
+    },
+  };
+});
+// The same for the series page.
+jest.mock('../src/screens/SeriesScreen', () => {
+  const MockReact = require('react');
+  const {Pressable, Text, View} = require('react-native');
+  return {
+    SeriesScreen: ({seriesId, onSelectItem}: any) => {
+      const [mountedWith] = MockReact.useState(seriesId);
+      return MockReact.createElement(
+        View,
+        null,
+        MockReact.createElement(Pressable, {
+          testID: 'mock-series-similar',
+          onPress: () =>
+            onSelectItem({
+              id: 'series-2',
+              name: 'Other Sample Show',
+              type: 'Series',
+            }),
+        }),
+        MockReact.createElement(Text, null, `series page for ${mountedWith}`),
+      );
+    },
+  };
+});
+jest.mock('../src/screens/PlayerScreen', () => {
+  const MockReact = require('react');
+  const {View} = require('react-native');
+  return {
+    PlayerScreen: (props: any) => {
+      mockPlayerProps(props);
+      return MockReact.createElement(View, {testID: 'mock-player'});
+    },
+  };
+});
+
 jest.mock('../src/services/jellyfin', () => ({
+  dedupeItems: jest.requireActual('../src/services/jellyfin/dedupe')
+    .dedupeItems,
   authenticate: jest.fn(async () => ({
     accessToken: 'test-token',
     userId: 'test-user',
@@ -274,6 +347,8 @@ jest.mock('../src/services/storage', () => ({
     subtitleMode: 'default',
   })),
   incrementLaunchCount: jest.fn(async () => 1),
+  lastUsedServerProfile: jest.requireActual('../src/services/storage')
+    .lastUsedServerProfile,
   readPlaybackPreferences: jest.fn(async () => ({
     hlsSegmentLengthSeconds: 0,
     maxAudioChannels: 6,
@@ -292,6 +367,9 @@ jest.mock('../src/services/storage', () => ({
     launchCount: 0,
   })),
   setProStatus: jest.fn(async () => undefined),
+  readRecentSearches: jest.fn(async () => []),
+  recentSearchKey: jest.requireActual('../src/services/storage')
+    .recentSearchKey,
   shouldShowSupportCard: jest.requireActual('../src/services/storage')
     .shouldShowSupportCard,
   upsertServerProfile: jest.fn(async () => undefined),
@@ -332,9 +410,28 @@ jest.mock('../src/services/serverCapabilities', () => ({
   serverCapabilityKey: (url: string) => url,
 }));
 
+// Work held back until the launch has drawn is collected here and run only by
+// the tests that ask; telemetry and the capability probes never run.
+const mockDeferred: Array<() => void> = [];
+jest.mock('../src/services/startup/afterLaunch', () => ({
+  afterLaunch: (task: () => void) => {
+    mockDeferred.push(task);
+    return () => undefined;
+  },
+  markLaunchSettled: jest.fn(),
+}));
+jest.mock('../src/services/startup/diagnostics', () => ({
+  startDiagnostics: jest.fn(),
+}));
+jest.mock('../src/services/playbackSession/openSession', () => ({
+  ...jest.requireActual('../src/services/playbackSession/openSession'),
+  closeLeftoverSession: jest.fn(async () => false),
+}));
+
 describe('App', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockDeferred.length = 0;
     mockHardwareBackPressHandler = undefined;
     // clearAllMocks resets calls but not implementations, so a test that makes
     // the notice unacknowledged would otherwise leak into the next one and
@@ -417,6 +514,63 @@ describe('App', () => {
       expect(screen.getByTestId('setup-screen')).toBeTruthy(),
     );
     expect(readServerProfiles).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for the saved servers, language and settings together at launch', async () => {
+    let release!: (profiles: never[]) => void;
+    (readServerProfiles as jest.Mock).mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    const screen = render(<App />);
+    // The language and settings are requested while the servers are still
+    // being read, not after.
+    await waitFor(() => expect(readStoredLocale).toHaveBeenCalledTimes(1));
+    expect(getUserPreferences).toHaveBeenCalled();
+    await act(async () => release([]));
+    await waitFor(() =>
+      expect(screen.getByTestId('setup-screen')).toBeTruthy(),
+    );
+  });
+
+  it('reads the saved servers once to sign in the last used profile', async () => {
+    const serverProfile = {
+      accessToken: 'test-token',
+      id: 'test-server',
+      lastUsed: 1,
+      name: 'Test Server',
+      serverUrl: 'http://server.local',
+      userId: 'user-1',
+    };
+    (readServerProfiles as jest.Mock).mockResolvedValueOnce([serverProfile]);
+    const screen = render(<App />);
+    await waitFor(() => expect(screen.getByTestId('home-screen')).toBeTruthy());
+    expect(readServerProfiles).toHaveBeenCalledTimes(1);
+    expect(getLastUsedServerProfile).not.toHaveBeenCalled();
+  });
+
+  it('closes a session left open by the last run only after the launch', async () => {
+    const serverProfile = {
+      accessToken: 'test-token',
+      id: 'test-server',
+      lastUsed: 1,
+      name: 'Test Server',
+      serverUrl: 'http://server.local',
+      userId: 'user-1',
+    };
+    (readServerProfiles as jest.Mock).mockResolvedValueOnce([serverProfile]);
+    const screen = render(<App />);
+    await waitFor(() => expect(screen.getByTestId('home-screen')).toBeTruthy());
+    expect(closeLeftoverSession).not.toHaveBeenCalled();
+    expect(startDiagnostics).not.toHaveBeenCalled();
+
+    act(() => mockDeferred.splice(0).forEach((run) => run()));
+    expect(closeLeftoverSession).toHaveBeenCalledWith(
+      {serverUrl: 'http://server.local', userId: 'user-1'},
+      expect.any(Function),
+    );
+    expect(startDiagnostics).toHaveBeenCalledTimes(1);
   });
 
   it('asks for a language on first run and then shows setup in it', async () => {
@@ -570,6 +724,7 @@ describe('App', () => {
         }}
       />,
     );
+    fireEvent.press(screen.getByTestId('search-box'));
 
     expect(screen.getByTestId('search-input').props).toMatchObject({
       showSoftInputOnFocus: true,
@@ -831,9 +986,13 @@ describe('App', () => {
       expect(screen.getByTestId('library-screen')).toBeTruthy(),
     );
 
+    // The grid has no title, so the folder is known to be open by the page
+    // the nested library asks for.
     fireEvent.press(screen.getByTestId('media-card-A Folder'));
     await waitFor(() =>
-      expect(screen.getAllByText('A Folder').length).toBeGreaterThan(0),
+      expect(
+        jest.mocked(getItemsPage).mock.calls.map((call) => call[2]),
+      ).toContain('folder-1'),
     );
 
     // First back: out of the folder, still inside the library.
@@ -842,7 +1001,7 @@ describe('App', () => {
     });
     expect(screen.queryByTestId('exit-confirmation')).toBeNull();
     await waitFor(() =>
-      expect(screen.getAllByText('Watchlist').length).toBeGreaterThan(0),
+      expect(screen.getByTestId('library-screen')).toBeTruthy(),
     );
 
     // Second back: out of the library, home again — still no exit prompt.
@@ -894,6 +1053,75 @@ describe('App', () => {
       });
       expect(screen.getByTestId('home-screen')).toBeTruthy();
       expect(getRail().props.activeId).toBe('home');
+    });
+
+    it('passes the audio and subtitle choices from the movie page to the player', async () => {
+      jest
+        .mocked(getItems)
+        .mockResolvedValue([
+          {id: 'm1', name: 'Sample Movie', type: 'Movie'},
+        ] as any);
+      const screen = render(<App />);
+      const rail = await waitFor(
+        () =>
+          screen
+            .getAllByTestId('native-host')
+            .find(({props}) => typeof props.items === 'string')!,
+      );
+      fireEvent(rail, 'onSelect', {nativeEvent: {id: 'lib:view-1'}});
+      fireEvent.press(await screen.findByTestId('media-card-Sample Movie'));
+      fireEvent.press(await screen.findByTestId('mock-movie-play'));
+
+      expect(await screen.findByTestId('mock-player')).toBeTruthy();
+      expect(mockPlayerProps).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          mediaSourceId: 'v2',
+          audioStreamIndex: 2,
+          subtitleStreamIndex: -1,
+        }),
+      );
+    });
+
+    it('a movie picked from More like this gets a fresh movie page', async () => {
+      jest
+        .mocked(getItems)
+        .mockResolvedValue([
+          {id: 'm1', name: 'Sample Movie', type: 'Movie'},
+        ] as any);
+      const screen = render(<App />);
+      const rail = await waitFor(
+        () =>
+          screen
+            .getAllByTestId('native-host')
+            .find(({props}) => typeof props.items === 'string')!,
+      );
+      fireEvent(rail, 'onSelect', {nativeEvent: {id: 'lib:view-1'}});
+      fireEvent.press(await screen.findByTestId('media-card-Sample Movie'));
+      expect(await screen.findByText('movie page for m1')).toBeTruthy();
+
+      fireEvent.press(screen.getByTestId('mock-movie-similar'));
+      expect(await screen.findByText('movie page for m2')).toBeTruthy();
+    });
+
+    it('a series picked from More like this gets a fresh series page', async () => {
+      jest
+        .mocked(getItems)
+        .mockResolvedValue([
+          {id: 'series-1', name: 'Sample Show', type: 'Series'},
+        ] as any);
+      const screen = render(<App />);
+      const rail = await waitFor(
+        () =>
+          screen
+            .getAllByTestId('native-host')
+            .find(({props}) => typeof props.items === 'string')!,
+      );
+      fireEvent(rail, 'onSelect', {nativeEvent: {id: 'lib:view-1'}});
+      fireEvent.press(await screen.findByTestId('media-card-Sample Show'));
+      expect(await screen.findByText('series page for series-1')).toBeTruthy();
+
+      fireEvent.press(screen.getByTestId('mock-series-similar'));
+      expect(await screen.findByText('series page for series-2')).toBeTruthy();
     });
 
     it.each([['removed'], ['view-1']])(

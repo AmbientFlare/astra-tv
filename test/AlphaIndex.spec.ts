@@ -2,6 +2,8 @@ import {
   ALPHA_KEYS,
   fetchAlphaOffsets,
   letterForIndex,
+  letterOffset,
+  letterOfName,
 } from '../src/screens/LibraryScreen/alphaIndex';
 
 describe('alpha index', () => {
@@ -29,5 +31,33 @@ describe('alpha index', () => {
     expect(letterForIndex(offsets, 0)).toBe('#');
     expect(letterForIndex(offsets, 3)).toBe('B');
     expect(letterForIndex(offsets, 49)).toBe('Z');
+  });
+
+  describe('when the list runs Z to A', () => {
+    // 10 titles: two before A, three in A, none in B to Y, five in Z.
+    const build = () =>
+      fetchAlphaOffsets(
+        async (name) => (name < 'B' ? (name === 'A' ? 2 : 0) : 5),
+        10,
+      );
+
+    it('starts a letter where its last title sits from the top', async () => {
+      const offsets = await build();
+      expect(letterOffset(offsets, 'A', false)).toBe(2);
+      expect(letterOffset(offsets, 'A', true)).toBe(5);
+      expect(letterOffset(offsets, '#', true)).toBe(8);
+    });
+
+    it('finds the letter from the position counted from the top', async () => {
+      const offsets = await build();
+      expect(letterForIndex(offsets, 9, true)).toBe('#');
+      expect(letterForIndex(offsets, 6, true)).toBe('A');
+    });
+  });
+
+  it('takes the letter of a title, or # for anything else', () => {
+    expect(letterOfName('dune')).toBe('D');
+    expect(letterOfName('9 Lives')).toBe('#');
+    expect(letterOfName('')).toBe('#');
   });
 });

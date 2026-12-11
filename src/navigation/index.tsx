@@ -22,9 +22,11 @@ import {
 import {readAppState, writeAppState} from '../services/storage';
 import {nextAutoAdvanceCount} from '../services/episodePlayback';
 import {HomeReadyParts, HomeScreen} from '../screens/HomeScreen';
-import {ItemDetailScreen} from '../screens/ItemDetailScreen';
-import {EpisodeDetailScreen} from '../screens/EpisodeDetailScreen';
+import {MovieScreen} from '../screens/MovieScreen';
+import {SeriesScreen} from '../screens/SeriesScreen';
 import {LibraryScreen} from '../screens/LibraryScreen';
+import {GenresScreen} from '../screens/GenresScreen';
+import {genreLibraryEntry} from '../screens/GenresScreen/genreData';
 import {
   isLibraryScope,
   sessionKey,
@@ -32,6 +34,7 @@ import {
   type LibraryInitialSort,
   type LibraryScope,
 } from '../screens/LibraryScreen/libraryQuery';
+import type {ShuffleSource} from '../screens/LibraryScreen/shuffleSource';
 import {favoritesScope, SeeAllTarget} from '../screens/HomeScreen/rowStrip';
 import {SetupScreen} from '../screens/SetupScreen';
 import {LanguagePickerScreen} from '../screens/LanguagePickerScreen';
@@ -48,7 +51,7 @@ import {
   MusicCollectionKind,
   MusicCollectionScreen,
 } from '../screens/MusicCollectionScreen';
-import {detailRouteForItem} from './itemRoute';
+import {detailRouteForItem, seriesTargetForItem} from './itemRoute';
 import {audioPlayback} from '../services/audioPlayer';
 import {serverSocket} from '../services/serverSocket';
 import {syncPlay} from '../services/syncPlay';
@@ -63,9 +66,7 @@ import {
 } from '../services/jellyfin';
 import {
   defaultUserPreferences,
-  getLastUsedServerProfile,
-  getUserPreferences,
-  readServerProfiles,
+  lastUsedServerProfile,
   ServerProfile,
   shouldShowSupportCard,
   upsertServerProfile,
@@ -79,13 +80,9 @@ import {
 } from '../services/serverCapabilities';
 import {defaultServerCapabilities} from '../services/serverCapabilities/defaults';
 import type {ServerCapabilities} from '../services/serverCapabilities/types';
-import {
-  getLocale,
-  readStoredLocale,
-  setActiveLocale,
-  t,
-  useChangeLanguage,
-} from '../i18n';
+import {getLocale, setActiveLocale, t, useChangeLanguage} from '../i18n';
+import {takeLaunchReads} from '../services/startup/launchReads';
+import {afterLaunch} from '../services/startup/afterLaunch';
 import {ConnectionNotice} from '../components/ConnectionNotice';
 import {useConnectionLoss} from '../services/network/connection';
 import {accentHex, colors} from '../theme';
@@ -112,17 +109,38 @@ type RouteEntry =
       initialSort?: LibraryInitialSort;
       initialFilters?: Partial<LibraryFilters>;
     }
+  | {route: 'genres'}
   | {route: 'detail'; item: JellyfinMediaItem}
-  | {route: 'episodeDetail'; item: JellyfinMediaItem}
+  | {
+      route: 'series';
+      seriesId: string;
+      /** Opens this season; without it, the first (or the focused episode's). */
+      initialSeasonId?: string;
+      /** Opens focused on this episode. */
+      focusEpisodeId?: string;
+    }
   | {
       route: 'player';
       item: JellyfinMediaItem;
       /** Unattended episode advances that led here; see PlayerScreen. */
       consecutiveAutoAdvances?: number;
+      /** When the viewer last chose to play; see PlayerScreen. */
+      unattendedSinceMs?: number;
       /** Set when a SyncPlay group opened it; a new one remounts the player. */
       syncPlayNonce?: number;
       /** The list a live channel was picked from, for channel up/down. */
       liveChannels?: LiveTvChannel[];
+      /** The version (media source) to open; absent plays the remembered one. */
+      mediaSourceId?: string;
+      /** The audio track and subtitle track (Off is -1) to open with. */
+      audioStreamIndex?: number;
+      subtitleStreamIndex?: number;
+      /** A shuffled play order; advancing follows it and passes it on. */
+      shuffleIds?: string[];
+      /** A fresh order starts when this one runs out (a library shuffle). */
+      shuffleRepeat?: boolean;
+      /** Where more of a library shuffle's order comes from. */
+      shuffleSource?: ShuffleSource;
     }
   | {route: 'liveTv'}
   | {route: 'music'; tab?: MusicTab}
@@ -237,6 +255,8 @@ export const RootNavigator = () => {
 
   // A previous run that was ended mid-film left its session open on the
   // server, which keeps that transcode until it hears the session stopped.
+  // Not urgent, so it waits until the launch has drawn rather than adding a
+  // read and a request to Home's.
   const leftoverServerUrl = serverProfile?.serverUrl;
   const leftoverAccessToken = serverProfile?.accessToken;
   const leftoverUserId = serverProfile?.userId;
@@ -244,19 +264,21 @@ export const RootNavigator = () => {
     if (!leftoverServerUrl || !leftoverAccessToken || !leftoverUserId) {
       return;
     }
-    closeLeftoverSession(
-      {serverUrl: leftoverServerUrl, userId: leftoverUserId},
-      (report) =>
-        reportPlaybackStopped(leftoverServerUrl, leftoverAccessToken, report),
-    )
-      .then((closed) => {
-        if (closed) {
-          trace('report.leftover', 'closed a session left open');
-        }
-      })
-      .catch(() => {
-        // Server unreachable: the note is kept and tried at the next launch.
-      });
+    afterLaunch(() => {
+      closeLeftoverSession(
+        {serverUrl: leftoverServerUrl, userId: leftoverUserId},
+        (report) =>
+          reportPlaybackStopped(leftoverServerUrl, leftoverAccessToken, report),
+      )
+        .then((closed) => {
+          if (closed) {
+            trace('report.leftover', 'closed a session left open');
+          }
+        })
+        .catch(() => {
+          // Server unreachable: the note is kept and tried at the next launch.
+        });
+    });
   }, [leftoverAccessToken, leftoverServerUrl, leftoverUserId]);
 
   const dismissNotice = useCallback(() => {
@@ -293,10 +315,12 @@ export const RootNavigator = () => {
         ? current.library.id
         : undefined,
     scope:
-      current.route === 'library' &&
-      isLibraryScope(current.library) &&
-      current.initialFilters?.favorites
-        ? 'favorites'
+      current.route === 'library' && isLibraryScope(current.library)
+        ? current.library.genre
+          ? 'genres'
+          : current.initialFilters?.favorites
+          ? 'favorites'
+          : undefined
         : undefined,
     tab: current.route === 'music' ? current.tab : undefined,
     page: current.route === 'settings' ? current.page : undefined,
@@ -328,13 +352,36 @@ export const RootNavigator = () => {
   // In a SyncPlay group, Play plays for the whole group: the server sends
   // the new item to every member, and this device opens it from there.
   const playItem = useCallback(
-    (item: JellyfinMediaItem) => {
+    (
+      item: JellyfinMediaItem,
+      options?: {
+        mediaSourceId?: string;
+        fromStart?: boolean;
+        audioStreamIndex?: number;
+        subtitleStreamIndex?: number;
+        shuffleIds?: string[];
+        shuffleRepeat?: boolean;
+        shuffleSource?: ShuffleSource;
+      },
+    ) => {
+      const ticks = options?.fromStart ? 0 : item.resumePositionTicks ?? 0;
       if (!syncPlay.isInGroup()) {
-        push({route: 'player', item});
+        push({
+          route: 'player',
+          item: options?.fromStart ? {...item, resumePositionTicks: 0} : item,
+          mediaSourceId: options?.mediaSourceId,
+          audioStreamIndex: options?.audioStreamIndex,
+          subtitleStreamIndex: options?.subtitleStreamIndex,
+          shuffleIds: options?.shuffleIds,
+          shuffleRepeat: options?.shuffleRepeat,
+          shuffleSource: options?.shuffleSource,
+        });
         return;
       }
+      // The version applies on this TV only, through the remembered pick.
+      // A shuffle order is not shared: the group plays the first pick only.
       syncPlay
-        .requestPlay(item.id, item.resumePositionTicks ?? 0)
+        .requestPlay(item.id, ticks)
         .catch((error) =>
           console.warn('[Astra] SyncPlay could not start the item:', error),
         );
@@ -388,7 +435,15 @@ export const RootNavigator = () => {
         return;
       }
 
-      push({route: target, item});
+      if (target === 'series') {
+        const series = seriesTargetForItem(item);
+        if (series) {
+          push({route: 'series', ...series});
+          return;
+        }
+      }
+
+      push({route: 'detail', item});
     },
     [push],
   );
@@ -786,14 +841,17 @@ export const RootNavigator = () => {
     let mounted = true;
 
     const bootstrap = async () => {
-      const profiles = await readServerProfiles();
-      const storedLocale = await readStoredLocale();
-      const savedPreferences = await getUserPreferences().catch(
-        () => defaultUserPreferences,
-      );
+      // Read together, usually already started by Boot; the last-used profile
+      // comes from the same read of the saved servers.
+      const reads = takeLaunchReads();
+      const [profiles, storedLocale, savedPreferences] = await Promise.all([
+        reads.profiles,
+        reads.storedLocale,
+        reads.preferences.catch(() => defaultUserPreferences),
+      ]);
       const lastUsedProfile =
         savedPreferences.autoSignIn === 'mostRecent'
-          ? await getLastUsedServerProfile()
+          ? lastUsedServerProfile(profiles)
           : null;
       if (!mounted) {
         return;
@@ -1097,9 +1155,9 @@ export const RootNavigator = () => {
           audioPlayback.togglePlayPause();
           return true;
         }}
-        onPlayItem={(item) => {
+        onPlayItem={(item, options) => {
           setLibraryMenuVisible(false);
-          playItem(item);
+          playItem(item, options);
         }}
         onSelectItem={(item) => {
           setLibraryMenuVisible(false);
@@ -1111,13 +1169,49 @@ export const RootNavigator = () => {
     );
   }
 
+  if (current.route === 'genres' && serverProfile) {
+    return withExitPrompt(
+      <GenresScreen
+        libraries={libraries}
+        hiddenLibraryIds={preferences.hiddenRailLibraryIds}
+        // A genre's grid sits on top, so Back comes to the same tile.
+        onSelectGenre={(genre) =>
+          push({route: 'library', ...genreLibraryEntry(genre)})
+        }
+        serverProfile={serverProfile}
+      />,
+      true,
+    );
+  }
+
+  // Every single playable item (a movie, a video, a trailer) shares one page.
   if (current.route === 'detail' && serverProfile) {
     return withExitPrompt(
-      <ItemDetailScreen
+      <MovieScreen
+        // A pick from More like this is a new page, not this one reused.
+        key={current.item.id}
         item={current.item}
         onBack={pop}
         onPlay={playItem}
-        onSelectEpisode={(item) => push({route: 'episodeDetail', item})}
+        onSelectItem={openItem}
+        onSelectPerson={(personId, personName) =>
+          push({route: 'personDetail', personId, personName})
+        }
+        serverProfile={serverProfile}
+      />,
+    );
+  }
+
+  if (current.route === 'series' && serverProfile) {
+    return withExitPrompt(
+      <SeriesScreen
+        // A pick from More like this is a new page, not this one reused.
+        key={current.seriesId}
+        seriesId={current.seriesId}
+        initialSeasonId={current.initialSeasonId}
+        focusEpisodeId={current.focusEpisodeId}
+        onBack={pop}
+        onPlay={playItem}
         onSelectItem={openItem}
         onSelectPerson={(personId, personName) =>
           push({route: 'personDetail', personId, personName})
@@ -1210,8 +1304,12 @@ export const RootNavigator = () => {
       <PlayerScreen
         accessToken={serverProfile.accessToken}
         consecutiveAutoAdvances={autoAdvances}
+        unattendedSinceMs={current.unattendedSinceMs}
         item={current.item}
         liveChannels={current.liveChannels}
+        mediaSourceId={current.mediaSourceId}
+        audioStreamIndex={current.audioStreamIndex}
+        subtitleStreamIndex={current.subtitleStreamIndex}
         // A new item is a new player: remounting releases the old media
         // element and starts the next one from a clean surface.
         key={`${current.item.id}:${current.syncPlayNonce ?? ''}`}
@@ -1226,7 +1324,10 @@ export const RootNavigator = () => {
             liveChannels: current.liveChannels,
           })
         }
-        onPlayNext={(next, {automatic}) => {
+        shuffleIds={current.shuffleIds}
+        shuffleRepeat={current.shuffleRepeat}
+        shuffleSource={current.shuffleSource}
+        onPlayNext={(next, {automatic, shuffleIds, unattendedSinceMs}) => {
           if (syncPlay.isInGroup()) {
             // Every member reaches the end at once; letting each one start
             // the next item would restart it for the group once per member.
@@ -1238,30 +1339,18 @@ export const RootNavigator = () => {
           replace({
             route: 'player',
             item: next,
+            shuffleIds: shuffleIds ?? current.shuffleIds,
+            shuffleRepeat: current.shuffleRepeat,
+            shuffleSource: current.shuffleSource,
             consecutiveAutoAdvances: nextAutoAdvanceCount(
               autoAdvances,
               automatic,
             ),
+            unattendedSinceMs: automatic ? unattendedSinceMs : undefined,
           });
         }}
         serverUrl={serverProfile.serverUrl}
         userId={serverProfile.userId}
-      />,
-    );
-  }
-
-  if (current.route === 'episodeDetail' && serverProfile) {
-    return withExitPrompt(
-      <EpisodeDetailScreen
-        item={current.item}
-        onBack={pop}
-        onGoToSeries={(item) => push({route: 'detail', item})}
-        onPlay={playItem}
-        onSelectEpisode={(item) => push({route: 'episodeDetail', item})}
-        onSelectPerson={(personId, personName) =>
-          push({route: 'personDetail', personId, personName})
-        }
-        serverProfile={serverProfile}
       />,
     );
   }
@@ -1273,6 +1362,7 @@ export const RootNavigator = () => {
         libraries={libraries}
         hiddenLibraryIds={preferences.hiddenRailLibraryIds}
         onBack={pop}
+        onPlay={playItem}
         onSelectChannel={playChannel}
         onSelectItem={openItem}
         onSelectPerson={(personId, personName) =>
@@ -1287,8 +1377,9 @@ export const RootNavigator = () => {
   if (current.route === 'personDetail' && serverProfile) {
     return withExitPrompt(
       <PersonDetailScreen
-        onBack={pop}
-        onSelectEpisode={(item) => push({route: 'episodeDetail', item})}
+        hiddenLibraryIds={preferences.hiddenRailLibraryIds}
+        libraries={libraries}
+        onPlay={playItem}
         onSelectItem={openItem}
         personId={current.personId}
         personName={current.personName}

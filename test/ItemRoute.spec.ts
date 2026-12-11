@@ -6,23 +6,37 @@
  * contract: it records where each item type goes today, including the types
  * that reach a screen with little to show. Change a row only on purpose.
  */
-import {detailRouteForItem, DetailRoute} from '../src/navigation/itemRoute';
+import {
+  detailRouteForItem,
+  DetailRoute,
+  RoutableItem,
+  seriesTargetForItem,
+} from '../src/navigation/itemRoute';
 
 describe('detailRouteForItem: every type the API can return', () => {
   // [name, expected route, item] so the generated test titles read cleanly.
-  const cases: Array<
-    [string, DetailRoute, {isFolder?: boolean; type?: string}]
-  > = [
+  const cases: Array<[string, DetailRoute, RoutableItem]> = [
     // Video items with a detail screen of their own.
     ['Movie', 'detail', {type: 'Movie'}],
-    ['Series', 'detail', {type: 'Series', isFolder: true}],
-    ['Season', 'detail', {type: 'Season', isFolder: true}],
+    ['Series', 'series', {type: 'Series', isFolder: true}],
+    [
+      'Season',
+      'series',
+      {type: 'Season', isFolder: true, seriesId: 'series-1'},
+    ],
+    [
+      'Season known only by its parent',
+      'series',
+      {type: 'Season', isFolder: true, parentId: 'series-1'},
+    ],
+    ['Season with no series', 'detail', {type: 'Season', isFolder: true}],
     ['Video', 'detail', {type: 'Video'}],
     ['MusicVideo', 'detail', {type: 'MusicVideo'}],
     ['Trailer', 'detail', {type: 'Trailer'}],
 
-    // The one type with a dedicated screen.
-    ['Episode', 'episodeDetail', {type: 'Episode'}],
+    // An episode opens its series, on that episode.
+    ['Episode', 'series', {type: 'Episode', seriesId: 'series-1'}],
+    ['Episode with no series', 'detail', {type: 'Episode'}],
 
     // Containers with no detail screen: browse into them instead.
     ['Folder', 'library', {type: 'Folder', isFolder: true}],
@@ -62,21 +76,55 @@ describe('detailRouteForItem: every type the API can return', () => {
     const routes = new Set(cases.map(([, , item]) => detailRouteForItem(item)));
 
     routes.forEach((route) => {
-      expect(['detail', 'episodeDetail', 'library', 'musicAlbum']).toContain(
-        route,
-      );
+      expect(['detail', 'series', 'library', 'musicAlbum']).toContain(route);
     });
   });
 
   it('ignores isFolder on its own — the type decides', () => {
     // Series and Season are folders that must NOT browse as libraries; a
     // plain Folder must. Only the type separates them.
-    expect(detailRouteForItem({type: 'Series', isFolder: true})).toBe('detail');
+    expect(detailRouteForItem({type: 'Series', isFolder: true})).toBe('series');
     expect(detailRouteForItem({type: 'Folder', isFolder: true})).toBe(
       'library',
     );
     expect(detailRouteForItem({type: 'Folder', isFolder: false})).toBe(
       'library',
     );
+  });
+});
+
+describe('seriesTargetForItem', () => {
+  it('opens a series as itself', () => {
+    expect(seriesTargetForItem({type: 'Series', id: 'series-1'})).toEqual({
+      seriesId: 'series-1',
+    });
+  });
+
+  it('opens an episode on its series, season and itself', () => {
+    expect(
+      seriesTargetForItem({
+        type: 'Episode',
+        id: 'e1',
+        seriesId: 'series-1',
+        parentId: 'season-1',
+      }),
+    ).toEqual({
+      seriesId: 'series-1',
+      initialSeasonId: 'season-1',
+      focusEpisodeId: 'e1',
+    });
+  });
+
+  it('opens a season on that season, by series or parent id', () => {
+    expect(
+      seriesTargetForItem({type: 'Season', id: 's2', seriesId: 'series-1'}),
+    ).toEqual({seriesId: 'series-1', initialSeasonId: 's2'});
+    expect(
+      seriesTargetForItem({type: 'Season', id: 's2', parentId: 'series-1'}),
+    ).toEqual({seriesId: 'series-1', initialSeasonId: 's2'});
+  });
+
+  it('has no target for an episode with no series', () => {
+    expect(seriesTargetForItem({type: 'Episode', id: 'e1'})).toBeNull();
   });
 });

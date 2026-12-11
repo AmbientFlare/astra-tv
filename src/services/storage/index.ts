@@ -96,6 +96,11 @@ export interface UserPreferences extends AppearancePrefs {
    * one the viewer started. 0 never asks.
    */
   stillWatchingAfterEpisodes: StillWatchingAfter;
+  /**
+   * Minutes a shuffle plays unattended before "Continue watching?". 0 never
+   * asks, for screens that play all night.
+   */
+  shuffleStillWatchingAfterMinutes: ShuffleStillWatchingAfter;
   preferredAudioLanguage: string;
   preferredSubtitleLanguage: string;
   seekDurationSeconds: 10 | 15 | 30 | 60;
@@ -129,8 +134,12 @@ const APP_STATE_KEY = 'astra.appState.v1';
 const DISPLAY_PREFERENCES_KEY = 'astra.displayPreferences.v1';
 const USER_PREFERENCES_KEY = 'astra.userPreferences.v1';
 const PLAYBACK_PREFS_KEY = 'astra.playbackPrefs.v1';
+const RECENT_SEARCHES_KEY = 'astra.recentSearches.v1';
+const RECENT_SEARCHES_LIMIT = 10;
 const SERIES_TRACK_PICKS_KEY = 'astra.seriesTrackPicks.v1';
 const SERIES_TRACK_PICKS_LIMIT = 200;
+const VERSION_PICKS_KEY = 'astra.versionPicks.v1';
+const VERSION_PICKS_LIMIT = 200;
 
 const emptyConfig: ServerProfilesConfig = {
   version: 1,
@@ -175,6 +184,7 @@ export const defaultUserPreferences: UserPreferences = {
   nextEpisodeAutoplay: false,
   nextEpisodeCountdownSeconds: 15,
   stillWatchingAfterEpisodes: 3,
+  shuffleStillWatchingAfterMinutes: 240,
   preferredAudioLanguage: 'English',
   preferredSubtitleLanguage: 'English',
   seekDurationSeconds: 10,
@@ -267,16 +277,17 @@ export const upsertServerProfile = async (
   ]);
 };
 
-export const getLastUsedServerProfile =
-  async (): Promise<ServerProfile | null> => {
-    const profiles = await readServerProfiles();
+/** The signed-in profile used most recently, from profiles already read. */
+export const lastUsedServerProfile = (
+  profiles: ServerProfile[],
+): ServerProfile | null =>
+  profiles
+    .filter((profile) => profile.accessToken)
+    .sort((left, right) => right.lastUsed - left.lastUsed)[0] ?? null;
 
-    return (
-      profiles
-        .filter((profile) => profile.accessToken)
-        .sort((left, right) => right.lastUsed - left.lastUsed)[0] ?? null
-    );
-  };
+export const getLastUsedServerProfile =
+  async (): Promise<ServerProfile | null> =>
+    lastUsedServerProfile(await readServerProfiles());
 
 const parseAppState = (rawState: string | null): AppStateConfig => {
   if (!rawState) {
@@ -402,6 +413,10 @@ export const setDisplayPreferences = async (
 
 export type StillWatchingAfter = 0 | 3 | 5 | 10;
 export const STILL_WATCHING_OPTIONS: StillWatchingAfter[] = [3, 5, 10, 0];
+export type ShuffleStillWatchingAfter = 0 | 60 | 120 | 240 | 480;
+export const SHUFFLE_STILL_WATCHING_OPTIONS: ShuffleStillWatchingAfter[] = [
+  60, 120, 240, 480, 0,
+];
 
 /** The top bar layout and Home header styles, retired with the top bar. */
 const RETIRED_PREFERENCES = ['navigationLayout', 'homeHeaderStyle'];
@@ -448,6 +463,11 @@ const parseUserPreferences = (
       )
         ? parsed.stillWatchingAfterEpisodes
         : defaultUserPreferences.stillWatchingAfterEpisodes,
+      shuffleStillWatchingAfterMinutes: SHUFFLE_STILL_WATCHING_OPTIONS.includes(
+        parsed.shuffleStillWatchingAfterMinutes,
+      )
+        ? parsed.shuffleStillWatchingAfterMinutes
+        : defaultUserPreferences.shuffleStillWatchingAfterMinutes,
     };
   } catch {
     return defaultUserPreferences;
@@ -753,4 +773,102 @@ export const rememberSeriesTrackPick = async (
     SERIES_TRACK_PICKS_KEY,
     JSON.stringify(Object.fromEntries(kept)),
   );
+};
+
+/** Key recent searches per server profile and account. */
+export const recentSearchKey = (profile: ServerProfile): string =>
+  `${profile.id ?? profile.serverUrl}:${profile.userId}`;
+
+type StoredRecentSearches = Record<string, string[]>;
+
+const readAllRecentSearches = async (): Promise<StoredRecentSearches> => {
+  try {
+    const parsed = JSON.parse(
+      (await AsyncStorage.getItem(RECENT_SEARCHES_KEY)) ?? '{}',
+    );
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+export const readRecentSearches = async (
+  profileKey: string,
+): Promise<string[]> => {
+  const list = (await readAllRecentSearches())[profileKey];
+  return Array.isArray(list) ? list : [];
+};
+
+/** Newest first, case-insensitive de-dupe, terms under 2 characters ignored. */
+export const addRecentSearch = async (
+  profileKey: string,
+  term: string,
+): Promise<string[]> => {
+  const trimmed = term.trim();
+  const all = await readAllRecentSearches();
+  const current = Array.isArray(all[profileKey]) ? all[profileKey] : [];
+  if (trimmed.length < 2) return current;
+  const next = [
+    trimmed,
+    ...current.filter((entry) => entry.toLowerCase() !== trimmed.toLowerCase()),
+  ].slice(0, RECENT_SEARCHES_LIMIT);
+  all[profileKey] = next;
+  await AsyncStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(all));
+  return next;
+};
+
+export const clearRecentSearches = async (
+  profileKey: string,
+): Promise<void> => {
+  const all = await readAllRecentSearches();
+  delete all[profileKey];
+  await AsyncStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(all));
+};
+
+type StoredVersionPicks = Record<
+  string,
+  {mediaSourceId: string; updatedAt: number}
+>;
+
+const readVersionPicks = async (): Promise<StoredVersionPicks> => {
+  try {
+    const parsed = JSON.parse(
+      (await AsyncStorage.getItem(VERSION_PICKS_KEY)) ?? '{}',
+    );
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+/** The media source last chosen for a title, if any. */
+export const readVersionPick = async (
+  itemId: string,
+): Promise<string | undefined> =>
+  (await readVersionPicks())[itemId]?.mediaSourceId || undefined;
+
+/** Remembers which version of a title was picked. Only the newest titles are kept. */
+export const writeVersionPick = async (
+  itemId: string,
+  mediaSourceId: string,
+): Promise<void> => {
+  const picks = await readVersionPicks();
+  picks[itemId] = {mediaSourceId, updatedAt: Date.now()};
+  const kept = Object.entries(picks)
+    .sort(([, a], [, b]) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+    .slice(0, VERSION_PICKS_LIMIT);
+  await AsyncStorage.setItem(
+    VERSION_PICKS_KEY,
+    JSON.stringify(Object.fromEntries(kept)),
+  );
+};
+
+/** Forgets the remembered version of a title, so the server's default plays. */
+export const clearVersionPick = async (itemId: string): Promise<void> => {
+  const picks = await readVersionPicks();
+  if (!(itemId in picks)) {
+    return;
+  }
+  delete picks[itemId];
+  await AsyncStorage.setItem(VERSION_PICKS_KEY, JSON.stringify(picks));
 };

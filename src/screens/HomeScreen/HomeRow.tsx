@@ -45,6 +45,8 @@ interface HomeRowProps {
   onCardBlur(rowId: HomeRowId, itemId: string): void;
   onActivate(row: HomeRowModel, item: JellyfinMediaItem): void;
   onOpenItem(item: JellyfinMediaItem): void;
+  /** Hold or Menu on a card: its quick actions.  */
+  onPosterMenu?(row: HomeRowModel, item: JellyfinMediaItem): void;
   registerCard(
     rowId: HomeRowId,
     itemId: string,
@@ -77,6 +79,7 @@ const StripRow = ({
   onCardBlur,
   onActivate,
   onOpenItem,
+  onPosterMenu,
   registerCard,
   registerRow,
   badges = true,
@@ -136,7 +139,9 @@ const StripRow = ({
         onColumnChange={changeColumn}
         onSelect={(item) => onActivate(row, item)}
         onSeeAll={onSeeAll}
-        onMenu={onOpenItem}
+        onMenu={(item) =>
+          onPosterMenu ? onPosterMenu(row, item) : onOpenItem(item)
+        }
         onEdgeLeft={onEdgeLeft}
         onFocus={() => {
           setFocused(true);
@@ -175,7 +180,7 @@ const CardRow = function CardRow({
   onCardFocus,
   onCardBlur,
   onActivate,
-  onOpenItem,
+  onPosterMenu,
   registerCard,
   registerRow,
   onNow,
@@ -240,14 +245,19 @@ const CardRow = function CardRow({
           program?.channel.number ??
           (row.shape === 'landscape' ? code : undefined)
         }
-        countPill={formatUnplayedBadge(item.seasonUnplayedCount)}
+        countPill={
+          formatUnplayedBadge(item.seasonUnplayedCount) ??
+          (item.isPlayed && !program ? '✓' : undefined)
+        }
         blurred={blurred}
         preferredFocus={item.id === preferredItemId}
         focusRef={(target) => registerCard(row.id, item.id, target)}
         onFocus={() => onCardFocus(row, index)}
         onBlur={() => onCardBlur(row.id, item.id)}
         onPress={() => onActivate(row, item)}
-        onLongPress={row.id === 'continue' ? () => onOpenItem(item) : undefined}
+        onLongPress={
+          onPosterMenu && !program ? () => onPosterMenu(row, item) : undefined
+        }
       />
     );
   };

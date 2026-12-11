@@ -10,12 +10,41 @@ export type LibrarySort =
   | 'rating'
   | 'random';
 
+export type WatchedFilter = 'all' | 'unwatched' | 'watched';
+export type QualityFilter = 'any' | '4k' | 'hd';
+
 export interface LibraryFilters {
-  unwatched: boolean;
-  fourKHdr: boolean;
+  watched: WatchedFilter;
+  genreIds: string[];
+  /** First year of each chosen decade: 1990 means 1990 to 1999. */
+  decades: number[];
+  ratings: string[];
+  quality: QualityFilter;
   favorites: boolean;
-  genreId?: string;
+  hasSubtitles: boolean;
 }
+
+export const EMPTY_FILTERS: LibraryFilters = {
+  watched: 'all',
+  genreIds: [],
+  decades: [],
+  ratings: [],
+  quality: 'any',
+  favorites: false,
+  hasSubtitles: false,
+};
+
+/** How many filters are narrowing the view; each list counts once. */
+export const activeFilterCount = (f: LibraryFilters): number =>
+  [
+    f.watched !== 'all',
+    f.genreIds.length > 0,
+    f.decades.length > 0,
+    f.ratings.length > 0,
+    f.quality !== 'any',
+    f.favorites,
+    f.hasSubtitles,
+  ].filter(Boolean).length;
 
 export type LibraryView = 'posters' | 'backdrops';
 
@@ -30,11 +59,20 @@ export const toItemsQuery = (
     sortDescending: !ascending,
   };
   const activeFilters: NonNullable<GetItemsOptions['filters']> = [];
-  if (filters.unwatched) activeFilters.push('IsUnplayed');
+  if (filters.watched === 'unwatched') activeFilters.push('IsUnplayed');
+  if (filters.watched === 'watched') activeFilters.push('IsPlayed');
   if (filters.favorites) activeFilters.push('IsFavorite');
   if (activeFilters.length) result.filters = activeFilters;
-  if (filters.fourKHdr) result.is4K = true;
-  if (filters.genreId) result.genreIds = [filters.genreId];
+  if (filters.quality === '4k') result.is4K = true;
+  if (filters.quality === 'hd') result.isHD = true;
+  if (filters.genreIds.length) result.genreIds = filters.genreIds;
+  if (filters.decades.length) {
+    result.years = filters.decades.flatMap((decade) =>
+      Array.from({length: 10}, (_, offset) => decade + offset),
+    );
+  }
+  if (filters.ratings.length) result.officialRatings = filters.ratings;
+  if (filters.hasSubtitles) result.hasSubtitles = true;
   return result;
 };
 
@@ -43,6 +81,8 @@ export interface LibraryScope {
   kind: 'all';
   itemTypes: Array<'Movie' | 'Series'>;
   title: string;
+  /** A genre's titles, opened from the Genres page; the title is its name. */
+  genre?: boolean;
 }
 
 /** The sort a Library view opens on when its entry point names one. */
@@ -54,42 +94,94 @@ export interface LibraryInitialSort {
 export interface LibraryEntryState {
   sortBy: LibrarySort;
   sortDescending: boolean;
-  filterUnwatched: boolean;
-  filterFavorites: boolean;
-  filterFourKHdr: boolean;
+  filters: LibraryFilters;
 }
+
+/** The filter fields an entry point or a saved session used to carry. */
+interface LegacyFilterFields {
+  unwatched?: boolean;
+  fourKHdr?: boolean;
+  filterUnwatched?: boolean;
+  filterFavorites?: boolean;
+  filterFourKHdr?: boolean;
+}
+
+type RestoredEntryState = Pick<LibraryEntryState, 'sortBy' | 'sortDescending'> &
+  Partial<Pick<LibraryEntryState, 'filters'>> &
+  LegacyFilterFields;
 
 /**
  * Where a Library view's remembered state lives: one per library, and one per
  * cross-library view, so the two never restore each other's grid.
  */
 export const sessionKey = (libraryId?: string, scope?: LibraryScope): string =>
-  scope ? `all:${scope.itemTypes.join(',')}:${scope.title}` : libraryId ?? '';
+  scope
+    ? `all:${scope.itemTypes.join(',')}:${scope.genre ? 'genre:' : ''}${
+        scope.title
+      }`
+    : libraryId ?? '';
 
 /**
  * The sort and filters a view opens with. What the entry point names wins for
  * this visit; everything it leaves out comes from the remembered session.
  */
 export const initialLibraryState = (
-  restored?: LibraryEntryState,
+  restored?: RestoredEntryState,
   initialSort?: LibraryInitialSort,
-  initialFilters?: Partial<LibraryFilters>,
-): LibraryEntryState => ({
-  sortBy: initialSort?.by ?? restored?.sortBy ?? 'name',
-  sortDescending: initialSort?.descending ?? restored?.sortDescending ?? false,
-  filterUnwatched:
-    initialFilters?.unwatched ?? restored?.filterUnwatched ?? false,
-  filterFavorites:
-    initialFilters?.favorites ?? restored?.filterFavorites ?? false,
-  filterFourKHdr: initialFilters?.fourKHdr ?? restored?.filterFourKHdr ?? false,
-});
+  initialFilters?: Partial<LibraryFilters> & LegacyFilterFields,
+): LibraryEntryState => {
+  // A session saved before filters were one field carries the three booleans.
+  const saved: LibraryFilters | undefined = restored
+    ? restored.filters ?? {
+        ...EMPTY_FILTERS,
+        watched: restored.filterUnwatched ? 'unwatched' : 'all',
+        favorites: restored.filterFavorites ?? false,
+        quality: restored.filterFourKHdr ? '4k' : 'any',
+      }
+    : undefined;
+  const {unwatched, fourKHdr, ...named} = initialFilters ?? {};
+  const base = saved ?? EMPTY_FILTERS;
+  return {
+    sortBy: initialSort?.by ?? restored?.sortBy ?? 'name',
+    sortDescending:
+      initialSort?.descending ?? restored?.sortDescending ?? false,
+    filters: {
+      ...base,
+      ...named,
+      watched:
+        named.watched ??
+        (unwatched === undefined
+          ? base.watched
+          : unwatched
+          ? 'unwatched'
+          : 'all'),
+      quality:
+        named.quality ??
+        (fourKHdr === undefined ? base.quality : fourKHdr ? '4k' : 'any'),
+    },
+  };
+};
 
-export const sameEntryState = (a: LibraryEntryState, b: LibraryEntryState) =>
-  a.sortBy === b.sortBy &&
-  a.sortDescending === b.sortDescending &&
-  a.filterUnwatched === b.filterUnwatched &&
-  a.filterFavorites === b.filterFavorites &&
-  a.filterFourKHdr === b.filterFourKHdr;
+const sameList = <T>(a: T[], b: T[]) =>
+  a.length === b.length && a.every((value, index) => value === b[index]);
+
+export const sameFilters = (a: LibraryFilters, b: LibraryFilters) =>
+  a.watched === b.watched &&
+  a.quality === b.quality &&
+  a.favorites === b.favorites &&
+  a.hasSubtitles === b.hasSubtitles &&
+  sameList(a.genreIds, b.genreIds) &&
+  sameList(a.decades, b.decades) &&
+  sameList(a.ratings, b.ratings);
+
+export const sameEntryState = (a: RestoredEntryState, b: LibraryEntryState) => {
+  const aState = initialLibraryState(a);
+  return (
+    aState.sortBy === b.sortBy &&
+    aState.sortDescending === b.sortDescending &&
+    sameFilters(aState.filters, b.filters)
+  );
+};
 
 /** How far each library of a split view has been read. */
 export type ScopeCursors = Record<string, {next: number; total: number | null}>;

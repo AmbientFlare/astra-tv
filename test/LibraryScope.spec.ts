@@ -41,6 +41,12 @@ describe('scopeParentIds', () => {
     expect(scopeParentIds(libs, ['stale'])).toBeNull();
   });
 
+  it('lists nothing when libraries are hidden but none are known yet', () => {
+    // An unknown (still loading, or failed) list is not "nothing hidden".
+    expect(scopeParentIds([], ['L2'])).toEqual([]);
+    expect(scopeParentIds([], ['L2'], ['movies'])).toEqual([]);
+  });
+
   it('lists the visible libraries when one is hidden', () => {
     expect(scopeParentIds(libs, ['L2'])).toEqual(['L1', 'L3']);
   });
@@ -55,6 +61,23 @@ describe('acrossLibraries', () => {
     const fetch = jest.fn(async () => [item('a')]);
     await expect(acrossLibraries(null, fetch)).resolves.toEqual([item('a')]);
     expect(fetch.mock.calls).toEqual([[undefined]]);
+  });
+
+  it('keeps one copy of a title pulled in from another server', async () => {
+    const copy = (id: string, locationType?: string) => ({
+      ...item(id),
+      locationType,
+      providerIds: {Tmdb: '9'},
+    });
+    const one = await acrossLibraries(null, async () => [
+      copy('remote', 'Remote'),
+      copy('local'),
+    ]);
+    expect(one.map(({id}) => id)).toEqual(['local']);
+    const many = await acrossLibraries(['L1', 'L2'], async (parentId) =>
+      parentId === 'L1' ? [copy('local')] : [copy('remote', 'Remote')],
+    );
+    expect(many.map(({id}) => id)).toEqual(['local']);
   });
 
   it('merges, dedupes, sorts newest first and caps', async () => {

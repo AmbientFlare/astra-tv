@@ -7,6 +7,7 @@ export type RailIcon =
   | 'home'
   | 'search'
   | 'heart'
+  | 'genres'
   | 'live'
   | 'music'
   | 'people'
@@ -80,6 +81,8 @@ export const buildRailItems = (input: RailInputs): RailItem[] => {
     main('home', t('home.home'), 'home'),
     main('search', t('search.title'), 'search'),
     main('favorites', t('nav.favorites'), 'heart'),
+    // One item: the genres themselves are tiles on its page.
+    main('genres', t('nav.genres'), 'genres'),
   ];
   if (input.hasLiveTv) {
     items.push(main('liveTv', t('nav.liveTv'), 'live'));

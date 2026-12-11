@@ -3,6 +3,7 @@ import type {
   JellyfinSortBy,
   GetItemsOptions,
   JellyfinGenre,
+  JellyfinGenreSummary,
   JellyfinItemsPage,
   JellyfinMediaItem,
   JellyfinMediaSource,
@@ -17,6 +18,7 @@ import {
   ServerResponseError,
   tokenQuery,
 } from './http';
+import {imagePixels} from './imageSize';
 import {mapItem, getItemCollection, itemFields} from './shared';
 
 export const CHILD_ITEMS_RETRY_MS = 1200;
@@ -161,6 +163,9 @@ export const getItemsPage = async (
     buildUrl(baseUrl, itemsPath, {
       ParentId: libraryId,
       Recursive: options.recursive ?? true,
+      // A list of movies shows the movies: the account's "group movies into
+      // collections" setting otherwise swaps them for their collections.
+      CollapseBoxSetItems: false,
       IncludeItemTypes:
         options.includeItemTypes === null
           ? undefined
@@ -173,8 +178,14 @@ export const getItemsPage = async (
       // leave 4K out, and a real server answered it with an empty library.
       Is4K: options.is4K ? true : undefined,
       NameLessThan: options.nameLessThan,
+      IsHD: options.isHD ? true : undefined,
+      HasSubtitles: options.hasSubtitles ? true : undefined,
+      Years: options.years?.length ? options.years.join(',') : undefined,
+      OfficialRatings: options.officialRatings?.length
+        ? options.officialRatings.join('|')
+        : undefined,
       GenreIds: options.genreIds?.length
-        ? options.genreIds.join(',')
+        ? options.genreIds.join('|')
         : undefined,
       SearchTerm: options.searchTerm || undefined,
       SortBy: sortByMap[options.sortBy ?? 'name'],
@@ -233,6 +244,106 @@ export const getLibraryGenres = async (
 };
 
 /**
+ * The movie and show genres under one library, or under every library when
+ * no parent is given. Asked across every library, each comes with how many
+ * titles it holds (MovieCount plus SeriesCount; ChildCount on servers that
+ * only fill that). Under one library it comes without: the server counts a
+ * genre over every library the viewer has, hidden ones included, whatever
+ * the parent, so a count there would be wrong and say what is hidden. The
+ * genre's own backdrop comes with it when the server has one.
+ */
+export const getVideoGenres = async (
+  serverUrl: string,
+  accessToken: string,
+  userId: string,
+  parentId?: string,
+): Promise<JellyfinGenreSummary[]> => {
+  const baseUrl = normalizeServerUrl(serverUrl);
+  const response = await getJson<{
+    Items?: Array<{
+      Id?: string;
+      Name?: string;
+      MovieCount?: number;
+      SeriesCount?: number;
+      ChildCount?: number;
+      BackdropImageTags?: string[];
+    }>;
+  }>(
+    buildUrl(baseUrl, '/Genres', {
+      ParentId: parentId,
+      UserId: userId,
+      IncludeItemTypes: 'Movie,Series',
+      Recursive: true,
+      Fields: parentId === undefined ? 'ItemCounts' : undefined,
+      SortBy: 'SortName',
+      ImageTypeLimit: 1,
+      EnableImageTypes: 'Backdrop',
+    }),
+    {headers: getAuthHeaders(accessToken)},
+  );
+
+  return (response.Items ?? []).flatMap((genre) => {
+    if (!genre.Id || !genre.Name) {
+      return [];
+    }
+    const split =
+      genre.MovieCount !== undefined || genre.SeriesCount !== undefined;
+    const counted = parentId === undefined;
+    const tag = genre.BackdropImageTags?.[0];
+    return [
+      {
+        id: genre.Id,
+        name: genre.Name,
+        count: !counted
+          ? undefined
+          : split
+          ? (genre.MovieCount ?? 0) + (genre.SeriesCount ?? 0)
+          : genre.ChildCount,
+        backdropUrl: tag
+          ? buildUrl(baseUrl, `/Items/${genre.Id}/Images/Backdrop/0`, {
+              fillWidth: 1280,
+              quality: 85,
+              tag,
+              ...tokenQuery(accessToken),
+            })
+          : undefined,
+      },
+    ];
+  });
+};
+
+/**
+ * The ratings and decades a library has items for, for the filter panel.
+ * Decades come newest first; ratings stay in the server's order.
+ */
+export const getLibraryFilterValues = async (
+  serverUrl: string,
+  accessToken: string,
+  userId: string,
+  parentId?: string,
+  includeItemTypes?: string | null,
+): Promise<{ratings: string[]; decades: number[]}> => {
+  const baseUrl = normalizeServerUrl(serverUrl);
+  const response = await getJson<{
+    Years?: number[];
+    OfficialRatings?: string[];
+  }>(
+    buildUrl(baseUrl, '/Items/Filters', {
+      ParentId: parentId,
+      UserId: userId,
+      IncludeItemTypes: includeItemTypes ?? undefined,
+      Recursive: true,
+    }),
+    {headers: getAuthHeaders(accessToken)},
+  );
+
+  const decades = Array.from(
+    new Set((response.Years ?? []).map((year) => Math.floor(year / 10) * 10)),
+  ).sort((a, b) => b - a);
+  return {ratings: response.OfficialRatings ?? [], decades};
+};
+
+/**
  * The item's credits segments. Servers before 10.10 have no such endpoint
  * and answer 404, which simply means the server knows of no credits.
  */
@@ -281,6 +392,9 @@ export const getMediaSegments = async (
   );
 };
 
+/** The person page's headshot is drawn 114 dp square (PersonHeader). */
+const HEADSHOT = imagePixels(114);
+
 export const getPerson = async (
   serverUrl: string,
   accessToken: string,
@@ -290,29 +404,57 @@ export const getPerson = async (
   const baseUrl = normalizeServerUrl(serverUrl);
   const personKey = personName || personId;
   const person = await getJson<{
-    DateCreated?: string;
+    EndDate?: string;
     Id?: string;
+    ImageTags?: {Primary?: string};
     Name?: string;
     Overview?: string;
     PremiereDate?: string;
+    ProductionLocations?: string[];
     UserData?: {IsFavorite?: boolean};
-  }>(buildUrl(baseUrl, `/Persons/${personKey}`), {
-    headers: getAuthHeaders(accessToken),
-  });
+  }>(
+    buildUrl(baseUrl, `/Persons/${personKey}`, {
+      Fields: 'ProductionLocations,EndDate,ImageTags',
+    }),
+    {headers: getAuthHeaders(accessToken)},
+  );
   const resolvedId = person.Id ?? personId;
+  const hasImage = Boolean(person.ImageTags?.Primary);
 
   return {
-    birthDate: person.PremiereDate ?? person.DateCreated,
+    birthDate: person.PremiereDate,
+    birthPlace: person.ProductionLocations?.[0],
+    deathDate: person.EndDate,
+    hasImage,
     id: resolvedId,
-    imageUrl: buildUrl(baseUrl, `/Items/${resolvedId}/Images/Primary`, {
-      fillWidth: 420,
-      quality: 90,
-      ...tokenQuery(accessToken),
-    }),
+    imageUrl: hasImage
+      ? buildUrl(baseUrl, `/Items/${resolvedId}/Images/Primary`, {
+          fillWidth: HEADSHOT,
+          fillHeight: HEADSHOT,
+          quality: 90,
+          ...tokenQuery(accessToken),
+        })
+      : undefined,
     isFavorite: person.UserData?.IsFavorite,
     name: person.Name ?? personName ?? 'Unknown',
     overview: person.Overview,
   };
+};
+
+export const refreshPerson = async (
+  serverUrl: string,
+  accessToken: string,
+  personId: string,
+) => {
+  const baseUrl = normalizeServerUrl(serverUrl);
+  await getJson(
+    buildUrl(baseUrl, `/Items/${personId}/Refresh`, {
+      MetadataRefreshMode: 'FullRefresh',
+      ImageRefreshMode: 'FullRefresh',
+      ReplaceAllMetadata: false,
+    }),
+    {method: 'POST', headers: getAuthHeaders(accessToken)},
+  );
 };
 
 export const getItemsByPerson = (
@@ -320,8 +462,10 @@ export const getItemsByPerson = (
   accessToken: string,
   userId: string,
   personId: string,
+  parentId?: string,
 ) =>
   getItemCollection(serverUrl, accessToken, `/Users/${userId}/Items`, {
+    ParentId: parentId,
     PersonIds: personId,
     Recursive: true,
     IncludeItemTypes: 'Movie,Series,Episode',
@@ -342,7 +486,7 @@ export const searchItems = (
     ParentId: parentId,
     SearchTerm: searchTerm,
     Recursive: true,
-    IncludeItemTypes: 'Movie,Series,Episode',
+    IncludeItemTypes: 'Movie,Series,Episode,Video,MusicVideo,Trailer',
     Fields: itemFields,
     ImageTypeLimit: 1,
     EnableImageTypes: 'Primary,Backdrop',

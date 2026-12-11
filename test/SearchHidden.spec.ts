@@ -33,3 +33,9 @@ it('makes one search when nothing is hidden', async () => {
     undefined,
   ]);
 });
+
+it('searches nothing while the library list is unknown and one is hidden', async () => {
+  const results = await searchMedia(session, 'ab', [], ['L2']);
+  expect(searchItems).not.toHaveBeenCalled();
+  expect(results).toEqual([]);
+});

@@ -36,7 +36,13 @@ const midnight = {
     dangerFocus: '#7a3843',
     success: '#1f5133',
     subtitlePreview: '#46565e',
+    /** The circle behind a person's initials when there is no photo. */
+    initials: '#2a2f38',
     black: '#000000',
+    /** The dark glass behind pop-up panels, seen through at about 88%. */
+    glass: 'rgba(30,33,40,0.88)',
+    /** The white pill that marks the focused row of a pop-up panel. */
+    pill: '#ffffff',
     tile: '#0074B8',
     tileFocus: '#FF6200',
   },
@@ -44,6 +50,8 @@ const midnight = {
     accent: '#4cc9f0',
     live: '#ff5a5f',
     badge: '#d6232f',
+    /** The count circle on a season pill. */
+    seasonCount: '#7B61FF',
     track: 'rgba(255,255,255,0.24)',
     trackSolid: '#2a313b',
     trackOnArt: 'rgba(0,0,0,0.56)',
@@ -66,6 +74,8 @@ const midnight = {
     fadeMid: 'rgba(0,0,0,0.36)',
     tile: 'rgba(0,0,0,0.28)',
     medium: 'rgba(0,0,0,0.56)',
+    /** Dims the page behind a pop-up that keeps one poster lit. */
+    dim: 'rgba(0,0,0,0.55)',
     strong: 'rgba(0,0,0,0.76)',
     heavy: 'rgba(0,0,0,0.84)',
     backdrop: 'rgba(12,17,22,0.52)',

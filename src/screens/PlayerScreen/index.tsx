@@ -87,6 +87,7 @@ import {
 import {
   defaultUserPreferences,
   readSeriesTrackPick,
+  readVersionPick,
   recordPlayback,
   rememberSeriesTrackPick,
   seriesTrackPickKey,
@@ -100,6 +101,8 @@ import {
   decideEndOfPlayback,
   findCreditsWindow,
   isInsideWindow,
+  nextUnattendedSince,
+  unattendedMinutesSince,
 } from '../../services/episodePlayback';
 import {audioPlayback} from '../../services/audioPlayer';
 import {
@@ -158,7 +161,10 @@ import {usePlaybackDiagnostics} from './usePlaybackDiagnostics';
 import {usePlaybackPreferences} from './usePlaybackPreferences';
 import {useServerTranscodeCapability} from './useServerTranscodeCapability';
 import {attachPlaybackEvents as listenToPlaybackEvents} from './attachPlaybackEvents';
-import {loadVideoSource as loadSourceIntoVideo} from './loadVideoSource';
+import {
+  loadVideoSource as loadSourceIntoVideo,
+  preloadStreamEngine,
+} from './loadVideoSource';
 import {
   ControlsBar,
   CreditsPrompt,
@@ -171,6 +177,21 @@ import type {PlayerRefs} from './playerRefs';
 import {releaseNativePlayer} from './releaseNativePlayer';
 import {closeOutSessionTelemetry, emitStreamDecision} from './sessionTelemetry';
 import {usePlaybackWatchdog} from './usePlaybackWatchdog';
+import {settleTogether} from './settleTogether';
+import {rememberedSourceFor} from './versionPick';
+import {useNextStreamPrefetch} from './useNextStreamPrefetch';
+import {
+  peekPrefetchedStream,
+  prefetchStream,
+  takePrefetchedStream,
+  type PrefetchKey,
+} from '../../services/episodePlayback/streamPrefetch';
+import {
+  needsWarmup,
+  serverTransport,
+  warmTranscode,
+} from '../../services/episodePlayback/transcodeWarmup';
+import type {ShuffleSource} from '../LibraryScreen/shuffleSource';
 
 /** Pause before restarting after a restart that failed to start. */
 const RECOVERY_RETRY_DELAY_MS = 2000;
@@ -193,12 +214,26 @@ interface PlayerScreenProps {
    * the viewer chose it; the navigator supplies the count on an advance.
    */
   consecutiveAutoAdvances?: number;
+  /**
+   * When the viewer last chose to play, if titles have played on by
+   * themselves since; a shuffle asks if still watching after a set time.
+   */
+  unattendedSinceMs?: number;
   item: JellyfinMediaItem;
   /**
    * The channel list a live channel was chosen from. Up and Down move
    * through it; without it a channel just plays.
    */
   liveChannels?: LiveTvChannel[];
+  /**
+   * The version (media source) of the item to open. Absent means the
+   * remembered pick for the title, and without one the server's default.
+   */
+  mediaSourceId?: string;
+  /** The audio track to open with; absent leaves it to the server. */
+  audioStreamIndex?: number;
+  /** The subtitle track to open with, Off as -1; absent follows the preference. */
+  subtitleStreamIndex?: number;
   onBack?: () => void;
   /** Replaces this player with another channel once the stream is closed. */
   onChangeChannel?: (channel: LiveTvChannel) => void;
@@ -206,20 +241,40 @@ interface PlayerScreenProps {
    * Replaces this player with the given episode once this one has released
    * its media resources. Absent means the player never advances.
    */
-  onPlayNext?: (item: JellyfinMediaItem, options: {automatic: boolean}) => void;
+  onPlayNext?: (
+    item: JellyfinMediaItem,
+    options: {
+      automatic: boolean;
+      shuffleIds?: string[];
+      unattendedSinceMs?: number;
+    },
+  ) => void;
+  /** A shuffled play order; the next episode is the id after this one. */
+  shuffleIds?: string[];
+  /** At the end of the order a fresh one starts; see useEpisodeContext. */
+  shuffleRepeat?: boolean;
+  /** Where more of a library shuffle's order comes from. */
+  shuffleSource?: ShuffleSource;
   serverUrl: string;
   userId?: string;
 }
 
 export const PlayerScreen = ({
   accessToken,
+  audioStreamIndex,
   consecutiveAutoAdvances = 0,
+  unattendedSinceMs,
   item,
   liveChannels,
+  mediaSourceId,
   onBack,
   onChangeChannel,
   onPlayNext,
+  shuffleIds,
+  shuffleRepeat,
+  shuffleSource,
   serverUrl,
+  subtitleStreamIndex,
   userId,
 }: PlayerScreenProps) => {
   // A live channel has no length, so there is nothing to seek, resume, mark
@@ -253,16 +308,16 @@ export const PlayerScreen = ({
   const sessionFailed = useRef(false);
   const navigationSent = useRef(false);
   const firstAvailableSeconds = useRef(0);
-  const selectedAudioIndex = useRef<number | undefined>(undefined);
+  const selectedAudioIndex = useRef<number | undefined>(audioStreamIndex);
   const selectedAllowAudioStreamCopy = useRef(true);
   const selectedBitrate = useRef<number | undefined>(undefined);
   const decoderRequiresConversion = useRef(false);
   const selectedSubtitleBurnIn = useRef(false);
-  const selectedSubtitleIndex = useRef<number | undefined>(undefined);
+  const selectedSubtitleIndex = useRef<number | undefined>(subtitleStreamIndex);
   // False only until the first stream resolves. From then on every reload
   // carries the session's subtitle choice explicitly (Off as -1 on the wire)
   // instead of re-running the global preference against the server.
-  const subtitleSelectionPinned = useRef(false);
+  const subtitleSelectionPinned = useRef(subtitleStreamIndex !== undefined);
   const playbackGeneration = useRef(0);
   const playbackDiagnosticsStartedAt = useRef(Date.now());
   const playbackEventDiagnostics = useRef<PlaybackEventDiagnostics>(
@@ -335,8 +390,12 @@ export const PlayerScreen = ({
       | 'nextEpisodeCountdownSeconds'
       | 'skipIntroCredits'
       | 'stillWatchingAfterEpisodes'
+      | 'shuffleStillWatchingAfterMinutes'
     >
   >(defaultUserPreferences);
+  // The stretch of unattended play this title belongs to began when the
+  // viewer last chose a title: this one, unless it came on by itself.
+  const unattendedSince = useRef(unattendedSinceMs ?? Date.now());
   // The only timer behind an unattended advance. Every exit path cancels it
   // through cancelCountdown so a late expiry can never navigate.
   const countdownRef = useRef<Countdown | null>(null);
@@ -419,7 +478,7 @@ export const PlayerScreen = ({
   const decodedFramesThisSession = useRef(0);
   const forcedTranscodeReadyAtMs = useRef<number | null>(null);
   const serverKey = serverCapabilityKey(serverUrl);
-  const {decoderTranscodeUnusable, transcodeProbeArmed} =
+  const {capabilityRead, decoderTranscodeUnusable, transcodeProbeArmed} =
     useServerTranscodeCapability(serverKey);
   const transcodeSuccessRecorded = useRef(false);
   // The refs the player's other files work on, as one stable object.
@@ -459,6 +518,9 @@ export const PlayerScreen = ({
   }).current;
 
   const [isStarting, setStarting] = useState(true);
+  // Set once, when the first start reaches playback. Seek thumbnails are
+  // only for seeking, so their lookup stays off the network until then.
+  const [firstFrameShown, setFirstFrameShown] = useState(false);
   const onSurfaceViewCreatedRef = useRef<
     ((handle: string) => Promise<void>) | null
   >(null);
@@ -509,11 +571,14 @@ export const PlayerScreen = ({
   // beneath an active movie.
   // The session transition below awaits audio release before claiming video.
 
-  const {mediaSegments, nextEpisode} = useEpisodeContext({
+  const {mediaSegments, nextEpisode, nextShuffleIds} = useEpisodeContext({
     accessToken,
     item,
     serverUrl,
     userId,
+    shuffleIds,
+    shuffleRepeat,
+    shuffleSource,
     onPreferences: (preferences) => {
       episodePreferences.current = preferences;
       setSubtitleAppearance(preferences.subtitleAppearance);
@@ -1187,9 +1252,26 @@ export const PlayerScreen = ({
         return;
       }
       trace('handoff.navigate', 'replacing player');
-      onPlayNext(next, {automatic});
+      // A shuffle whose order changed passes the new one on.
+      const carriedSince = nextUnattendedSince(
+        unattendedSince.current,
+        automatic,
+      );
+      onPlayNext(next, {
+        automatic,
+        ...(nextShuffleIds ? {shuffleIds: nextShuffleIds} : {}),
+        ...(carriedSince === undefined
+          ? {}
+          : {unattendedSinceMs: carriedSince}),
+      });
     },
-    [cancelCountdown, consecutiveAutoAdvances, onPlayNext, releaseForHandoff],
+    [
+      cancelCountdown,
+      consecutiveAutoAdvances,
+      nextShuffleIds,
+      onPlayNext,
+      releaseForHandoff,
+    ],
   );
 
   const nextChannel = useCallback(
@@ -1274,8 +1356,15 @@ export const PlayerScreen = ({
       consecutiveAutoAdvances,
       hasNextEpisode: Boolean(nextEpisode && onPlayNext),
       itemType: item.type,
+      shuffled: Boolean(shuffleIds),
       stillWatchingAfterEpisodes:
         episodePreferences.current.stillWatchingAfterEpisodes,
+      shuffleStillWatchingAfterMinutes:
+        episodePreferences.current.shuffleStillWatchingAfterMinutes,
+      unattendedMinutes: unattendedMinutesSince(
+        unattendedSince.current,
+        Date.now(),
+      ),
     });
     trace(
       'ended',
@@ -1289,6 +1378,12 @@ export const PlayerScreen = ({
     }
     if (action === 'confirm') {
       setEndPrompt({kind: 'confirm'});
+      return;
+    }
+    if (action === 'advance') {
+      advanceToEpisode(nextEpisode, true).catch((error) => {
+        console.warn('[Astra] Unable to play the next title:', error);
+      });
       return;
     }
 
@@ -1539,7 +1634,9 @@ export const PlayerScreen = ({
     async (
       startTicks: number,
       context: PlaybackSessionContext,
-      mediaSourceId?: string,
+      // A read still in flight (the remembered version) is awaited together
+      // with the other reads below.
+      mediaSourceIdRead?: string | Promise<string | undefined>,
     ) => {
       context.assertCurrent();
       const sourceVideoStream = item.mediaStreams?.find(
@@ -1552,18 +1649,38 @@ export const PlayerScreen = ({
       // may re-encode we ask it to; when it may not, the source is delivered
       // as-is and the viewer is told it may not play smoothly.
       const decoderRisk = assessDecoderRisk(sourceVideoStream);
-      // Once this server has been observed failing the re-encode, its stated
-      // permission is worthless and asking again only wastes a request.
-      const serverCanTranscodeVideo = decoderTranscodeUnusable.current
-        ? false
-        : decoderRisk.risk === 'heavy' && userId
-        ? await canServerTranscodeVideo(
-            serverUrl,
-            accessToken,
-            userId,
-            context.signal,
-          )
-        : true;
+      // Only a choice this session has not made yet takes the series pick, and
+      // getStreamUrl applies it to just those.
+      const seriesPickKey =
+        item.seriesId &&
+        userId &&
+        (selectedAudioIndex.current === undefined ||
+          !subtitleSelectionPinned.current)
+          ? seriesTrackPickKey(userId, item.seriesId)
+          : undefined;
+      // Nothing below depends on another, so the reads go out together.
+      const [serverCanTranscodeVideo, seriesTrackPick, mediaSourceId] =
+        await Promise.all([
+          // The stored verdict first: once this server has been observed
+          // failing the re-encode, its stated permission is worthless and
+          // asking again only wastes a request.
+          capabilityRead.current.then(() =>
+            decoderTranscodeUnusable.current
+              ? false
+              : decoderRisk.risk === 'heavy' && userId
+              ? canServerTranscodeVideo(
+                  serverUrl,
+                  accessToken,
+                  userId,
+                  context.signal,
+                )
+              : true,
+          ),
+          seriesPickKey
+            ? readSeriesTrackPick(seriesPickKey).catch(() => undefined)
+            : undefined,
+          mediaSourceIdRead,
+        ]);
       context.assertCurrent();
       const transcodeForDecoder = shouldTranscodeForDecoder(
         decoderRisk.risk,
@@ -1600,25 +1717,32 @@ export const PlayerScreen = ({
       setDecoderRiskWarned(
         shouldWarnAboutDecoderRisk(decoderRisk.risk, serverCanTranscodeVideo),
       );
-      // Only a choice this session has not made yet takes the series pick, and
-      // getStreamUrl applies it to just those.
-      const seriesTrackPick =
-        item.seriesId &&
-        userId &&
-        (selectedAudioIndex.current === undefined ||
-          !subtitleSelectionPinned.current)
-          ? await readSeriesTrackPick(
-              seriesTrackPickKey(userId, item.seriesId),
-            ).catch(() => undefined)
+      // In a shuffle the previous title asked for this stream in its last
+      // seconds. It is taken only when nothing here differs from what that
+      // request assumed: no viewer choice, no conversion, the same source.
+      const prefetched =
+        !isLive &&
+        decoderRisk.risk !== 'heavy' &&
+        selectedAudioIndex.current === undefined &&
+        selectedSubtitleIndex.current === undefined &&
+        !subtitleSelectionPinned.current &&
+        selectedBitrate.current === undefined &&
+        selectedAllowAudioStreamCopy.current &&
+        !selectedSubtitleBurnIn.current &&
+        !decoderRequiresConversion.current
+          ? takePrefetchedStream({
+              serverUrl,
+              userId,
+              itemId: item.id,
+              startTicks,
+              mediaSourceId,
+            })
           : undefined;
-      context.assertCurrent();
-      const stream = await getStreamUrl(
-        serverUrl,
-        accessToken,
-        item.id,
-        userId,
-        startTicks,
-        {
+      if (prefetched) {
+        trace('stream.prefetched', 'used');
+      }
+      const requestStream = () =>
+        getStreamUrl(serverUrl, accessToken, item.id, userId, startTicks, {
           allowAudioStreamCopy: selectedAllowAudioStreamCopy.current,
           audioStreamIndex: selectedAudioIndex.current,
           alwaysBurnInSubtitleWhenTranscoding: selectedSubtitleBurnIn.current,
@@ -1641,8 +1765,13 @@ export const PlayerScreen = ({
           sourceWidth: sourceVideoStream?.width,
           subtitleSelectionIsManual: subtitleSelectionPinned.current,
           subtitleStreamIndex: selectedSubtitleIndex.current,
-        },
-      );
+        });
+      const stream = await (prefetched
+        ? prefetched.catch(() => {
+            context.assertCurrent();
+            return requestStream();
+          })
+        : requestStream());
       context.assertCurrent();
       console.log(
         '[Astra] Stream URL parts:',
@@ -1713,6 +1842,7 @@ export const PlayerScreen = ({
     [
       accessToken,
       applyPosition,
+      capabilityRead,
       decoderTranscodeUnusable,
       isLive,
       item.id,
@@ -1746,7 +1876,7 @@ export const PlayerScreen = ({
       if (reason !== 'seek') {
         seekController.current?.cancel();
       }
-      const sourceId = streamInfo.current?.mediaSourceId;
+      const priorSourceId = streamInfo.current?.mediaSourceId;
       const priorAudioDelivery = streamInfo.current?.audioDeliveryMethod;
       reportStopped();
       const duration = logicalDurationSeconds(
@@ -1823,20 +1953,43 @@ export const PlayerScreen = ({
           mediaTimelineOffsetSeconds.current = 0;
           pendingAdaptiveResumeSeconds.current = null;
           applyPosition(target);
+          // The native player and the stream request do not depend on each
+          // other, so the server answers PlaybackInfo while the decoder
+          // starts. Both settle before anything goes on, or fails, as when
+          // one followed the other.
           startStage = 'player';
-          const video = await createFreshVideoPlayer(context);
-          context.assertCurrent();
-          trace(
-            'session.start',
-            'generation=' +
-              context.generation +
-              ' reason=' +
-              reason +
-              ' position=' +
-              target.toFixed(1),
+          const playerReady = createFreshVideoPlayer(context).then(
+            (created) => {
+              context.assertCurrent();
+              trace(
+                'session.start',
+                'generation=' +
+                  context.generation +
+                  ' reason=' +
+                  reason +
+                  ' position=' +
+                  target.toFixed(1),
+              );
+              return created;
+            },
           );
-          startStage = 'stream';
-          const stream = await loadStream(targetTicks, context, sourceId);
+          // A reload keeps the source the server named; the first load opens
+          // the chosen version, else the one remembered for this title.
+          const sourceId =
+            priorSourceId ??
+            mediaSourceId ??
+            (isLive
+              ? undefined
+              : readVersionPick(item.id)
+                  .catch(() => undefined)
+                  .then((pick) => rememberedSourceFor(item, pick)));
+          preloadStreamEngine();
+          const [video, stream] = await settleTogether(
+            [playerReady, loadStream(targetTicks, context, sourceId)] as const,
+            (failed) => {
+              startStage = failed === 0 ? 'player' : 'stream';
+            },
+          );
           context.assertCurrent();
 
           const previousReports = reportBarrier.current;
@@ -1912,6 +2065,7 @@ export const PlayerScreen = ({
           isPausedRef.current = restorePaused;
           setPaused(restorePaused);
           setStarting(false);
+          setFirstFrameShown(true);
           syncPlay.notifyPlayerStarted(syncPlayPlayer.current);
           scheduleControlsHide();
           setStatusText(t('player.startingVideo'));
@@ -1990,9 +2144,10 @@ export const PlayerScreen = ({
       currentPositionTicks,
       heartbeatRef,
       isLive,
-      item.runTimeTicks,
+      item,
       loadStream,
       loadVideoSource,
+      mediaSourceId,
       releaseMedia,
       reportStopped,
       scheduleControlsHide,
@@ -2511,6 +2666,98 @@ export const PlayerScreen = ({
     videoRef.current?.duration,
     mediaTimelineOffsetSeconds.current,
   );
+
+  // A shuffle goes straight on, so the next title's stream is asked for in
+  // the last seconds of this one and the next player starts without the wait.
+  // Same request the next player would make with no choices of its own; it
+  // takes the answer only if that still holds (see loadStream).
+  const prefetchKeyRef = useRef<PrefetchKey | null>(null);
+  const prefetchNext = useCallback(
+    (next: JellyfinMediaItem) => {
+      const video = next.mediaStreams?.find((track) => track.type === 'Video');
+      if (isLiveItem(next) || assessDecoderRisk(video).risk === 'heavy') {
+        return;
+      }
+      const startTicks = next.resumePositionTicks ?? 0;
+      readVersionPick(next.id)
+        .catch(() => undefined)
+        .then((pick) => {
+          const nextSourceId = rememberedSourceFor(next, pick);
+          trace('stream.prefetch', `to=${next.id.slice(0, 8)}`);
+          const key: PrefetchKey = {
+            serverUrl,
+            userId,
+            itemId: next.id,
+            startTicks,
+            mediaSourceId: nextSourceId,
+          };
+          prefetchKeyRef.current = key;
+          prefetchStream(
+            key,
+            async () => {
+              const seriesTrackPick =
+                next.seriesId && userId
+                  ? await readSeriesTrackPick(
+                      seriesTrackPickKey(userId, next.seriesId),
+                    ).catch(() => undefined)
+                  : undefined;
+              return getStreamUrl(
+                serverUrl,
+                accessToken,
+                next.id,
+                userId,
+                startTicks,
+                {
+                  allowAudioStreamCopy: true,
+                  alwaysBurnInSubtitleWhenTranscoding: false,
+                  forceTranscode: false,
+                  live: false,
+                  // Left to the saved cap, as the next player's first
+                  // request does.
+                  mediaSourceId: nextSourceId,
+                  seriesTrackPick,
+                  sourceHeight: video?.height,
+                  sourceWidth: video?.width,
+                  subtitleSelectionIsManual: false,
+                },
+              );
+            },
+          );
+        })
+        .catch(() => undefined);
+    },
+    [accessToken, serverUrl, userId],
+  );
+  // Starts the next title's transcode on the server. It runs under the next
+  // title's own play session, so the title playing now is never stopped.
+  const warmNext = useCallback(
+    (next: JellyfinMediaItem) => {
+      const key = prefetchKeyRef.current;
+      const pending =
+        key && key.itemId === next.id ? peekPrefetchedStream(key) : undefined;
+      pending
+        ?.then((stream) => {
+          if (!needsWarmup(stream)) {
+            return undefined;
+          }
+          trace('stream.warm', `to=${next.id.slice(0, 8)}`);
+          return warmTranscode(stream.url, serverTransport(accessToken)).then(
+            (ok) =>
+              trace('stream.warmed', `to=${next.id.slice(0, 8)} ok=${ok}`),
+          );
+        })
+        .catch(() => undefined);
+    },
+    [accessToken],
+  );
+  useNextStreamPrefetch({
+    enabled: Boolean(shuffleIds) && !isLive,
+    next: nextEpisode ?? undefined,
+    durationSeconds,
+    positionStore,
+    prefetch: prefetchNext,
+    warm: warmNext,
+  });
   const liveSession = useMemo(
     () => ({accessToken, serverUrl, userId: userId ?? ''}),
     [accessToken, serverUrl, userId],
@@ -2543,7 +2790,7 @@ export const PlayerScreen = ({
         size={subtitleSize}
         color={subtitleColor}
       />
-      {currentStream?.mediaSourceId && !isLive ? (
+      {currentStream?.mediaSourceId && !isLive && firstFrameShown ? (
         <SeekThumbnail
           serverUrl={serverUrl}
           accessToken={accessToken}
@@ -2591,6 +2838,7 @@ export const PlayerScreen = ({
         <ControlsBar
           durationSeconds={durationSeconds}
           hasNextEpisode={Boolean(nextEpisode && onPlayNext)}
+          nextIsEpisode={!nextEpisode || nextEpisode.type === 'Episode'}
           positionSeconds={positionSeconds}
           seekInProgress={seekInProgress}
           seekPreview={seekPreview}
@@ -2660,6 +2908,7 @@ export const PlayerScreen = ({
       ) : null}
       {creditsPrompt && !endPrompt && !showExitConfirm && !settingsPanel ? (
         <CreditsPrompt
+          nextIsEpisode={!nextEpisode || nextEpisode.type === 'Episode'}
           onNextEpisode={
             nextEpisode && onPlayNext
               ? () => playNextEpisode(nextEpisode)

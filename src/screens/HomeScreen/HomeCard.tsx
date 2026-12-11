@@ -1,6 +1,11 @@
 import React, {useState} from 'react';
-import {Pressable, StyleSheet, Text} from 'react-native';
-import {AstraCardArt, cardImageUrl} from '@astra/home-native';
+import {StyleSheet, Text} from 'react-native';
+import {
+  AstraCardArt,
+  AstraPressTarget,
+  type AstraPressTargetRef,
+  cardImageUrl,
+} from '@astra/home-native';
 import {audioIdleGate} from '../../services/audioIdleGate';
 import {colors} from '../../theme';
 
@@ -14,8 +19,11 @@ export const CARD_SIZES = {
 export const CARD_GAP = 8;
 
 type CardShape = keyof typeof CARD_SIZES;
-export type CardFocusTarget = React.ElementRef<typeof Pressable> & {
-  requestTVFocus?(): void;
+export type CardFocusTarget = AstraPressTargetRef & {
+  /** Present on the press target; measures the card for the pop-up. */
+  measureInWindow?(
+    callback: (x: number, y: number, width: number, height: number) => void,
+  ): void;
 };
 
 interface HomeCardProps {
@@ -25,6 +33,8 @@ interface HomeCardProps {
   imageUrl?: string;
   /** Scales the native artwork and focus target for dense library grids. */
   imageScale?: number;
+  /** Text size of the title and subtitle, where a screen needs them larger. */
+  captionSize?: number;
   shape: CardShape;
   accent: string;
   progress?: number;
@@ -47,6 +57,7 @@ export const HomeCard = React.memo(function HomeCard({
   subtitle,
   imageUrl,
   imageScale = 1,
+  captionSize,
   shape,
   accent,
   progress,
@@ -65,7 +76,7 @@ export const HomeCard = React.memo(function HomeCard({
   const width = Math.round(CARD_SIZES[shape].width * imageScale);
   const height = Math.round(CARD_SIZES[shape].height * imageScale);
   return (
-    <Pressable
+    <AstraPressTarget
       ref={focusRef}
       accessibilityRole="button"
       accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
@@ -106,15 +117,22 @@ export const HomeCard = React.memo(function HomeCard({
         progress={progress}
         blurred={blurred}
       />
-      <Text numberOfLines={1} style={styles.title}>
+      <Text
+        numberOfLines={1}
+        style={[styles.title, captionSize ? {fontSize: captionSize} : null]}>
         {title}
       </Text>
       {subtitle ? (
-        <Text numberOfLines={1} style={styles.subtitle}>
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.subtitle,
+            captionSize ? {fontSize: captionSize} : null,
+          ]}>
           {subtitle}
         </Text>
       ) : null}
-    </Pressable>
+    </AstraPressTarget>
   );
 });
 

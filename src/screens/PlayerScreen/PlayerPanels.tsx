@@ -82,6 +82,8 @@ interface ControlsBarProps {
   durationSeconds: number;
   /** Down plays the next episode: shown as a hint beside the status. */
   hasNextEpisode?: boolean;
+  /** False when what plays next is not an episode, as in a shuffle. */
+  nextIsEpisode?: boolean;
   positionSeconds: number;
   seekInProgress: boolean;
   /** Where a seek in progress would land, or null when none is pending. */
@@ -115,6 +117,10 @@ const WallClock = () => {
   );
 };
 
+/** "Next Episode" before an episode; "Up next" before anything else. */
+const nextLabel = (nextIsEpisode: boolean) =>
+  nextIsEpisode ? t('detail.nextEpisode') : t('player.upNext');
+
 /** 1:02:03, or 2:03 for anything under an hour. */
 const clockTime = (seconds: number) => {
   const whole = Math.max(0, Math.floor(seconds));
@@ -128,6 +134,7 @@ const clockTime = (seconds: number) => {
 export const ControlsBar = ({
   durationSeconds,
   hasNextEpisode = false,
+  nextIsEpisode = true,
   positionSeconds,
   seekInProgress,
   seekPreview,
@@ -190,7 +197,7 @@ export const ControlsBar = ({
               <Text
                 style={styles.nextEpisodeHint}
                 testID="player-next-episode-hint">
-                {`▼  ${t('detail.nextEpisode')}`}
+                {`▼  ${nextLabel(nextIsEpisode)}`}
               </Text>
             ) : null}
           </View>
@@ -243,12 +250,18 @@ export const ExitConfirm = ({onLeave, onStay}: ExitConfirmProps) => (
 );
 
 interface CreditsPromptProps {
+  /** False when what plays next is not an episode, as in a shuffle. */
+  nextIsEpisode?: boolean;
   /** Absent when there is no next episode to offer. */
   onNextEpisode?: () => void;
   onSkip: () => void;
 }
 
-export const CreditsPrompt = ({onNextEpisode, onSkip}: CreditsPromptProps) => (
+export const CreditsPrompt = ({
+  nextIsEpisode = true,
+  onNextEpisode,
+  onSkip,
+}: CreditsPromptProps) => (
   <View style={styles.promptCard} testID="player-credits-prompt">
     <Text style={styles.promptTitle}>{t('player.credits')}</Text>
     <View style={styles.exitButtons}>
@@ -264,7 +277,7 @@ export const CreditsPrompt = ({onNextEpisode, onSkip}: CreditsPromptProps) => (
           onPress={onNextEpisode}
           style={styles.button}
           testID="player-next-episode">
-          <Text style={styles.buttonText}>{t('detail.nextEpisode')}</Text>
+          <Text style={styles.buttonText}>{nextLabel(nextIsEpisode)}</Text>
         </FocusableItem>
       ) : null}
     </View>
@@ -286,6 +299,7 @@ export const EndOfEpisodePrompt = ({
   prompt,
 }: EndOfEpisodePromptProps) => {
   const countdown = prompt.kind === 'countdown';
+  const episode = nextEpisode.type === 'Episode';
   return (
     <View style={styles.exitOverlay} testID="player-end-prompt">
       <Text style={styles.exitTitle}>
@@ -297,7 +311,9 @@ export const EndOfEpisodePrompt = ({
       <Text style={styles.promptHint}>
         {prompt.kind === 'countdown'
           ? t('player.playingIn', {seconds: prompt.remainingSeconds})
-          : t('player.pressNextEpisode')}
+          : episode
+          ? t('player.pressNextEpisode')
+          : t('player.pressUpNext')}
       </Text>
       <View style={styles.exitButtons}>
         <FocusableItem
@@ -308,7 +324,7 @@ export const EndOfEpisodePrompt = ({
             countdown ? 'player-up-next-play' : 'player-continue-watching'
           }>
           <Text style={styles.buttonText}>
-            {countdown ? t('player.playNow') : t('detail.nextEpisode')}
+            {countdown ? t('player.playNow') : nextLabel(episode)}
           </Text>
         </FocusableItem>
         <FocusableItem

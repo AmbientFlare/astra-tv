@@ -48,12 +48,41 @@ export const fetchAlphaOffsets = async (
   return offsets;
 };
 
+/** The letter a title files under: its first letter, or # for anything else. */
+export const letterOfName = (name: string): AlphaKey => {
+  const first = name.trim().charAt(0).toUpperCase();
+  return first >= 'A' && first <= 'Z' ? (first as AlphaKey) : '#';
+};
+
+/**
+ * Where a letter starts in the list. The offsets count from A; a list that
+ * runs Z to A starts the letter where its last title sits counted from the
+ * top.
+ */
+export const letterOffset = (
+  offsets: AlphaOffsets,
+  letter: AlphaKey,
+  descending = false,
+): number => {
+  const raw = rawCounts.get(offsets);
+  if (!descending || !raw) {
+    return offsets[letter];
+  }
+  const end = raw.starts[ALPHA_KEYS.indexOf(letter) + 1] ?? raw.total;
+  return Math.max(0, Math.min(raw.total - end, raw.total - 1));
+};
+
 export const letterForIndex = (
   offsets: AlphaOffsets,
   index: number,
+  descending = false,
 ): AlphaKey => {
-  const clampedIndex = Math.max(0, index);
   const raw = rawCounts.get(offsets);
+  // Counted from the top of a Z to A list, the position is from the end.
+  const clampedIndex = Math.max(
+    0,
+    descending && raw ? raw.total - 1 - index : index,
+  );
   if (raw) {
     const itemIndex = Math.min(clampedIndex, Math.max(raw.total - 1, 0));
     for (let bucket = 0; bucket < ALPHA_KEYS.length; bucket += 1) {

@@ -13,6 +13,8 @@ module.exports = {
               'AstraStage',
               'AstraRail',
               'AstraGuideGrid',
+              'AstraPressTarget',
+              'AstraKeyPace',
             ],
             turbomodules: [],
           },

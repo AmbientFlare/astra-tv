@@ -1,13 +1,11 @@
 import {
-  applyKey,
-  CHARACTER_KEYS,
   combineSearch,
   createSearchRunner,
   groupResults,
 } from '../src/screens/SearchScreen/searchModel';
 
 const media = (id: string, type: string) => ({id, name: id, type});
-const person = {id: 'p', name: 'Person'};
+const person = {id: 'p', name: 'Person', hasImage: false};
 const channel = {id: 'c', name: 'Channel', isFavorite: false};
 
 describe('searchModel', () => {
@@ -25,6 +23,22 @@ describe('searchModel', () => {
         (row) => row.category,
       ),
     ).toEqual(['movies']);
+  });
+
+  it('a Video item lands in other', () => {
+    const rows = groupResults('x', [media('v', 'Video')], [], []).rows;
+    expect(rows.map((row) => row.category)).toEqual(['other']);
+  });
+
+  it('other comes after channels', () => {
+    expect(
+      groupResults(
+        'x',
+        [media('v', 'MusicVideo'), media('m', 'Movie')],
+        [person],
+        [channel],
+      ).rows.map((row) => row.category),
+    ).toEqual(['movies', 'people', 'channels', 'other']);
   });
 
   it('drops an older response once a newer query starts', async () => {
@@ -63,12 +77,5 @@ describe('searchModel', () => {
         {status: 'fulfilled', value: [channel]},
       ]),
     ).toThrow(offline);
-  });
-
-  it('applies character bar keys', () => {
-    expect(applyKey('ab', 'backspace')).toBe('a');
-    expect(applyKey('ab', 'clear')).toBe('');
-    expect(applyKey('a', 'space')).toBe('a ');
-    expect(CHARACTER_KEYS).toHaveLength(40);
   });
 });

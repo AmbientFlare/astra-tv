@@ -12,7 +12,12 @@ export type {JellyfinQualityOption} from './types';
 export type {JellyfinStreamInfo} from './types';
 export type {JellyfinSortBy} from './types';
 export type {JellyfinImageType} from './types';
-export type {GetItemsOptions, JellyfinGenre, JellyfinItemsPage} from './types';
+export type {
+  GetItemsOptions,
+  JellyfinGenre,
+  JellyfinGenreSummary,
+  JellyfinItemsPage,
+} from './types';
 export type {PlaybackReportInput} from './types';
 export type {DiscoveredServer} from './types';
 export {getAuthHeaders} from './http';
@@ -48,7 +53,13 @@ export {initiateQuickConnect} from './auth';
 export {pollQuickConnect} from './auth';
 export {authenticateWithQuickConnect} from './auth';
 export {getLibraries} from './items';
-export {getItems, getItemsPage, getLibraryGenres} from './items';
+export {
+  getItems,
+  getItemsPage,
+  getLibraryFilterValues,
+  getLibraryGenres,
+  getVideoGenres,
+} from './items';
 export {getStreamUrl} from './playback';
 export {getResumeItems} from './itemCollections';
 export {getNextUp} from './itemCollections';
@@ -59,6 +70,7 @@ export {getMediaSegments} from './items';
 export {getLatestItems} from './itemCollections';
 export {getSimilarItems} from './itemCollections';
 export {getPerson} from './items';
+export {refreshPerson} from './items';
 export {getItemsByPerson} from './items';
 export {searchItems} from './items';
 export {getItemDetails} from './items';
@@ -74,3 +86,6 @@ export {measureServerBandwidth} from './discovery';
 export {discoverServers} from './discovery';
 export {canServerTranscodeVideo} from './userPolicy';
 export {clearUserPolicyCache} from './userPolicy';
+export {dedupeItems} from './dedupe';
+export {getShuffleIds} from './shuffle';
+export type {ShuffleIdsOptions, ShuffleQuery} from './shuffle';

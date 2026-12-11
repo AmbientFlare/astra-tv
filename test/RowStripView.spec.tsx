@@ -1,5 +1,5 @@
 import React from 'react';
-import {Animated} from 'react-native';
+import {Animated, StyleSheet} from 'react-native';
 import {act, fireEvent, render, within} from '@testing-library/react-native';
 import {useTVEventHandler} from '@amazon-devices/react-native-kepler';
 import {
@@ -14,6 +14,7 @@ import {
 } from '../src/screens/HomeScreen/rowStrip';
 import type {HomeRowModel} from '../src/screens/HomeScreen/rows';
 import type {JellyfinMediaItem} from '../src/services/jellyfin/types';
+import {colors} from '../src/theme';
 
 const film = (n: number): JellyfinMediaItem => ({
   id: `f${n}`,
@@ -253,6 +254,20 @@ describe('RowStrip', () => {
       />,
     );
     expect(plain.queryByTestId('row-ring-latestShows')).toBeNull();
+  });
+
+  it('rings the spot in white, 3 dp wide, like the cast photos', () => {
+    const {getByTestId} = renderStrip(row(3), 0);
+    expect(
+      StyleSheet.flatten(getByTestId('row-ring-latestMovies').props.style),
+    ).toMatchObject({borderColor: colors.text.primary, borderWidth: 3});
+  });
+
+  it('draws the ring beside the spot, not inside it, so the spot cannot clip it', () => {
+    const {getByTestId} = renderStrip(row(3), 0);
+    const spot = getByTestId('row-wide-latestMovies');
+    expect(within(spot).queryByTestId('row-ring-latestMovies')).toBeNull();
+    expect(getByTestId('row-ring-latestMovies')).toBeTruthy();
   });
 
   it('updates the wide spot 120 ms after the last press', () => {

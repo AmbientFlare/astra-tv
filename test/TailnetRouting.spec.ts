@@ -2,6 +2,7 @@ const mockSetTarget = jest.fn((_target: string) => 0);
 // What the tunnel says about subnet routes: 1 yes, 0 no, -1 not running.
 const mockHasRoute = jest.fn((_ip: string) => -1);
 const mockStorage = new Map<string, string>();
+const mockRequested: string[] = [];
 const mockSignOut = jest.fn((_dir: string) => {
   mockTunnel.state = 0;
   return 0;
@@ -24,7 +25,10 @@ jest.mock('@astra/tailnet', () => ({
 }));
 jest.mock('@amazon-devices/react-native-kepler', () => ({
   AsyncStorage: {
-    getItem: async (key: string) => mockStorage.get(key) ?? null,
+    getItem: async (key: string) => {
+      mockRequested.push(key);
+      return mockStorage.get(key) ?? null;
+    },
     setItem: async (key: string, value: string) => {
       mockStorage.set(key, value);
     },
@@ -42,6 +46,7 @@ import {
   routeRequestUrl,
   routeServerUrl,
   setTailnetEnabled,
+  startTailnetIfEnabled,
   tailnetTarget,
 } from '../src/services/tailnet';
 
@@ -200,4 +205,16 @@ describe('signing in', () => {
     mockHasRoute.mockReturnValue(-1);
     expect(tailnetTarget('http://192.168.77.4:8096')).toBeNull();
   });
+});
+
+it('reads the switch and the learned routes together at launch', async () => {
+  mockRequested.length = 0;
+  const started = startTailnetIfEnabled();
+  // All three are asked for before any has answered.
+  expect([...mockRequested].sort()).toEqual([
+    'astra.tailnet.enabled',
+    'astra.tailnet.joined',
+    'astra.tailnet.routedHosts',
+  ]);
+  await started;
 });

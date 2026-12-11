@@ -29,6 +29,9 @@ export interface JellyfinLibrary {
 
 export interface JellyfinPerson {
   birthDate?: string;
+  birthPlace?: string;
+  deathDate?: string;
+  hasImage: boolean;
   id: string;
   imageUrl?: string;
   isFavorite?: boolean;
@@ -50,6 +53,8 @@ export interface JellyfinMediaItem {
    * file-shaped detail (path, size, container) is unknown until then.
    */
   locationType?: string;
+  /** TMDB, IMDb, TVDB and other ids, as the server names them. */
+  providerIds?: Record<string, string>;
   imageUrl?: string;
   /** Width over height of the Primary image, when the server knows it. */
   primaryImageAspectRatio?: number;
@@ -63,6 +68,7 @@ export interface JellyfinMediaItem {
   genres?: string[];
   /** Jellyfin tags every live item from a channel plugin `livestream`. */
   tags?: string[];
+  taglines?: string[];
   indexNumber?: number;
   isFavorite?: boolean;
   isPlayed?: boolean;
@@ -95,6 +101,10 @@ export interface JellyfinMediaItem {
   }>;
   productionYear?: number;
   premiereDate?: string;
+  /** A series' last air date, ISO 8601. */
+  endDate?: string;
+  /** A series' run state: 'Continuing' or 'Ended'. */
+  status?: string;
   /** When the server added it, ISO 8601. Orders merged "latest" lists. */
   dateCreated?: string;
   recursiveItemCount?: number | null;
@@ -109,12 +119,18 @@ export interface JellyfinMediaItem {
 export interface JellyfinMediaSource {
   Bitrate?: number;
   Container?: string;
+  Id?: string;
+  Name?: string;
   RunTimeTicks?: number;
   MediaStreams?: Array<{
     Channels?: number;
     Codec?: string;
     DisplayTitle?: string;
     Height?: number;
+    Index?: number;
+    IsDefault?: boolean;
+    IsExternal?: boolean;
+    Language?: string;
     Profile?: string;
     Title?: string;
     Type?: string;
@@ -249,7 +265,7 @@ export type JellyfinSortBy =
 export type JellyfinImageType = 'Primary' | 'Thumb' | 'Banner';
 
 export interface GetItemsOptions {
-  filters?: Array<'IsFavorite' | 'IsUnplayed'>;
+  filters?: Array<'IsFavorite' | 'IsUnplayed' | 'IsPlayed'>;
   /** Only items tagged with one of these genres (ids from getLibraryGenres). */
   genreIds?: string[];
   imageType?: JellyfinImageType;
@@ -268,6 +284,13 @@ export interface GetItemsOptions {
   limit?: number;
   /** Ask Jellyfin for 4K media. HDR itself is not exposed by this endpoint. */
   is4K?: boolean;
+  /** Ask Jellyfin for HD media that is not 4K. */
+  isHD?: boolean;
+  /** Only items released in one of these years. */
+  years?: number[];
+  /** Only items rated one of these (PG, TV-MA...). */
+  officialRatings?: string[];
+  hasSubtitles?: boolean;
   /** Exclusive sort-name bound, used to count items before an A–Z bucket. */
   nameLessThan?: string;
 }
@@ -275,6 +298,14 @@ export interface GetItemsOptions {
 export interface JellyfinGenre {
   id: string;
   name: string;
+}
+
+/** A movie and show genre with its title count, for the Genres page. */
+export interface JellyfinGenreSummary extends JellyfinGenre {
+  /** Movies plus shows; undefined when the server does not say. */
+  count?: number;
+  /** The genre's own backdrop, when the server has one. */
+  backdropUrl?: string;
 }
 
 export interface JellyfinItemsPage {

@@ -85,8 +85,13 @@ export const setTailnetEnabled = async (value: boolean): Promise<void> => {
  * the tailnet is used, so viewers who never use one never join.
  */
 export const startTailnetIfEnabled = async (): Promise<void> => {
-  await loadTailnetRoutes();
-  const value = tailnetAvailable() && (await getTailnetEnabled());
+  const available = tailnetAvailable();
+  // Read together rather than one after another: this runs at launch.
+  const [, switchedOn] = await Promise.all([
+    loadTailnetRoutes(),
+    available ? getTailnetEnabled() : false,
+  ]);
+  const value = available && switchedOn;
   if (!value) {
     native.stop();
   }
