@@ -20,13 +20,15 @@ the screen at the moment a step failed.
 ## What it checks
 
 1. A cold start reaches the Home hero, identified by its More Info pill.
-2. Select on the hero opens its film's detail page (Favorite is on screen),
-   and Back returns to the hero.
-3. Left opens the menu. OCR of the left side must find Home, Search and
-   Settings together. Down to Libraries (one more for each of Live TV and
-   Music when the server has them), Select folds it out, Down and Select
-   open the first library, whose Sort by button must show. Back returns to
-   Home with the menu closed.
+2. Select on the hero opens its film's detail page (Favorite or More Like
+   This is on screen), or its grid when the hero is a collection, and Back
+   returns to the hero.
+3. Left opens the menu. OCR of the left side must find three of Home,
+   Search, Favorites, Watch Together and Settings. Down to Libraries (one
+   more for each of Genres, Live TV and Music when the menu has them),
+   Select folds it out, Down and Select open the first library, whose Sort
+   by, Filter or Shuffle button must show. Back returns to Home with the
+   menu closed.
 4. Music in the menu opens the Music page with its Artists and Albums tabs,
    and Back returns to Home. Skipped when the server has no music library.
 5. Down from the hero onto Row 1, then Select on the focused Continue

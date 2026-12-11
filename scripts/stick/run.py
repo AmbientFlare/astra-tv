@@ -24,8 +24,14 @@ DEFAULT_ITEM_PATH = 'ENTER'
 # Home opens on the hero; its More Info pill is the landmark.
 HERO_LANDMARK = 'More Info'
 HOME_LANDMARKS = (HERO_LANDMARK, 'Continue Watching', 'On Now')
-# The library page's sort button, and the Music page's two tabs.
-LIBRARY_LANDMARK = 'Sort by'
+# The library page: the old one says Sort by; the new one has Filter, and
+# Shuffle in libraries that can shuffle.
+LIBRARY_LANDMARKS = ('Sort by', 'Filter', 'Shuffle')
+# The detail page: the old one spells out Favorite; the new one has icon
+# buttons, with More Like This under them.
+DETAIL_LANDMARKS = ('Favorite', 'More Like This')
+RAIL_LABELS = ('Home', 'Search', 'Favorites', 'Watch Together', 'Settings')
+# The Music page's two tabs.
 MUSIC_LANDMARKS = ('Artists', 'Albums')
 
 
@@ -162,6 +168,25 @@ class Session:
             time.sleep(2)
         raise Failed('Playback is not advancing (last position: %s).' % last)
 
+    def expect_any(
+        self, name: str, landmarks: Tuple[str, ...], timeout: float = 20
+    ) -> str:
+        """Wait until any one of the landmarks is on screen."""
+        deadline = time.time() + timeout
+        while True:
+            text = self.stick.screen_text(name)
+            if has_any(text, landmarks):
+                return text
+            if time.time() > deadline:
+                raise Failed(
+                    'Expected %s on screen.'
+                    % ' or '.join('"%s"' % x for x in landmarks)
+                )
+            time.sleep(1.5)
+
+    def expect_detail(self, name: str, timeout: float = 20) -> str:
+        return self.expect_any(name, DETAIL_LANDMARKS, timeout)
+
     def expect_text(self, name: str, wanted: str, timeout: float = 30) -> str:
         text = self.stick.wait_for_text(name, wanted, timeout)
         if text is None:
@@ -205,10 +230,12 @@ class Session:
         text = ''
         while time.time() < deadline:
             text = self.stick.screen_text_left(name)
-            has_rail_labels = all(
+            # The focused item is white on the accent pill, which the OCR
+            # often drops, so any three of the menu's labels will do.
+            has_rail_labels = sum(
                 label.lower() in text.lower()
-                for label in ('Home', 'Search', 'Settings')
-            )
+                for label in RAIL_LABELS
+            ) >= 3
             if has_rail_labels == opened:
                 return text
             time.sleep(1)
@@ -218,17 +245,24 @@ class Session:
             % (state, text)
         )
 
-    def open_rail(self, name: str) -> Tuple[bool, bool]:
-        """Left into the menu. Returns whether it lists Live TV and Music.
+    def open_rail(self, name: str) -> Tuple[bool, bool, bool]:
+        """Left into the menu. Returns whether it lists Genres, Live TV and
+        Music.
 
-        Focus starts on Home; Live TV and Music sit between Favorites and
-        Watch Together only when the server has them.
+        Focus starts on Home. Genres follows Favorites on builds that have
+        it; Live TV and Music come next, before Watch Together, only when
+        the server has them.
         """
         self.stick.press('LEFT')
         text = self.expect_rail_state(True, name)
         # Whole, capitalised words: the hero's synopsis shows beside the
         # menu, and it could mention music in passing.
-        return bool(re.search(r'\bLive TV\b', text)), 'Music' in text.split()
+        words = text.split()
+        return (
+            'Genres' in words,
+            bool(re.search(r'\bLive TV\b', text)),
+            'Music' in words,
+        )
 
     def back_home(self, name: str) -> None:
         self.stick.press('BACK')
@@ -321,34 +355,35 @@ class Session:
         # directly from Home, so detail-page checks use the context action.
         self.require_continue_card('open-item-home')
         self.stick.press('MENU')
-        self.expect_text('detail', 'Favorite', 20)
+        self.expect_detail('detail', 20)
 
     def hero_open(self) -> None:
-        # Home opens with focus on the hero; Select opens its film.
+        # Home opens with focus on the hero; Select opens its film, or its
+        # grid when the hero happens to be a collection.
         self.stick.press('ENTER')
-        self.expect_text('hero-detail', 'Favorite', 20)
+        self.expect_any('hero-detail', DETAIL_LANDMARKS + LIBRARY_LANDMARKS)
         self.stick.press('BACK')
         self.expect_text('hero-back', HERO_LANDMARK, 15)
 
     def rail(self) -> None:
-        live_tv, music = self.open_rail('rail-open')
-        # Home, Search, Favorites, [Live TV], [Music], Watch Together, then
-        # Libraries, which folds out to list every library under it.
-        self.stick.press(*['DOWN'] * (4 + live_tv + music))
+        genres, live_tv, music = self.open_rail('rail-open')
+        # Home, Search, Favorites, [Genres], [Live TV], [Music], Watch
+        # Together, then Libraries, which folds out to list every library.
+        self.stick.press(*['DOWN'] * (4 + genres + live_tv + music))
         self.stick.press('ENTER')
         time.sleep(1)
         self.stick.press('DOWN', 'ENTER')
         self.expect_rail_state(False, 'rail-closed')
-        self.expect_text('rail-library', LIBRARY_LANDMARK, 20)
+        self.expect_any('rail-library', LIBRARY_LANDMARKS)
         self.back_home('rail-home')
 
     def rail_music(self) -> None:
-        live_tv, music = self.open_rail('music-rail')
+        genres, live_tv, music = self.open_rail('music-rail')
         if not music:
             self.stick.press('RIGHT')
             self.expect_rail_state(False, 'music-rail-closed')
             raise Skipped('the server has no music library')
-        self.stick.press(*['DOWN'] * (3 + live_tv))
+        self.stick.press(*['DOWN'] * (3 + genres + live_tv))
         self.stick.press('ENTER')
         for landmark in MUSIC_LANDMARKS:
             self.expect_text('music', landmark, 20)
@@ -439,7 +474,7 @@ class Session:
     def exit_leave(self) -> None:
         self.open_exit_prompt()
         self.stick.press('RIGHT', 'ENTER')
-        self.expect_text('left', 'Favorite', 15)
+        self.expect_detail('left', 15)
 
     def play_again(self) -> None:
         # A second session right after the first was torn down.
@@ -483,13 +518,13 @@ class Session:
         self.expect_same_process('NOT_VISIBLE')
         self.stick.bring_forward()
         # The player gives way to the page it was opened from.
-        self.expect_text('foreground', 'Favorite', 20)
+        self.expect_detail('foreground', 20)
         self.expect_same_process()
         self.stick.press('ENTER')
         self.expect_advancing('after-background')
         self.open_exit_prompt()
         self.stick.press('RIGHT', 'ENTER')
-        self.expect_text('end', 'Favorite', 15)
+        self.expect_detail('end', 15)
 
 
     def force_close(self) -> None:
@@ -524,7 +559,7 @@ class Session:
         # able to carry on.
         self.server.require(sweep=True)
         # The step before leaves Astra on Home, unless it was skipped.
-        if 'Favorite' not in self.stick.screen_text('sweep-where'):
+        if not is_detail(self.stick.screen_text('sweep-where')):
             self.open_item()
         before = self.server.sessions()
         self.play_from_detail('sweep')
@@ -555,6 +590,15 @@ class Session:
         self.open_exit_prompt()
         self.stick.press('RIGHT', 'ENTER')
         self.expect_home_landmark('sweep-end', 15)
+
+
+def has_any(text: str, landmarks: Tuple[str, ...]) -> bool:
+    lower = text.lower()
+    return any(mark.lower() in lower for mark in landmarks)
+
+
+def is_detail(text: str) -> bool:
+    return has_any(text, DETAIL_LANDMARKS)
 
 
 STEPS: List[Tuple[str, str]] = [
