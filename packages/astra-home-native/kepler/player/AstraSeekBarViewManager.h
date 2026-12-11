@@ -29,6 +29,8 @@ struct ThumbSlot {
   float sheetW{0};
   float sheetH{0};
   unsigned used{0};     // last use, for eviction
+  unsigned gen{0};      // which load this is (0 once dropped); a late answer
+                        // for another load is ignored
   Ptr<IImageLoadRequest> request;
   Ptr<IImageLoadListener> listener;
 };
@@ -88,10 +90,11 @@ struct AstraSeekBarViewManager
   void updateLayout(View<IView> view, View<ILayout> layout);
   void updateContext(View<IContext> context);
 
-  // Called from the image listeners this manager installs.
-  void onImageLoaded(IView* key, std::string const& url,
+  // Called from the image listeners this manager installs. `gen` is the
+  // load's number, so an answer for a load since dropped is ignored.
+  void onImageLoaded(IView* key, std::string const& url, unsigned gen,
                      View<SeekImage> image);
-  void onImageFailed(IView* key, std::string const& url);
+  void onImageFailed(IView* key, std::string const& url, unsigned gen);
 
  private:
   struct Geometry;
@@ -111,6 +114,7 @@ struct AstraSeekBarViewManager
   Ptr<IContext> context_;
   player::Painter painter_;
   player::ViewStates<SeekState> states_;
+  unsigned loadGen_{0};  // numbers every load this manager starts
 };
 
 }  // namespace astrahome
