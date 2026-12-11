@@ -4,6 +4,8 @@ Last updated: 2026-12-11
 
 ## PR review fixes
 
+- Live TV refreshes expired recommendations and filtered schedules. Clock-driven tests verify the programme passed into playback.
+
 - Live TV uses filtered channel listings for category cards and tuning. The All view keeps recommendations. LiveTvScreen regression tests cover filtering, missing listings and failed requests.
 
 ## Delayed Astra 1.2 native fragment-parser crash review

@@ -76,6 +76,46 @@ beforeEach(() => {
 });
 
 describe('LiveTvScreen', () => {
+  it.each(['all', 'movies'])(
+    'rolls over expired %s listings and tunes the new programme',
+    async (filter) => {
+      jest.useFakeTimers();
+      try {
+        const tune = jest.fn();
+        const screen = render(
+          <LiveTvScreen
+            onBack={jest.fn()}
+            onSelectChannel={tune}
+            serverProfile={profile}
+          />,
+        );
+        await screen.findByText('Family Ties');
+        if (filter === 'movies') {
+          fireEvent.press(screen.getByTestId('livetv-filter-movies'));
+          await screen.findByText('Family Ties');
+        }
+        const current = program('p2', 'Cheers', 20, 50);
+        (getOnNowPrograms as jest.Mock).mockResolvedValue([
+          {...current, channel: {...channel, current}},
+        ]);
+        await act(async () => {
+          jest.advanceTimersByTime(21 * 60000);
+        });
+        expect(screen.queryByText('Family Ties')).toBeNull();
+        fireEvent.press(screen.getByTestId('home-card-on-now:p2'));
+        expect(tune).toHaveBeenCalledWith(
+          expect.objectContaining({current}),
+          expect.any(Array),
+        );
+        expect(getOnNowPrograms).toHaveBeenCalledTimes(
+          filter === 'all' ? 2 : 1,
+        );
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
+
   it('shows On Now cards and tunes the selected channel', async () => {
     const screen = render(
       <LiveTvScreen
