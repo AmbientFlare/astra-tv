@@ -27,6 +27,9 @@ kepler_add_library(${LIB_NAME} SHARED
   kepler/pace/AstraKeyPaceViewManager.cpp
   kepler/press/AstraPressTargetViewManager.cpp
   kepler/rail/AstraRailViewManager.cpp
+  kepler/player/AstraPlayerChromeViewManager.cpp
+  kepler/player/AstraSeekBarViewManager.cpp
+  kepler/player/PlayerDraw.cpp
   kepler/stage/AstraStageViewManager.cpp
 )
 # The UI toolkit finds a component by loading <component path>.so.
