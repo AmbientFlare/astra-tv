@@ -2731,13 +2731,22 @@ export const PlayerScreen = ({
       seekToSeconds: (seconds) => {
         seekToSeconds(seconds).catch(() => undefined);
       },
+      // The pop-up opens on the checked row, so a Select there must not
+      // restart the track already playing. Compare against the state the
+      // check marks are drawn from, so the two always agree.
       selectAudio: (index) => {
+        if (index === selectedAudioTrackIndex) {
+          return;
+        }
         const track = findTrack(currentStream?.audioTracks, index);
         if (track) {
           void reloadWithTrack({audioTrack: track});
         }
       },
       selectSubtitle: (index) => {
+        if (index === (selectedSubtitleTrackIndex ?? null)) {
+          return;
+        }
         if (index === null) {
           void reloadWithTrack({subtitleTrack: null});
           return;

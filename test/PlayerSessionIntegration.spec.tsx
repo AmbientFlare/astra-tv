@@ -167,6 +167,7 @@ import {
   getAdjacentEpisodes,
   getItemDetails,
   getStreamUrl,
+  reportPlaybackProgress,
   reportPlaybackStart,
   reportPlaybackStopped,
 } from '../src/services/jellyfin';
@@ -1035,6 +1036,96 @@ describe('PlayerScreen native session integration', () => {
       callsAfterStart,
     );
     expect(mockVideos).toHaveLength(1);
+    await act(async () => {
+      view.unmount();
+      await flush();
+    });
+  });
+
+  it('does nothing when the checked audio row is picked again', async () => {
+    (getStreamUrl as jest.Mock).mockImplementation(async () => ({
+      ...stream,
+      audioTracks: twoAudioTracks(),
+    }));
+    const view = mount();
+    await start(view);
+    await act(async () => {
+      mockRemote({eventType: 'menu'});
+    });
+    // The pop-up opens on the checked row, the track already playing.
+    expect(checkedRows(view)[0]).toContain('English');
+    const calls = (getStreamUrl as jest.Mock).mock.calls.length;
+    const stops = (audioPlayback.stop as jest.Mock).mock.calls.length;
+    await tap('select');
+    expect((getStreamUrl as jest.Mock).mock.calls).toHaveLength(calls);
+    expect((audioPlayback.stop as jest.Mock).mock.calls).toHaveLength(stops);
+    expect(mockVideos).toHaveLength(1);
+    expect(optionsHost(view)).toBeDefined();
+    await act(async () => {
+      view.unmount();
+      await flush();
+    });
+  });
+
+  it('does nothing when the active subtitle row is picked again', async () => {
+    // A burn-in track: picking it again would otherwise convert the stream
+    // a second time.
+    const track: any = {
+      id: 'sub',
+      index: 2,
+      title: 'English',
+      burnInRequired: true,
+    };
+    (getStreamUrl as jest.Mock).mockImplementation(async () => ({
+      ...stream,
+      subtitleTracks: [track],
+      subtitleStreamIndex: 2,
+      subtitleBurnIn: true,
+    }));
+    const view = mount();
+    await start(view);
+    await act(async () => {
+      mockRemote({eventType: 'menu'});
+    });
+    const calls = (getStreamUrl as jest.Mock).mock.calls.length;
+    // Right lands on the Subtitles column's checked row, the active track.
+    await tap('right');
+    await tap('select');
+    expect((getStreamUrl as jest.Mock).mock.calls).toHaveLength(calls);
+    expect(mockVideos).toHaveLength(1);
+    await act(async () => {
+      view.unmount();
+      await flush();
+    });
+  });
+
+  it('does nothing when Off is picked while subtitles are already off', async () => {
+    const track: any = {
+      id: 'sub',
+      index: 2,
+      title: 'English',
+      burnInRequired: true,
+    };
+    (getStreamUrl as jest.Mock).mockImplementation(async () => ({
+      ...stream,
+      subtitleTracks: [track],
+      subtitleStreamIndex: undefined,
+      subtitleBurnIn: false,
+    }));
+    const view = mount();
+    await start(view);
+    await act(async () => {
+      mockRemote({eventType: 'menu'});
+    });
+    const calls = (getStreamUrl as jest.Mock).mock.calls.length;
+    const progress = (reportPlaybackProgress as jest.Mock).mock.calls.length;
+    // Right lands on Off, the checked row.
+    await tap('right');
+    await tap('select');
+    expect((getStreamUrl as jest.Mock).mock.calls).toHaveLength(calls);
+    expect((reportPlaybackProgress as jest.Mock).mock.calls).toHaveLength(
+      progress,
+    );
     await act(async () => {
       view.unmount();
       await flush();
