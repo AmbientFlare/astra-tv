@@ -12,12 +12,14 @@ import {endsLabel} from './onNow';
 interface Props {
   programs: OnNowProgram[];
   now: number;
+  onNeedMore?: () => void;
   onSelect(program: OnNowProgram): void;
 }
 
-export const OnNowGrid = ({programs, now, onSelect}: Props) => (
+export const OnNowGrid = ({programs, now, onSelect, onNeedMore}: Props) => (
   <FlashList
     data={programs}
+    onEndReached={onNeedMore}
     keyExtractor={(program) => program.id}
     numColumns={4}
     contentContainerStyle={styles.content}
