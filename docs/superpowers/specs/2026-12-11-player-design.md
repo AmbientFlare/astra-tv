@@ -3,23 +3,31 @@
 Part 4 replaces the player's on-screen interface. Playback logic stays as it is.
 The new overlay reads one state snapshot (`PlayerUiState`) and sends a small set
 of commands (`PlayerCommand`). A pure key dispatcher replaces the switch in the
-key handler. Two new display-only C++ views draw the chrome and the seek bar.
-React Native draws the buttons, the options sheet, the chapters row and the
-prompts.
+key handler.
+
+**The whole player interface is drawn in C++, written from scratch** (owner's
+decision, 2026-12-11: earlier player UIs built other ways never looked or felt
+right). Six display-only native views draw the chrome, the seek bar, the
+button row, the Menu pop-up, the chapters row and the prompts. React Native
+only mounts and positions them, runs the timers, and builds their text (so
+translations stay in TS). Focus everywhere in the player is virtual: the TS
+dispatcher owns it and the native views draw it.
 
 Branch `design/player-part4`, built on `tvtest/1210` (PR #96, on top of #94 and
-#93). Part 1's spec (sections 3 to 5) covers the hybrid C++ and React Native
-approach this part follows.
+#93). Part 1's spec (sections 3 to 5) covers how native views are built and
+registered; this part uses the same package and build.
 
 ## 1. Scope
 
 In:
 
-- Overlay layers: hidden, peek, controls, options sheet, chapters row.
+- Overlay layers: hidden, peek, controls, the Menu pop-up, chapters row.
 - A focusable control bar: the seek bar, then a row of buttons.
 - A peek strip for seeking while the controls are hidden.
-- An options sheet that slides in from the right and uses the settings rail
-  pattern.
+- The Menu pop-up (Playback Options), kept exactly as it works today: same
+  layout, same four columns, same choices and font sizes. Only its fonts,
+  colours and backgrounds change, to match the rest of the app (owner's
+  decision). It is redrawn in C++.
 - A chapters row of cards, with an image on the focused card only.
 - Restyled prompts: Skip credits pill, Up next card, Stop? card, still
   watching, sleeping, connection lost, startup error.
@@ -36,6 +44,9 @@ Out (unchanged, or later):
 - Declaring Next and Previous for voice, and voice audio and subtitle changes.
   Both come after 2.0.
 - Live TV's look. It keeps its channel banner and has no seek bar or buttons.
+- Panels that are not player controls stay React Native as they are: the
+  Stats for Nerds panel (the stick suite reads it), the paused idle visual,
+  external subtitle drawing, and the live channel banner.
 
 ## 2. Behaviour changes (the only ones allowed)
 
@@ -43,7 +54,7 @@ Out (unchanged, or later):
    the next episode. Next episode is a button.
 2. Seeking while the controls are hidden shows the peek strip, not the full
    controls.
-3. Play/Pause works while the options sheet is open, and the sheet stays open.
+3. Play/Pause works while the Menu pop-up is open, and the pop-up stays open.
 4. Play/Pause during a pending seek applies the seek, and plays if paused.
 5. A Rewind or Fast forward tap jumps to the previous or next chapter start
    (section 5). With no chapters, it keeps its one-step seek.
@@ -58,7 +69,6 @@ Out (unchanged, or later):
 ```ts
 export type Layer = 'hidden' | 'peek' | 'controls' | 'options' | 'chapters';
 export type ControlsFocus = 'seekbar' | 'buttons';
-export type SheetPane = 'rail' | 'choices';
 export type KeyPhase = 'press' | 'repeat' | 'release';
 export type UiKey =
   | 'up' | 'down' | 'left' | 'right' | 'select' | 'back' | 'menu'
@@ -67,8 +77,7 @@ export type UiKey =
 export type ButtonId =
   | 'skipBack' | 'playPause' | 'skipForward'
   | 'audioSubs' | 'chapters' | 'next' | 'options';
-export type SheetSection = 'audio' | 'subtitles' | 'sleep' | 'stats';
-export type StatsLevel = 'off' | 'on' | 'logs';
+export type OptionsColumn = 'audio' | 'subtitles' | 'sleep' | 'diagnostics';
 
 export interface TrackOption {
   index: number;           // the stream index reloadWithTrack takes
@@ -103,7 +112,7 @@ export interface PlayerUiState {
   chapters: ChapterInfo[];
   prompt: PromptState;
   sleep: {choice: SleepTimerChoice; minutesLeft?: number};
-  statsLevel: StatsLevel;
+  showStats: boolean; showTraces: boolean;
   streamInfoLine: string;
   isEpisode: boolean;
 }
@@ -117,7 +126,7 @@ export type PlayerCommand =
   | {type: 'selectAudio'; index: number}
   | {type: 'selectSubtitle'; index: number | null}
   | {type: 'setSleep'; choice: SleepTimerChoice}
-  | {type: 'setStats'; level: StatsLevel}
+  | {type: 'toggleStats'} | {type: 'toggleTraces'}
   | {type: 'playNext'} | {type: 'startOver'}
   | {type: 'skipCredits'} | {type: 'dismissCredits'}
   | {type: 'declineUpNext'}
@@ -129,13 +138,34 @@ export interface OverlayState {
   layer: Layer;
   focus: ControlsFocus;
   buttonIndex: number;
-  sheetPane: SheetPane;
-  sheetSection: SheetSection;   // focus memory for the session
+  optionsColumn: number;        // index into optionsModel(s).columns
+  optionsRow: number;
+  chapterIndex: number;
+  promptIndex: number;          // focused button in the current prompt
 }
 ```
 
 `SleepTimerChoice` is the existing type from the sleep timer module. Names in
 the adapter map are in section 8.
+
+Two pure view models, in `overlay/models.ts`, turn the state into what the
+native views draw and what Select does. The dispatcher and the views use the
+same functions, so the focus index and the drawn rows can't drift apart:
+
+- `optionsModel(s)`: the Menu pop-up. `{title, streamInfoLine, columns}`.
+  Each column is `{id: OptionsColumn, heading, rows, emptyText?, hint?}`, and
+  each row is `{label, selected, badge?: {label, tone: 'instant' | 'reload'},
+  command, closes}`. The columns, rows, labels, badges and hints are exactly
+  today's `PlaybackSettingsOverlay` (Audio, Subtitles with Off first, Sleep
+  timer with Off, the minute choices and end of episode/video, Diagnostics
+  with Stats for Nerds and Stats with logs). `closes` is true for audio and
+  subtitle picks, because the reload closes the pop-up today.
+- `promptModel(s)`: the prompt on screen, or null. `{kind, title, body?,
+  buttons: [{label, command}], defaultIndex, progress?}`. The copy, the
+  buttons, their order and the default button are exactly today's
+  (`PlayerPanels.tsx`, `CreditsPrompt`, `EndOfEpisodePrompt`, the exit
+  confirm). The stick suite presses Right then Select on "Stop Playback", so
+  that order must not change.
 
 ## 4. Key dispatcher
 
@@ -147,8 +177,8 @@ dispatchKey(o: OverlayState, s: PlayerUiState, key: UiKey, phase: KeyPhase,
 // DispatchResult = {overlay, commands, handled, restartHideTimer}
 ```
 
-`handled: false` means a focused native view (a sheet list, the chapters row,
-or a prompt's buttons) owns the key, and the handler does nothing more.
+`handled` is false only for keys nothing in the player uses, so the handler
+does nothing more. No native view takes focus.
 
 The dispatcher works through these rules in order:
 
@@ -156,16 +186,18 @@ The dispatcher works through these rules in order:
    ends acceleration. Any other release does nothing. (Rewind and Fast
    forward releases also reach the hold tracker. See section 6.)
 2. **Prompts:** these carry over today's rules exactly.
-   - `connectionLost`: Back sends `stop`. Every other key is handled: false,
-     and the panel's buttons own it.
+   - `connectionLost`: Back sends `stop`. Prompt keys (below) work its
+     buttons.
    - `sleeping`: Back sends `stop`. Select or Play/Pause sends `togglePlay`.
    - `handoff`: Back sends `stop`. Every other key is swallowed.
-   - `upNext`: Back sends `declineUpNext`. Menu is swallowed. Other keys are
-     handled: false.
-   - `credits`: Back or Menu sends `dismissCredits`. Other keys are handled:
-     false.
-   - `exitConfirm`: Back sends `cancelStop`. Other keys are handled: false.
-   - `startupError`: Back sends `stop`. Other keys are handled: false.
+   - `upNext`: Back sends `declineUpNext`. Menu is swallowed.
+   - `credits`: Back or Menu sends `dismissCredits`.
+   - `exitConfirm`: Back sends `cancelStop`.
+   - `startupError`: Back sends `stop`.
+   - **Prompt keys**, for every prompt with buttons: Left/Right (or Up/Down
+     for a vertical prompt) move `promptIndex`, clamped. Select sends that
+     button's command. Play/Pause keeps today's rule for each prompt. Other
+     keys are swallowed.
    - Seeking is blocked while any prompt shows.
 3. **Pending seek** (`seekPreviewSec !== null`):
    - Select sends `commitSeek`, and Back sends `cancelSeek`.
@@ -173,14 +205,14 @@ The dispatcher works through these rules in order:
    - Left and Right send `seekStep`.
    - Up, Down and Menu are swallowed until the commit.
    - Rewind and Fast forward taps follow rule 6.
-4. **Menu or more:** toggles between the options sheet and controls. On open,
-   the pane is `rail` and the section is the remembered one.
+4. **Menu or more:** toggles between the Menu pop-up and controls, as today.
+   On open, focus is on the Audio column's selected row.
 5. **Play/Pause:** sends `togglePlay` in every layer. Focus and layer stay.
 6. **Rewind or Fast forward press**, when not live: sends `transportTap(dir)`.
    From hidden, the layer becomes peek. Repeats are swallowed, because the
    hold tracker owns them. In the options and chapters layers these keys are
    ignored.
-7. **Live** (no sheet open): Up or channel_up sends `changeChannel(1)`. Down
+7. **Live** (no pop-up open): Up or channel_up sends `changeChannel(1)`. Down
    or channel_down sends `changeChannel(-1)`.
 8. **By layer:**
    - **hidden or peek:**
@@ -199,14 +231,18 @@ The dispatcher works through these rules in order:
      - Up returns to the seek bar.
      - Select presses the focused button (see the table after this list).
      - Back hides the controls.
-   - **options:**
-     - Back from choices sets the pane to `rail`.
-     - Back from the rail closes the sheet to controls, on the seek bar.
-     - Every other key is handled: false, and the sheet's native focus owns
-       it.
+   - **options** (the Menu pop-up):
+     - Up and Down move `optionsRow` in the column, clamped.
+     - Left and Right move `optionsColumn`, clamped. Focus lands on that
+       column's selected row, or its first row.
+     - Select sends the row's command. If the row `closes`, the layer becomes
+       hidden, as the reload does today. Otherwise the pop-up stays.
+     - Back closes the pop-up to controls, on the seek bar.
    - **chapters:**
+     - Left and Right move `chapterIndex`, clamped.
+     - Select sends `seekTo(startSec)` and returns to controls on the seek bar.
      - Back returns to controls, with the Chapters button focused.
-     - Every other key is handled: false.
+     - Opening the row puts focus on the current chapter.
 
 What each button press does:
 
@@ -214,8 +250,8 @@ What each button press does:
 | --- | --- |
 | Play/Pause | Sends `togglePlay`. |
 | Skip back / Skip forward | Sends `seekStep(∓1, 'press')`. |
-| Audio & Subtitles | Opens the options sheet on the Audio section. |
-| Options | Opens the options sheet on the remembered section. |
+| Audio & Subtitles | Opens the Menu pop-up, focus on the Audio column. |
+| Options | Opens the Menu pop-up, focus on the Audio column. |
 | Chapters | Switches to the chapters layer. |
 | Next | Sends `playNext`. |
 
@@ -224,12 +260,10 @@ skipForward, audioSubs, chapters (if there are any), next (if there is a next
 title), options. Number keys, page keys and `other` are swallowed. A held
 Select arrives as repeats, so Select repeats are swallowed.
 
-Focus on the seek bar and the buttons is **virtual**: the dispatcher owns it
-and the views draw it from `OverlayState`. Real focusable buttons would act a
-second time on the same key, because every key already reaches
-`useTVEventHandler`, and `AstraPressTarget` turns Menu into a long press. The
-sheet, the chapters row and the prompts keep native focus, as today's prompts
-do.
+Focus is **virtual everywhere**: the dispatcher owns it and the native views
+draw it from `OverlayState`. Real focusable views would act a second time on
+the same key, because every key already reaches `useTVEventHandler`, and
+`AstraPressTarget` turns Menu into a long press.
 
 Every time the controls open, focus lands on the seek bar.
 
@@ -293,7 +327,26 @@ scale: text about 10 to 11 dp and headings about 13 to 14 dp. Focus is shown
 by the accent ring and fill from `theme/focus.ts`, not by size. Motion is
 limited to fades and slides of 150 to 200 ms.
 
-### C++ (packages/astra-home-native, display only, never focusable)
+### Shared rules for the native views
+
+All six live in `packages/astra-home-native/kepler/player/`. They are display
+only: never focusable, no events, props in and pixels out.
+
+- **Fonts:** the same system font and text helper as `AstraStage` and
+  `AstraRail`, with the weights Home uses (bold titles, regular body). No
+  bundled fonts.
+- **Colours and backgrounds:** every colour arrives in one `palette` prop
+  that TS builds from the active theme (`overlay/palette.ts`, from
+  `theme/colors.ts` and `theme/focus.ts`). Nothing is hard-coded in C++, so the
+  player follows the theme exactly like Home and Settings do.
+- **Focus look:** the app's focus fill and the 1.5 dp accent ring from
+  `theme/focus.ts`, the same as Home's cards and rail. Focus never changes a
+  size.
+- **Motion:** fades and slides of 150 to 200 ms on the native animator. No
+  per-frame JS props, and nothing animates while idle.
+- **Icons:** drawn as vector paths, as `rail/Icons.h` does. No image files.
+
+### The six views
 
 **`AstraPlayerChrome`** draws the top and bottom bands.
 
@@ -301,8 +354,14 @@ limited to fades and slides of 150 to 200 ms.
   used today. There is no blur.
 - The top band shows the title (14 dp bold), the subtitle (9 dp, secondary)
   and the wall clock at the right. The clock is formatted natively and redrawn
-  once a minute.
-- Props: `title`, `subtitle`, `showTop`, `showBottom`, `accentColor`, `theme`.
+  once a minute. The status line ("Buffering", "Paused" and so on) sits under
+  the title.
+- The hold ring and its label ("Start over", "Next episode", "Up next") and
+  the 2 s "No next episode" notice are drawn here, beside the seek bar's
+  target. `hold = {kind, fillMs, label} | null`; the fill runs on the native
+  animator.
+- Props: `title`, `subtitle`, `statusText`, `showTop`, `showBottom`, `hold`,
+  `notice`, `palette`.
 
 **`AstraSeekBar`** draws the bar, the time labels and the thumbnail.
 
@@ -319,68 +378,79 @@ limited to fades and slides of 150 to 200 ms.
   toolkit's image loader and clipped to its rectangle. At most two sheets are
   cached. A new URL evicts the older one, and `thumb = null` with
   `releaseImages` drops both.
-- **Hold ring:** drawn beside the target when the `hold` prop is
-  `{kind, fillMs, label}`. The fill runs on the native animator, not from
-  per-frame JS props.
 - Position arrives at most 4 times a second.
+
+**`AstraPlayerButtons`** draws the row under the seek bar.
+
+- A centre group (Skip back, Play/Pause as the largest, Skip forward) and a
+  right group (Audio & Subtitles, Chapters, Next, Options).
+- Round buttons in the app's control surface, with vector icons. The skip
+  icons carry the step number (10, 15, 30 or 60). Play/Pause swaps its icon
+  with `paused`.
+- The focused button gets the focus fill and ring, and its label shows under
+  it. `focusIndex = -1` draws no focus (seek bar focused).
+- Props: `buttons: {id, label}[]`, `focusIndex`, `paused`, `seekStepSec`,
+  `palette`.
+
+**`AstraPlayerOptions`** is the Menu pop-up, redrawn from today's
+`PlaybackSettingsOverlay` with **the same layout and the same font sizes**:
+
+| Part | Today's value, kept |
+| --- | --- |
+| Panel | absolute, top 22, left 26, right 26, max height 335, padding 12, radius 4 |
+| Title "Playback Options" | 14 dp, heaviest weight, 2 dp under |
+| Stream info line | 11 dp, 8 dp under |
+| Columns | side by side, equal width, 9 dp gap: Audio, Subtitles, Sleep timer, Diagnostics |
+| Column heading | 10 dp, heavy, 4 dp under |
+| Row | min height 22, radius 4, 4 dp apart, 6 dp side padding |
+| Radio | 9 dp circle, 1 dp ring, 4 dp dot when selected, 4.5 dp before the label |
+| Row label | 9 dp bold, one line, ellipsis |
+| Badge (Instant / Reloads) | 6.5 dp bold, radius 2, padding 3 × 1, right-aligned |
+| Hint / empty text | 8 dp, line height 11 (empty text 9 dp) |
+| Column scroll | max height 275; the focused row is kept in view |
+
+- **What changes is only the look**, to match Home and Settings: the panel
+  background, row surfaces, the selected and focused rows, the heading and
+  accent colours, the badge tones and the font weights all come from
+  `palette`. The focused row gets the app's focus fill and ring (today it uses
+  the RN `FocusableItem` look). The selected row keeps its radio dot.
+- The contents come from `optionsModel(s)`; focus is
+  `{column, row}` from `OverlayState`.
+- Props: `model`, `focusColumn`, `focusRow`, `palette`.
+- The Stats for Nerds panel stays hidden while the pop-up is open, as today.
+
+**`AstraPlayerChapters`** replaces the button row with a row of cards.
+
+- Each card shows the chapter name and its start time. Only the focused card
+  loads its image (`imageUrl` at display size, via the same loader as
+  `AstraCardArt`); the others show a plain surface.
+- Props: `chapters: {name, startLabel}[]`, `focusIndex`, `imageUrl`,
+  `palette`, `releaseImages`.
+
+**`AstraPlayerPrompt`** draws one prompt at a time from `promptModel(s)`.
+
+- **Skip credits:** a pill at the bottom right. It hides after 8 s.
+- **Up next:** a card at the bottom right with the title, a progress line
+  that drains over `secondsLeft` on the native animator, and Play now and
+  Cancel.
+- **Stop?:** a small centred card with today's copy and button order.
+- **Still watching, sleeping, connection lost, startup error, handoff:** the
+  panels keep their content and get the new look.
+- Props: `model`, `focusIndex`, `palette`.
 
 ### React Native (`src/screens/PlayerScreen/overlay/`)
 
-**`PlayerOverlay`** mounts one layer tree that swaps content, plus a small
-prompt layer.
+**`PlayerOverlay`** draws nothing itself. It mounts the native views for the
+current layer (one layer at a time, plus the prompt view), positions them,
+and passes props built from `PlayerUiState`, `OverlayState` and the models.
 
-- It owns `OverlayState`, the 5 s hide timer for controls, and the 2 s fade
-  for peek.
+- It owns the 5 s hide timer for controls and the 2 s fade for peek.
 - The hide timer is pinned while paused, buffering, starting, finished, while
-  a seek is pending, or while a prompt shows.
+  a seek is pending, or while a prompt or the Menu pop-up shows.
 - A seek preview that appears while the layer is hidden switches it to peek.
   This covers voice and Media Controls seeks. Peek returns to hidden 2 s
   after the preview clears.
 - When the controls hide, focus resets to the seek bar.
-
-**`ButtonRow`** has its centre group (Skip back, Play/Pause as the largest,
-Skip forward) and its right group (Audio & Subtitles, Chapters, Next, Options).
-
-- The skip icons carry the step number (10, 15, 30 or 60).
-- The buttons look like the detail pages' `RoundButton`: a 34 dp glass circle
-  with a text glyph, the focus fill and ring, and the label under it only
-  while focused. They are display-only twins (`PlayerButton`), not
-  touchables. No new image files.
-- Focus is drawn from `focusIndex`.
-
-**`OptionsSheet`** slides in from the right. It is 38% wide (365 dp) and full
-height, over a scrim on that side only.
-
-- **Header:** the title and the `streamInfoLine`.
-- **Rail:** Audio, Subtitles, Sleep timer and Stats for Nerds. Each row shows
-  its current value under its name.
-- **Choices:** a list for the focused rail row, with a check on the current
-  choice. Subtitle choices keep small grey Instant and Reloads tags. One line
-  under the list says that a reload restarts the stream from the same spot.
-- **Focus:** Right or Select moves into the choices, on the current choice.
-  Select applies and keeps focus. Left/Right on the Sleep timer and Stats rows
-  step the value in place.
-- **Pane reporting:** the sheet reports pane changes through `onPaneChange`,
-  and the dispatcher's Back follows them.
-- **Reuse:** the rows reuse the `VersionPicker` row look and `tracks.ts`
-  helpers, so the sheet matches the Movie and Series pages.
-- The bottom band hides while the sheet is open.
-
-**`ChaptersRow`** replaces the button row with `AstraCardArt` cards showing
-the name and start time.
-
-- Only the focused card gets an image URL, at display size using `maxWidth`.
-- Select sends `seekTo(startSec)` and returns to controls on the seek bar.
-
-**`Prompts`** carry today's prompt rules and buttons with a new look.
-
-- **Skip credits:** a pill at the bottom right. It takes focus and hides after
-  8 s.
-- **Up next:** a card at the bottom right with one small still, the title, a
-  progress line that drains during the countdown, and Play now and Cancel.
-- **Stop?:** a small centred card.
-- **Startup, error, connection lost and sleeping:** the panels keep their
-  content and get the new look.
 
 ## 8. Adapter (PlayerScreen)
 
@@ -397,7 +467,7 @@ screen already holds. `runCommand` maps each command to an existing function:
 | transportTap | section 5 |
 | selectAudio / selectSubtitle | `reloadWithTrack({audioTrack})` / `reloadWithTrack({subtitleTrack})` with the stream's track object |
 | setSleep | `setSleepTimer`, with the existing `sleep.set` trace |
-| setStats | the existing stats and traces state setters, and `writePlaybackPreferences` for stats |
+| toggleStats / toggleTraces | today's `onToggleStats` (with `writePlaybackPreferences`) / `onToggleTraces` |
 | playNext | `playNextEpisode(nextEpisode)` when a next title and `onPlayNext` exist |
 | skipCredits / dismissCredits | `skipCredits(creditsPrompt)` / `dismissCreditsPrompt(creditsPrompt)` |
 | declineUpNext | the existing decline path (countdown: `cancelCountdown`, then `setEndPrompt(null)` and the finished status; confirm: `handleBack`) |
@@ -436,7 +506,7 @@ imports them. `SeekThumbnail`'s tile math moves to a pure
   release.
 
 **Check:** play the same 1080p HEVC test clip for 10 minutes with the old UI
-and with the new one, opening the controls, the sheet and the chapters row,
+and with the new one, opening the controls, the Menu pop-up and the chapters row,
 and holding Fast forward. Read app VmRSS and system free memory before and
 after. The new UI must use equal or less memory. `npm run test:stick` must
 pass.
@@ -461,9 +531,14 @@ pass.
     notice.
   - Live never fires.
   - The ring appears at 400 ms.
-- Views: wrapper props for the two C++ components through the Jest mock;
-  render tests for `PlayerOverlay` layers, `ButtonRow` focus, `OptionsSheet`
-  focus memory and stepping, and `ChaptersRow` loading an image for the
-  focused card only.
+- `optionsModel`: today's columns, rows, labels, badges and hints, for an
+  episode and a movie, with and without audio tracks. `promptModel`: today's
+  copy, buttons, order and default button for every prompt.
+- Dispatcher: moving and selecting in the Menu pop-up (column jumps land on
+  the selected row; audio and subtitle picks close it; sleep and stats keep it
+  open), in the chapters row, and in each prompt.
+- Views: wrapper props for the six native components through the Jest mock,
+  and `PlayerOverlay` mounting one layer at a time, passing an image URL to
+  the focused chapter only.
 - Gate before every commit: `npx jest && npx tsc --noEmit`, with no new lint
   errors.
