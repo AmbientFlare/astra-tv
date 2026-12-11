@@ -160,12 +160,12 @@ export type EndOfPlaybackAction =
   | 'confirm';
 
 /**
- * What to show when a video reaches its end. Movies always finish, unless
- * they are part of a shuffle. An episode -- or any shuffled title -- with a
- * next one counts down while autoplay is on, until
- * `stillWatchingAfterEpisodes` have played in a row; then it asks. 0 never
- * asks. A shuffle goes straight on instead, and asks once it has played
- * unattended for `shuffleStillWatchingAfterMinutes` (0 never).
+ * What to show when a video reaches its end. Any title with a next one -- an
+ * episode, or a film in the order it was picked from -- counts down while
+ * autoplay is on, until `stillWatchingAfterEpisodes` have played in a row;
+ * then it asks. 0 never asks. With autoplay off an episode asks and any
+ * other title finishes. A shuffle goes straight on instead, and asks once it
+ * has played unattended for `shuffleStillWatchingAfterMinutes` (0 never).
  */
 export const decideEndOfPlayback = ({
   autoplayEnabled,
@@ -188,7 +188,7 @@ export const decideEndOfPlayback = ({
   /** How long titles have played since the viewer last chose one. */
   unattendedMinutes?: number;
 }): EndOfPlaybackAction => {
-  if ((itemType !== 'Episode' && !shuffled) || !hasNextEpisode) {
+  if (!hasNextEpisode) {
     return 'finished';
   }
   // A shuffle is the viewer asking for one title after another, so it goes
@@ -200,6 +200,11 @@ export const decideEndOfPlayback = ({
       unattendedMinutes >= shuffleStillWatchingAfterMinutes
       ? 'confirm'
       : 'advance';
+  }
+  // A film's next title is one the viewer did not pick; without autoplay
+  // the film simply ends.
+  if (itemType !== 'Episode' && !autoplayEnabled) {
+    return 'finished';
   }
   const stillWatching =
     stillWatchingAfterEpisodes <= 0 ||

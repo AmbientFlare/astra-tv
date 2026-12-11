@@ -1336,9 +1336,9 @@ export const PlayerScreen = ({
   const {minutesLeft: sleepMinutesLeft, timer: sleepTimer} =
     useSleepTimer(goToSleep);
 
-  // Runs once per player generation when the stream ends. Movies finish;
-  // an episode with a known successor counts down or asks, per the decision
-  // rules in services/episodePlayback.
+  // Runs once per player generation when the stream ends. A title with a
+  // known next one (an episode, or a film in its play order) counts down or
+  // asks, per the decision rules in services/episodePlayback; others finish.
   endedHandler.current = () => {
     setCreditsPrompt(null);
     if (getSleepTimer()?.kind === 'endOfItem') {

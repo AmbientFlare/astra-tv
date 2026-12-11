@@ -131,6 +131,7 @@ jest.mock('../src/services/storage', () => ({
 jest.mock('../src/services/jellyfin', () => ({
   getMediaSegments: jest.fn(async () => []),
   getAdjacentEpisodes: jest.fn(async () => []),
+  getItemDetails: jest.fn(),
   getStreamUrl: jest.fn(),
   reportPlaybackStart: jest.fn(async () => undefined),
   reportPlaybackProgress: jest.fn(async () => undefined),
@@ -163,6 +164,7 @@ import * as playbackStats from '../src/services/telemetry/playbackStats';
 import {ServerResponseError} from '../src/services/jellyfin/http';
 import {
   getAdjacentEpisodes,
+  getItemDetails,
   getStreamUrl,
   reportPlaybackStart,
   reportPlaybackStopped,
@@ -1845,6 +1847,114 @@ describe('PlayerScreen next episode', () => {
       expect.objectContaining({id: 'ep-2'}),
       {automatic: false},
     );
+    await act(async () => {
+      view.unmount();
+      await flush();
+    });
+  });
+});
+
+/**
+ * A film picked from a page plays on into the next film in that page's
+ * order, under the same autoplay preference and Up next prompt as episodes.
+ */
+describe('PlayerScreen next film in a play order', () => {
+  const film: any = {
+    id: 'film-1',
+    name: 'Sample Film',
+    type: 'Movie',
+    runTimeTicks: 1000 * 10000000,
+  };
+  const nextFilm: any = {...film, id: 'film-2', name: 'Sample Film 2'};
+
+  const settle = async (ms = 0) => {
+    await act(async () => {
+      jest.advanceTimersByTime(ms);
+      await flush();
+    });
+  };
+
+  const prefs = (nextEpisodeAutoplay: boolean) => ({
+    nextEpisodeAutoplay,
+    nextEpisodeCountdownSeconds: 10,
+    skipIntroCredits: 'ignore',
+    stillWatchingAfterEpisodes: 3,
+    subtitleAppearance: 'shadow',
+  });
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.clearAllMocks();
+    mockVideos.length = 0;
+    mockShakas.length = 0;
+    mockPlayEmitsPlaying = true;
+    mockLoadGate = undefined;
+    (getStreamUrl as jest.Mock).mockResolvedValue({
+      ...stream,
+      itemId: 'film-1',
+    });
+    (reportPlaybackStart as jest.Mock).mockResolvedValue(undefined);
+    (reportPlaybackStopped as jest.Mock).mockResolvedValue(undefined);
+    (getItemDetails as jest.Mock).mockResolvedValue(nextFilm);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  const mountFilm = (onPlayNext: jest.Mock) =>
+    render(
+      <PlayerScreen
+        accessToken="token"
+        item={film}
+        onPlayNext={onPlayNext}
+        playOrder={{ids: ['film-1', 'film-2']}}
+        serverUrl="https://server"
+        userId="user-1"
+      />,
+    );
+
+  const end = async () => {
+    mockVideos[0].currentTime = 1000;
+    await act(async () => {
+      mockVideos[0].emit('ended');
+      await flush();
+    });
+  };
+
+  it('counts down and plays the next film with autoplay on', async () => {
+    (getUserPreferences as jest.Mock).mockResolvedValueOnce(prefs(true));
+    const onPlayNext = jest.fn();
+    const view = mountFilm(onPlayNext);
+    await start(view);
+    await settle();
+
+    await end();
+    expect(promptKind(view)).toBe('upNext');
+    await settle(10_000);
+    await settle();
+    expect(onPlayNext).toHaveBeenCalledTimes(1);
+    expect(onPlayNext).toHaveBeenCalledWith(
+      expect.objectContaining({id: 'film-2'}),
+      expect.objectContaining({automatic: true}),
+    );
+    await act(async () => {
+      view.unmount();
+      await flush();
+    });
+  });
+
+  it('finishes with autoplay off', async () => {
+    (getUserPreferences as jest.Mock).mockResolvedValueOnce(prefs(false));
+    const onPlayNext = jest.fn();
+    const view = mountFilm(onPlayNext);
+    await start(view);
+    await settle();
+
+    await end();
+    expect(promptKind(view)).not.toBe('upNext');
+    await settle(30_000);
+    expect(onPlayNext).not.toHaveBeenCalled();
     await act(async () => {
       view.unmount();
       await flush();

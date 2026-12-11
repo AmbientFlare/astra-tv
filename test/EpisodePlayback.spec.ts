@@ -288,7 +288,7 @@ describe('the next episode', () => {
 });
 
 describe('what happens when a video ends', () => {
-  it('always finishes a movie, even with autoplay on', () => {
+  it('counts down for a film with a next title while autoplay is on', () => {
     expect(
       decideEndOfPlayback({
         autoplayEnabled: true,
@@ -296,7 +296,56 @@ describe('what happens when a video ends', () => {
         hasNextEpisode: true,
         itemType: 'Movie',
       }),
+    ).toBe('countdown');
+  });
+
+  it('asks after a run of films, like episodes', () => {
+    expect(
+      decideEndOfPlayback({
+        autoplayEnabled: true,
+        consecutiveAutoAdvances: DEFAULT_STILL_WATCHING_AFTER - 1,
+        hasNextEpisode: true,
+        itemType: 'Movie',
+      }),
+    ).toBe('confirm');
+  });
+
+  it('finishes a film when autoplay is off or there is no next title', () => {
+    expect(
+      decideEndOfPlayback({
+        autoplayEnabled: false,
+        consecutiveAutoAdvances: 0,
+        hasNextEpisode: true,
+        itemType: 'Movie',
+      }),
     ).toBe('finished');
+    expect(
+      decideEndOfPlayback({
+        autoplayEnabled: true,
+        consecutiveAutoAdvances: 0,
+        hasNextEpisode: false,
+        itemType: 'Movie',
+      }),
+    ).toBe('finished');
+  });
+
+  it('finishes a trailer with no next title, and plays on in a play order', () => {
+    expect(
+      decideEndOfPlayback({
+        autoplayEnabled: true,
+        consecutiveAutoAdvances: 0,
+        hasNextEpisode: false,
+        itemType: 'Trailer',
+      }),
+    ).toBe('finished');
+    expect(
+      decideEndOfPlayback({
+        autoplayEnabled: true,
+        consecutiveAutoAdvances: 0,
+        hasNextEpisode: true,
+        itemType: 'Video',
+      }),
+    ).toBe('countdown');
   });
 
   it('finishes an episode with no next episode', () => {
