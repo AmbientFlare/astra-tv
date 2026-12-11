@@ -177,6 +177,11 @@ import {closeOutSessionTelemetry, emitStreamDecision} from './sessionTelemetry';
 import {usePlaybackWatchdog} from './usePlaybackWatchdog';
 import {settleTogether} from './settleTogether';
 import {rememberedSourceFor} from './versionPick';
+import {useNextStreamPrefetch} from './useNextStreamPrefetch';
+import {
+  prefetchStream,
+  takePrefetchedStream,
+} from '../../services/episodePlayback/streamPrefetch';
 import type {ShuffleSource} from '../LibraryScreen/shuffleSource';
 
 /** Pause before restarting after a restart that failed to start. */
@@ -1676,13 +1681,32 @@ export const PlayerScreen = ({
       setDecoderRiskWarned(
         shouldWarnAboutDecoderRisk(decoderRisk.risk, serverCanTranscodeVideo),
       );
-      const stream = await getStreamUrl(
-        serverUrl,
-        accessToken,
-        item.id,
-        userId,
-        startTicks,
-        {
+      // In a shuffle the previous title asked for this stream in its last
+      // seconds. It is taken only when nothing here differs from what that
+      // request assumed: no viewer choice, no conversion, the same source.
+      const prefetched =
+        !isLive &&
+        decoderRisk.risk !== 'heavy' &&
+        selectedAudioIndex.current === undefined &&
+        selectedSubtitleIndex.current === undefined &&
+        !subtitleSelectionPinned.current &&
+        selectedBitrate.current === undefined &&
+        selectedAllowAudioStreamCopy.current &&
+        !selectedSubtitleBurnIn.current &&
+        !decoderRequiresConversion.current
+          ? takePrefetchedStream({
+              serverUrl,
+              userId,
+              itemId: item.id,
+              startTicks,
+              mediaSourceId,
+            })
+          : undefined;
+      if (prefetched) {
+        trace('stream.prefetched', 'used');
+      }
+      const requestStream = () =>
+        getStreamUrl(serverUrl, accessToken, item.id, userId, startTicks, {
           allowAudioStreamCopy: selectedAllowAudioStreamCopy.current,
           audioStreamIndex: selectedAudioIndex.current,
           alwaysBurnInSubtitleWhenTranscoding: selectedSubtitleBurnIn.current,
@@ -1705,8 +1729,13 @@ export const PlayerScreen = ({
           sourceWidth: sourceVideoStream?.width,
           subtitleSelectionIsManual: subtitleSelectionPinned.current,
           subtitleStreamIndex: selectedSubtitleIndex.current,
-        },
-      );
+        });
+      const stream = await (prefetched
+        ? prefetched.catch(() => {
+            context.assertCurrent();
+            return requestStream();
+          })
+        : requestStream());
       context.assertCurrent();
       console.log(
         '[Astra] Stream URL parts:',
@@ -2601,6 +2630,72 @@ export const PlayerScreen = ({
     videoRef.current?.duration,
     mediaTimelineOffsetSeconds.current,
   );
+
+  // A shuffle goes straight on, so the next title's stream is asked for in
+  // the last seconds of this one and the next player starts without the wait.
+  // Same request the next player would make with no choices of its own; it
+  // takes the answer only if that still holds (see loadStream).
+  const prefetchNext = useCallback(
+    (next: JellyfinMediaItem) => {
+      const video = next.mediaStreams?.find((track) => track.type === 'Video');
+      if (isLiveItem(next) || assessDecoderRisk(video).risk === 'heavy') {
+        return;
+      }
+      const startTicks = next.resumePositionTicks ?? 0;
+      readVersionPick(next.id)
+        .catch(() => undefined)
+        .then((pick) => {
+          const nextSourceId = rememberedSourceFor(next, pick);
+          trace('stream.prefetch', `to=${next.id.slice(0, 8)}`);
+          prefetchStream(
+            {
+              serverUrl,
+              userId,
+              itemId: next.id,
+              startTicks,
+              mediaSourceId: nextSourceId,
+            },
+            async () => {
+              const seriesTrackPick =
+                next.seriesId && userId
+                  ? await readSeriesTrackPick(
+                      seriesTrackPickKey(userId, next.seriesId),
+                    ).catch(() => undefined)
+                  : undefined;
+              return getStreamUrl(
+                serverUrl,
+                accessToken,
+                next.id,
+                userId,
+                startTicks,
+                {
+                  allowAudioStreamCopy: true,
+                  alwaysBurnInSubtitleWhenTranscoding: false,
+                  forceTranscode: false,
+                  live: false,
+                  // Left to the saved cap, as the next player's first
+                  // request does.
+                  mediaSourceId: nextSourceId,
+                  seriesTrackPick,
+                  sourceHeight: video?.height,
+                  sourceWidth: video?.width,
+                  subtitleSelectionIsManual: false,
+                },
+              );
+            },
+          );
+        })
+        .catch(() => undefined);
+    },
+    [accessToken, serverUrl, userId],
+  );
+  useNextStreamPrefetch({
+    enabled: Boolean(shuffleIds) && !isLive,
+    next: nextEpisode ?? undefined,
+    durationSeconds,
+    positionStore,
+    prefetch: prefetchNext,
+  });
   const liveSession = useMemo(
     () => ({accessToken, serverUrl, userId: userId ?? ''}),
     [accessToken, serverUrl, userId],
