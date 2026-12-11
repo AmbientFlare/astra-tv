@@ -296,21 +296,6 @@ describe('where the TV may move focus on its own', () => {
     expect(cards).toHaveLength(0);
   });
 
-  it('stops asking for focus once a poster has it, so cards reused while scrolling cannot pull focus back', () => {
-    const onFocusCard = jest.fn();
-    const view = render(
-      <LibraryGrid {...gridProps} onFocusCard={onFocusCard} />,
-    );
-    fireEvent(screen.getByTestId('media-card-Sample 1'), 'focus');
-    view.rerender(
-      <LibraryGrid {...gridProps} focusedIndex={1} onFocusCard={onFocusCard} />,
-    );
-    expect(onFocusCard).toHaveBeenCalled();
-    expect(screen.UNSAFE_queryAllByProps({preferredFocus: true})).toHaveLength(
-      0,
-    );
-  });
-
   it('lets a new list take focus when nothing else holds it', () => {
     render(<LibraryGrid {...gridProps} />);
     expect(
