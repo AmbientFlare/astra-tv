@@ -1391,6 +1391,7 @@ export const RootNavigator = () => {
   if (current.route === 'settings' && serverProfile) {
     return withExitPrompt(
       <SettingsScreen
+        onSwitchUser={switchProfile}
         initialPage={current.page}
         onAddServer={() => push({route: 'addServer'})}
         onBack={pop}

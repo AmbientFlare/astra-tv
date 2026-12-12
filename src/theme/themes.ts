@@ -75,6 +75,9 @@ const isThemeId = (value: unknown): value is ThemeId =>
   THEME_IDS.includes(value as ThemeId);
 
 /** The theme this run of the app was drawn with. */
+export const themeSwatch = (id: ThemeId) =>
+  themes[id].surface?.screen ?? '#0c1116';
+
 let applied: ThemeId = DEFAULT_THEME;
 export const appliedTheme = () => applied;
 

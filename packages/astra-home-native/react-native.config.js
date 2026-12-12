@@ -16,6 +16,7 @@ module.exports = {
               'AstraPlayerChrome',
               'AstraSeekBar',
               'AstraPlayerOptions',
+              'AstraSettings',
               'AstraPlayerPrompt',
               'AstraRail',
               'AstraGuideGrid',

@@ -87,7 +87,6 @@ export const EditServerAddressPage = ({
         />
       </View>
       <MenuRow
-        icon="✓"
         title={t('settings.testAndSave')}
         subtitle={t('settings.testAndSaveHint')}
         onPress={() => {

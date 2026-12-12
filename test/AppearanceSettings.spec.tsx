@@ -1,8 +1,15 @@
 import React from 'react';
-import {fireEvent, render, waitFor} from '@testing-library/react-native';
+import {render, waitFor} from '@testing-library/react-native';
 import {SettingsScreen} from '../src/screens/SettingsScreen';
 import {defaultUserPreferences} from '../src/services/storage';
 import {getItems, getLibraries} from '../src/services/jellyfin';
+import {
+  chooseSettingsValue,
+  settingsProps,
+  openSettingsSection,
+  selectSetting,
+  settingRows,
+} from './settingsNativeMock';
 
 jest.mock('@amazon-devices/react-native-kepler', () => {
   const ReactNative = require('react-native');
@@ -21,6 +28,10 @@ jest.mock('@amazon-devices/react-native-kepler', () => {
     useTVEventHandler: jest.fn(),
   };
 });
+
+jest.mock('../src/services/audioIdleGate', () => ({
+  audioIdleGate: {consumeInput: jest.fn(() => false), deactivate: jest.fn()},
+}));
 
 jest.mock('../src/services/jellyfin', () => ({
   ...jest.requireActual('../src/services/jellyfin'),
@@ -49,20 +60,23 @@ describe('Appearance settings', () => {
         onPreferencesChanged={onPreferencesChanged}
       />,
     );
-    fireEvent.press(screen.getByTestId(`settings-${'Customization'}`));
+    await openSettingsSection(screen, 2);
 
+    const labels = settingRows(settingsProps(screen).model).map(
+      (row) => row[2],
+    );
     for (const label of [
       'Startup screen',
       'Spoiler protection',
       'Technical badges',
       'Accent colour',
     ]) {
-      expect(screen.getByText(label)).toBeTruthy();
+      expect(labels).toContain(label);
     }
-    expect(screen.queryByText('Navigation layout')).toBeNull();
-    expect(screen.queryByText('Home header style')).toBeNull();
+    expect(labels).not.toContain('Navigation layout');
+    expect(labels).not.toContain('Home header style');
 
-    fireEvent.press(screen.getByTestId('settings-Accent colour'));
+    await chooseSettingsValue(screen, 'Accent colour', 'Emerald');
     await waitFor(() => {
       expect(onPreferencesChanged).toHaveBeenLastCalledWith(
         expect.objectContaining({accentColor: 'emerald'}),
@@ -83,11 +97,9 @@ describe('Appearance settings', () => {
         onPreferencesChanged={onPreferencesChanged}
       />,
     );
-    fireEvent.press(screen.getByTestId('settings-Customization'));
+    await openSettingsSection(screen, 2);
     await waitFor(() => expect(getLibraries).toHaveBeenCalled());
-    expect(screen.getByText('Home')).toBeTruthy();
-
-    fireEvent.press(screen.getByTestId('settings-Startup screen'));
+    await chooseSettingsValue(screen, 'Startup screen', 'Sample Movies');
     await waitFor(() => {
       expect(onPreferencesChanged).toHaveBeenLastCalledWith(
         expect.objectContaining({startupScreen: 'library-1'}),
@@ -98,8 +110,8 @@ describe('Appearance settings', () => {
 
   it('loads collections for Home rows and shows a useful empty state', async () => {
     const screen = render(<SettingsScreen serverProfile={profile} />);
-    fireEvent.press(screen.getByTestId('settings-Customization'));
-    fireEvent.press(screen.getByTestId('settings-Home rows'));
+    await openSettingsSection(screen, 2);
+    await selectSetting(screen, 'Home rows');
 
     await waitFor(() => {
       expect(
