@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-11
 
+## Astra 2.0 Settings
+
+- The native two-pane Settings view shows six section summaries, the active rows, a current-server card and a subtitle preview. React Native handles remote navigation, preference writes and the specialized tools.
+- The ARMv7 native library and release package built successfully. TypeScript and all 2,271 tests passed on the player branch base. Changed files passed ESLint with warnings using the React Native plugin directory.
+- Physical remote navigation, playback and memory comparison remain unverified because the SDK reported no attached device.
+
 ## PR review fixes
 
 - Home waits for navigation data, hero and enabled rows before mounting focus targets. The eight-second fallback shows available results or Retry. Tests cover delayed rows, a stalled hero and empty timeouts.

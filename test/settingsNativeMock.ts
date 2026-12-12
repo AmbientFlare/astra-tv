@@ -1,3 +1,4 @@
+/* eslint-env jest */
 import {act, type RenderResult} from '@testing-library/react-native';
 import {useTVEventHandler} from '@amazon-devices/react-native-kepler';
 type Screen = Pick<RenderResult, 'getByTestId'>;

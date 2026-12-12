@@ -4,31 +4,37 @@ import {
   configureManualTelemetry,
   telemetryStatus,
 } from '../../services/telemetry';
+import {t, type MessageKey} from '../../i18n';
 import {MenuRow, Page} from './widgets';
 import {colors} from '../../theme';
 
-/**
- * Operator-only. Telemetry is off for everyone until the operator phrase is
- * entered on a test device, and it stays off on a build made without the
- * operator configuration.
- */
+const statusReasonKey = (reason: string): MessageKey => {
+  const keys: Record<string, MessageKey> = {
+    'not-initialized': 'settings.statusNotInitialized',
+    disabled: 'settings.statusDisabled',
+    'manual-off': 'settings.statusManualOff',
+    'not-configured': 'settings.statusNotConfigured',
+    'initialization-failed': 'settings.statusInitializationFailed',
+    'manual-gate': 'settings.statusManualGate',
+  };
+  return keys[reason] ?? 'settings.statusUnknown';
+};
+
 export const TelemetryPage = ({onBack}: {onBack: () => void}) => {
   const [telemetryPhrase, setTelemetryPhrase] = useState('');
   const [telemetryMessage, setTelemetryMessage] = useState('');
 
   const status = telemetryStatus();
   return (
-    <Page title="Developer telemetry" onBack={onBack}>
+    <Page title={t('settings.developerTelemetry')} onBack={onBack}>
       <Text style={{color: colors.text.primary, fontSize: 11}}>
-        Off by default. Enabling sends viewing diagnostics to the configured
-        operator collector. Enter the operator phrase only on your own test
-        device. Logs contain private viewing information.
+        {t('settings.developerTelemetryHint')}
       </Text>
       <TextInput
         testID="telemetry-phrase"
         value={telemetryPhrase}
         onChangeText={setTelemetryPhrase}
-        placeholder="Operator phrase"
+        placeholder={t('settings.operatorPhrase')}
         placeholderTextColor={colors.text.secondary}
         autoCapitalize="none"
         autoCorrect={false}
@@ -42,28 +48,31 @@ export const TelemetryPage = ({onBack}: {onBack: () => void}) => {
         }}
       />
       <MenuRow
-        title="Enable on this device"
+        title={t('settings.enableTelemetry')}
         onPress={() => {
           void configureManualTelemetry(telemetryPhrase).then((enabled) => {
             setTelemetryPhrase('');
             setTelemetryMessage(
               enabled
-                ? 'Enabled on this device.'
-                : 'Not enabled: check phrase and build configuration.',
+                ? t('settings.telemetryEnabled')
+                : t('settings.telemetryEnableFailed'),
             );
           });
         }}
       />
       <MenuRow
-        title="Disable telemetry"
+        title={t('settings.disableTelemetry')}
         onPress={() => {
           void configureManualTelemetry('').then(() =>
-            setTelemetryMessage('Telemetry stopped.'),
+            setTelemetryMessage(t('settings.telemetryStopped')),
           );
         }}
       />
       <Text style={{color: colors.text.primary, fontSize: 11}}>
-        {telemetryMessage || telemetryStatus().reason}
+        {telemetryMessage ||
+          (status.armed
+            ? t('settings.telemetryEnabled')
+            : t(statusReasonKey(status.reason), {value: status.reason}))}
       </Text>
     </Page>
   );

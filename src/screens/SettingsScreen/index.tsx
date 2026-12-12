@@ -316,10 +316,7 @@ export const SettingsScreen = ({
     rail.length,
     inMenu && !confirmAction,
   );
-  const palette = React.useMemo(
-    () => encodePalette({...playerPalette(colors)}),
-    [preferences.accentColor],
-  );
+  const palette = encodePalette({...playerPalette(colors)});
 
   // The specialized tools load only on entry. The menu has no offscreen
   // list or hidden focusable controls while a tool owns the remote.
