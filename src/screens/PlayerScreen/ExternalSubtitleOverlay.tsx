@@ -62,14 +62,17 @@ export const ExternalSubtitleOverlay = ({
   );
 };
 
-const SIZES: Record<SubtitleSize, {fontSize: number; lineHeight: number}> = {
+export const subtitleSizes: Record<
+  SubtitleSize,
+  {fontSize: number; lineHeight: number}
+> = {
   small: {fontSize: 12, lineHeight: 15.5},
   medium: {fontSize: 15, lineHeight: 19},
   large: {fontSize: 19, lineHeight: 24},
   extraLarge: {fontSize: 24, lineHeight: 30},
 };
 
-const COLORS: Record<SubtitleColor, string> = {
+export const subtitleColors: Record<SubtitleColor, string> = {
   white: '#FFFFFF',
   gray: '#D2D2D2',
   yellow: '#FFE600',
@@ -91,8 +94,8 @@ export const SubtitleText = ({
   <Text
     style={[
       styles.subtitleText,
-      SIZES[size] ?? SIZES.medium,
-      {color: COLORS[color] ?? COLORS.white},
+      subtitleSizes[size] ?? subtitleSizes.medium,
+      {color: subtitleColors[color] ?? subtitleColors.white},
       appearance === 'background' && styles.subtitleBackground,
     ]}>
     {children}

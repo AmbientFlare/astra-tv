@@ -108,7 +108,6 @@ export const LiveConnectionPage = ({
         </Text>
       ) : null}
       <MenuRow
-        icon="⇄"
         preferred={true}
         title={t('live.checkWithServer')}
         subtitle={t('live.checkWithServerHint')}

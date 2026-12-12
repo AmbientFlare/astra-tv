@@ -16,9 +16,10 @@ export const TelemetryPage = ({onBack}: {onBack: () => void}) => {
   const [telemetryPhrase, setTelemetryPhrase] = useState('');
   const [telemetryMessage, setTelemetryMessage] = useState('');
 
+  const status = telemetryStatus();
   return (
     <Page title="Developer telemetry" onBack={onBack}>
-      <Text style={{color: 'white', fontSize: 11}}>
+      <Text style={{color: colors.text.primary, fontSize: 11}}>
         Off by default. Enabling sends viewing diagnostics to the configured
         operator collector. Enter the operator phrase only on your own test
         device. Logs contain private viewing information.
@@ -31,8 +32,9 @@ export const TelemetryPage = ({onBack}: {onBack: () => void}) => {
         placeholderTextColor={colors.text.secondary}
         autoCapitalize="none"
         autoCorrect={false}
+        secureTextEntry
         style={{
-          color: 'white',
+          color: colors.text.primary,
           borderColor: colors.border.control,
           borderWidth: 0.5,
           padding: 8,
@@ -40,7 +42,6 @@ export const TelemetryPage = ({onBack}: {onBack: () => void}) => {
         }}
       />
       <MenuRow
-        icon="↗"
         title="Enable on this device"
         onPress={() => {
           void configureManualTelemetry(telemetryPhrase).then((enabled) => {
@@ -54,7 +55,6 @@ export const TelemetryPage = ({onBack}: {onBack: () => void}) => {
         }}
       />
       <MenuRow
-        icon="×"
         title="Disable telemetry"
         onPress={() => {
           void configureManualTelemetry('').then(() =>
@@ -62,7 +62,7 @@ export const TelemetryPage = ({onBack}: {onBack: () => void}) => {
           );
         }}
       />
-      <Text style={{color: 'white', fontSize: 11}}>
+      <Text style={{color: colors.text.primary, fontSize: 11}}>
         {telemetryMessage || telemetryStatus().reason}
       </Text>
     </Page>

@@ -67,7 +67,6 @@ export const ConnectionTestPage = ({
         })}
       </Text>
       <MenuRow
-        icon="⇄"
         preferred={true}
         title={
           phase === 'testing' ? t('settings.testing') : t('settings.runTest')
@@ -88,7 +87,6 @@ export const ConnectionTestPage = ({
             </Text>
           ) : null}
           <MenuRow
-            icon="↯"
             title={t('settings.setMaxBitrate', {value: suggestion.label})}
             subtitle={
               suggestion.value === currentMaxBitrateBps

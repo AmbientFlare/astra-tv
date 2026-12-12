@@ -1,3 +1,4 @@
+#include "../rail/Icons.h"
 #include "PlayerDraw.h"
 
 #include <algorithm>
@@ -274,6 +275,9 @@ namespace {
 
 // Lucide-style shapes on a 24-unit grid (ISC licence, as rail/Icons.h).
 constexpr PlayerIcon kIcons[] = {
+    {"info","M 2 12 A 10 10 0 1 0 22 12 A 10 10 0 1 0 2 12 Z M 12 11 L 12 16 M 12 8 L 12.01 8",false},
+    {"left","M 15 6 L 9 12 L 15 18",false},
+    {"right","M 9 6 L 15 12 L 9 18",false},
     {"play", "M 6 3 L 20 12 L 6 21 Z", true},
     {"pause",
      "M 7 4 L 9 4 A 1 1 0 0 1 10 5 L 10 19 A 1 1 0 0 1 9 20 L 7 20 "
@@ -432,6 +436,7 @@ Ptr<IPath> Painter::iconPath(char const* id, float sizePx) const {
   for (auto const& icon : kIcons) {
     if (std::strcmp(icon.id, id) == 0) p = icon.path;
   }
+  if (!p) p = railIconPath(id);
   if (!p) return nullptr;
 
   // Absolute M, L, C, Q, A and Z, space separated, on a 24-unit grid
