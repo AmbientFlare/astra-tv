@@ -327,7 +327,7 @@ describe('playback diagnostics entry points', () => {
     const screen = render(<SettingsScreen serverProfile={serverProfile} />);
 
     await openSettingsSection(screen, 5);
-    await selectSetting(screen, 'About');
+    await selectSetting(screen, "What's new in 1.7.1");
 
     // The version and build are spelled out so a forgotten bump fails here.
     expect(screen.getByText(`Astra ${APP_VERSION}`)).toBeTruthy();
@@ -340,6 +340,23 @@ describe('playback diagnostics entry points', () => {
     RELEASE_HIGHLIGHTS.en.forEach((highlight) => {
       expect(screen.getByText(`\u2022 ${highlight}`)).toBeTruthy();
     });
+  });
+
+  it('shows Privacy & About content by navigating down without selecting', async () => {
+    const screen = render(<SettingsScreen serverProfile={serverProfile} />);
+
+    // Move through the section rail with down presses only. About stays as an
+    // action within this section, while its supporting information is shown.
+    for (let i = 0; i < 5; i++) await dispatchTV(screen, 'down');
+
+    expect(screen.getByTestId('about-kofi-qr')).toBeTruthy();
+    expect(screen.getByTestId('about-source-qr')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'For Kimberly — whose love of Star Trek started all of this.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText(`Astra ${APP_VERSION}`)).toBeTruthy();
   });
 
   it('persists the separate with-logs toggle from Settings > Playback', async () => {

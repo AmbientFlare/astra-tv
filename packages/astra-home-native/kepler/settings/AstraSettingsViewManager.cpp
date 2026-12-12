@@ -1,8 +1,10 @@
 #include "AstraSettingsViewManager.h"
 
+#include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/TileMode.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/react/IFrame.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 namespace astrahome {
@@ -49,7 +51,7 @@ SettingsData parseSettingsModel(std::string const& text) {
 }
 AstraSettingsViewManager::AstraSettingsViewManager(View<IViewModule> vm,
                                                    View<IGraphicsModule> gm)
-    : vm_(vm), painter_(gm), states_(1) {}
+    : vm_(vm), graphics_(gm), painter_(gm), states_(1) {}
 void AstraSettingsViewManager::updateContext(View<IContext> c) { context_ = c; }
 Ptr<IView> AstraSettingsViewManager::makeView() {
   auto s = std::make_unique<SettingsState>();
@@ -152,19 +154,19 @@ void AstraSettingsViewManager::layout(SettingsState& s) {
     s.text[used++]->place(painter_, {value, font * k, color, weight, 1, align},
                           x * k, y * k, width * k);
   };
-  label(d.title, 35, 27, 275, 26, primary, Weight::Heavy);
+  label(d.title, 69, 28, 234, 25, primary, Weight::Heavy);
   for (size_t i = 0; i < d.sections.size(); ++i) {
     auto const& sec = d.sections[i];
     float y = 87 + 66 * i;
     bool selected = (int)i == s.section;
-    label(sec.title, 73, y + 8, 223, 14, selected ? primary : p.get("textBody"),
+    label(sec.title, 78, y + 7, 218, 14, selected ? primary : p.get("textBody"),
           Weight::Bold);
-    label(sec.summary, 73, y + 29, 223, 10, selected ? primary : secondary);
+    label(sec.summary, 78, y + 29, 218, 10.5f, selected ? primary : secondary);
     if (selected)
-      label(sec.title, kLeft + 8, 32, kRight - kLeft - 16, 21, primary,
+      label(sec.title, kLeft + 2, 28, kRight - kLeft - 4, 25, primary,
             Weight::Heavy);
   }
-  label(d.hint, kLeft + 10, 491, kRight - kLeft - 20, 11, secondary);
+  label(d.hint, kLeft + 26, 493, kRight - kLeft - 28, 11.5f, secondary);
   float top = kTop;
   if (!d.server.empty()) {
     label(d.server, kLeft + 15, top + 8, 272, 15, primary, Weight::Bold);
@@ -203,7 +205,7 @@ void AstraSettingsViewManager::layout(SettingsState& s) {
     auto const& r = d.rows[i];
     if (y + rowHeight(r) > kBottom) break;
     if (!r.group.empty()) {
-      label(r.group, kLeft + 10, y + 2, 565, 11, accent, Weight::Bold);
+      label(r.group, kLeft + 12, y + 1, 565, 12, accent, Weight::Bold);
       y += kGroup;
     }
     s.visible.push_back({i, y});
@@ -242,20 +244,33 @@ void AstraSettingsViewManager::draw(SettingsState& s, View<ICanvas> c) {
   auto icon = [&](char const* name, float x, float y, float size, Color color) {
     painter_.icon(c, name, {x * k, y * k}, size * k, color);
   };
-  rect(box(315, 30, 316, 510), withAlpha(secondary, .17f), 0);
+  // Fade the current accent into the theme, using the player band shader.
+  std::array<Color, 3> const stops{
+      withAlpha(accent, .25f), withAlpha(accent, .065f), withAlpha(accent, 0)};
+  auto wash = graphics_->makePaint();
+  wash->setShader(graphics_->makeLinearGradientShader(
+      Point{0, 0}, Point{410 * k, 425 * k}, stops, TileMode::CLAMP, nullptr,
+      nullptr));
+  c->drawRect(box(0, 0, 960, 540), wash);
+  rect(box(316, 35, 317, 504), withAlpha(secondary, .13f), 0);
+  icon("settings", 46, 45, 26, soft);
+  if (!s.data.hint.empty()) icon("info", kLeft + 10, 501, 15, soft);
   for (size_t i = 0; i < s.data.sections.size(); ++i) {
     bool selected = s.section == (int)i;
     float y = 87 + 66 * i;
     auto bounds = box(27, y, 304, y + 54);
-    if (selected && s.focusRow < 0)
-      painter_.focusBox(c, bounds, 9 * k, k, p);
-    else if (selected)
-      rect(bounds, p.get("rowSelected"), 9);
+    if (selected) {
+      rect(bounds, withAlpha(accent, s.focusRow < 0 ? .34f : .16f), 12);
+      if (s.focusRow < 0)
+        painter_.strokeRRect(c, bounds, 12 * k, 1.5f * k, soft);
+    }
+    painter_.fillCircle(c, {52 * k, (y + 27) * k}, 16 * k,
+                        selected ? accent : withAlpha(primary, .075f));
     auto const& id = s.data.sections[i].icon;
     icon(id == "audio"     ? "captions"
          : id == "servers" ? "people"
                            : id.c_str(),
-         50, y + 27, 18, selected ? soft : secondary);
+         52, y + 27, 17, selected ? p.get("textOnAccent") : secondary);
   }
   if (!s.data.server.empty())
     rect(box(kLeft, kTop, kRight, kTop + 62), p.get("rowSelected"));
@@ -265,17 +280,33 @@ void AstraSettingsViewManager::draw(SettingsState& s, View<ICanvas> c) {
       rect(box(kLeft + 9, kTop + 10, kRight - 9, kTop + 55), {0, 0, 0, .82f},
            4);
   }
+  // One continuous surface per group. Visible rows alone define the
+  // corners, so a scrolled group still starts and ends cleanly.
+  for (size_t start = 0; start < s.visible.size();) {
+    size_t end = start + 1;
+    while (end < s.visible.size() &&
+           s.data.rows[s.visible[end].index].group.empty())
+      ++end;
+    rect(box(kLeft, s.visible[start].y, kRight, s.visible[end - 1].y + 38),
+         withAlpha(p.get("rowSurface"), .72f), 11);
+    start = end;
+  }
   for (auto const& pos : s.visible) {
     auto const& r = s.data.rows[pos.index];
     float y = pos.y;
     bool focused = s.focusRow == (int)pos.index;
     auto bounds = box(kLeft, y, kRight, y + 38);
-    if (focused)
-      painter_.focusBox(c, bounds, 7 * k, k, p);
-    else
-      rect(bounds,
-           withAlpha(p.get(r.kind == "selected" ? "rowSelected" : "rowSurface"),
-                     r.disabled ? .38f : .65f));
+    if (!r.group.empty())
+      rect(box(kLeft + 2, y - 17, kLeft + 5, y - 6), accent, 1.5f);
+    else if (pos.index != s.first && !focused &&
+             s.focusRow != (int)pos.index - 1)
+      rect(box(kLeft + 14, y - 2, kRight - 14, y - 1.4f),
+           withAlpha(secondary, .14f), 0);
+    if (focused) {
+      rect(bounds, withAlpha(accent, .32f), 9);
+      painter_.strokeRRect(c, bounds, 9 * k, 1.5f * k, soft);
+    } else if (r.kind == "selected")
+      rect(bounds, withAlpha(accent, .16f), 9);
     if (!r.swatch.empty()) {
       painter_.fillCircle(c, {(kLeft + 18) * k, (y + 19) * k}, 8 * k,
                           secondary);

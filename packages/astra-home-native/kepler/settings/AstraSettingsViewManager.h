@@ -62,6 +62,7 @@ struct AstraSettingsViewManager
   void draw(SettingsState&, View<ICanvas>);
   Ptr<IViewModule> vm_;
   Ptr<IContext> context_;
+  Ptr<IGraphicsModule> graphics_;
   player::Painter painter_;
   player::ViewStates<SettingsState> states_;
 };

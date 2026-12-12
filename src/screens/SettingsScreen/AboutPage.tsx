@@ -20,6 +20,48 @@ const EASTER_EGG_TEXT =
 // so 148 gives whole 4-pixel modules.
 const QR_SIZE = 148;
 
+// This panel is informational. The native rail keeps remote focus.
+export const AboutSummary = React.memo(() => {
+  const device = readDeviceModel();
+  return (
+    <View pointerEvents="none" style={styles.summary}>
+      <View style={styles.summaryRow}>
+        <View style={styles.column}>
+          <Text style={styles.brand}>Astra {APP_VERSION}</Text>
+          <Text style={styles.aboutText}>
+            {t('about.build', {build: BUILD_NUMBER})}
+          </Text>
+          <Text style={styles.aboutText}>
+            {t('about.buildDate', {date: BUILD_DATE})}
+          </Text>
+          {device.model ? (
+            <Text style={styles.aboutText}>
+              {t('about.device', {device: describeDeviceModel(device)})}
+            </Text>
+          ) : null}
+          <Text style={styles.aboutText}>{t('about.website')}</Text>
+          <Text style={styles.aboutText}>{t('about.license')}</Text>
+          <Text style={styles.aboutText}>{t('about.openSource')}</Text>
+          <Text style={styles.aboutText}>{t('about.compatible')}</Text>
+        </View>
+        <View style={styles.code}>
+          <QrCode size={QR_SIZE} testID="about-kofi-qr" value={KOFI_URL} />
+          <Text style={styles.caption}>{t('about.support')}</Text>
+        </View>
+        <View style={styles.code}>
+          <Image
+            testID="about-source-qr"
+            source={require('../../assets/source-qr.png')}
+            style={styles.qrImage}
+          />
+          <Text style={styles.caption}>{t('about.source')}</Text>
+        </View>
+      </View>
+      <Text style={styles.dedication}>{EASTER_EGG_TEXT}</Text>
+    </View>
+  );
+});
+
 export const AboutPage = ({onBack}: {onBack: () => void}) => (
   <Page title={t('settings.about')} onBack={onBack} wide>
     <View style={styles.about}>
@@ -70,6 +112,43 @@ export const AboutPage = ({onBack}: {onBack: () => void}) => (
 );
 
 const styles = StyleSheet.create({
+  // Align to the right pane below its two native controls on the 960x540 grid.
+  summary: {
+    position: 'absolute',
+    top: '33%',
+    left: '34.48%',
+    right: '3.65%',
+    bottom: '11.5%',
+    borderRadius: 12,
+    backgroundColor: colors.surface.card,
+    padding: 16,
+    justifyContent: 'space-evenly',
+  },
+  summaryRow: {flexDirection: 'row', gap: 14, alignItems: 'center'},
+  brand: {
+    fontSize: 19,
+    fontWeight: '800',
+    color: colors.text.primary,
+    marginBottom: 8,
+  },
+  code: {alignItems: 'center', width: QR_SIZE, gap: 7},
+  caption: {
+    minHeight: 28,
+    fontSize: 10.5,
+    lineHeight: 14,
+    textAlign: 'center',
+    color: colors.text.body,
+  },
+  dedication: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontStyle: 'italic',
+    color: colors.text.accentSoft,
+    textAlign: 'center',
+    borderTopWidth: 0.5,
+    borderTopColor: colors.border.subtle,
+    paddingTop: 12,
+  },
   // Two columns, so everything fits on one screen: the page has nothing to
   // focus below Back, so the remote cannot scroll it.
   about: {

@@ -590,7 +590,12 @@ export const SettingsScreen = ({
         );
       }
 
-      case 'preferences':
+      case 'preferences': {
+        const AboutSummary =
+          rail[focus.section].icon === 'info'
+            ? (require('./AboutPage') as typeof import('./AboutPage'))
+                .AboutSummary
+            : null;
         return (
           <View
             testID="settings-screen"
@@ -609,8 +614,10 @@ export const SettingsScreen = ({
               section={focus.section}
               focusRow={focusRow}
             />
+            {AboutSummary ? <AboutSummary /> : null}
           </View>
         );
+      }
     }
   })();
   return (

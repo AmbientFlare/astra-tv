@@ -607,9 +607,9 @@ function privacy({saveCrash, crash, push}: Context): Row[] {
     toggle(t('settings.crashUsage'), crash, saveCrash, {
       hint: t('settings.crashReportsHint'),
     }),
-    action(t('settings.about'), () => push({route: 'about'}), version(), {
-      hint: t('settings.aboutHint'),
-    }),
+    action(t('about.whatsNewIn', {version: APP_VERSION}), () =>
+      push({route: 'about'}),
+    ),
   ];
 }
 const panels = {artwork, homeSections, subtitleAppearance: subtitleLook};
