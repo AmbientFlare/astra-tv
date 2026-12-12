@@ -6,7 +6,8 @@ Last updated: 2026-12-11
 
 - The native two-pane Settings view shows six section summaries, the active rows, a current-server card and a subtitle preview. React Native handles remote navigation, preference writes and the specialized tools.
 - The ARMv7 native library and release package built successfully. TypeScript and all 2,271 tests passed on the player branch base. Changed files passed ESLint with warnings using the React Native plugin directory.
-- Physical remote navigation, playback and memory comparison remain unverified because the SDK reported no attached device.
+- On 2026-12-11, physical Fire TV build 2026121133 opened all six sections with simulated remote input. The language picker cancelled without changing the selection, the subtitle preview rendered, and Home Appearance scrolled to the last row. Back returned focus to the section list. Astra stayed visible in the same process.
+- Process PSS was 112,588 kB on entry and 112,282 kB on return to Playback. A matched baseline, media playback and preference writes remain untested on this device. The package build number differs from the About screen’s source build marker.
 
 ## PR review fixes
 
