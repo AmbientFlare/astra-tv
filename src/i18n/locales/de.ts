@@ -913,4 +913,49 @@ export const de: Messages = {
   'poster.version': 'Andere Version abspielen…',
   'poster.resumeNext': 'Fortsetzen S{season} · F{episode}',
   'poster.failed': 'Aktualisierung fehlgeschlagen. Erneut versuchen.',
+  'onboarding.welcomeTitle': 'Willkommen bei Astra',
+  'onboarding.welcomeBody':
+    'Ein paar kurze Fragen, dann ist deine Mediathek bereit.',
+  'onboarding.getStarted': 'Los geht’s',
+  'onboarding.languageTitle': 'Welche Sprache soll Astra sprechen?',
+  'onboarding.languageBody':
+    'Du kannst sie jederzeit in den Einstellungen ändern.',
+  'onboarding.yes': 'Ja',
+  'onboarding.no': 'Nein',
+  'onboarding.tailscaleTitle': 'Nutzt du Tailscale?',
+  'onboarding.tailscaleBody':
+    'Mit Tailscale erreicht dieser Fernseher deinen Heimserver von überall, ohne Ports am Router zu öffnen.',
+  'onboarding.tailscaleYesDetail':
+    'Als Nächstes meldest du diesen Fernseher in deinem Tailnet an.',
+  'onboarding.tailscaleNoDetail': 'Server in diesem Netzwerk suchen.',
+  'onboarding.serverBody': 'Gefundene Server erscheinen hier.',
+  'onboarding.viaNetwork': 'Netzwerk',
+  'onboarding.viaTailnet': 'Tailscale',
+  'onboarding.typeAddress': 'Adresse eingeben',
+  'onboarding.quickConnectOff':
+    'Quick Connect ist auf diesem Server ausgeschaltet.',
+  'onboarding.videoCardTitle':
+    'Hat dein Server eine Grafikkarte zum Umwandeln von Videos?',
+  'onboarding.videoCardBody':
+    'Manche Dateien müssen umgewandelt werden, bevor dieser Fernseher sie abspielen kann. Astra bittet deinen Server nur darum, wenn er mithalten kann.',
+  'onboarding.videoCardYesDetail':
+    'Astra darf ihn bitten, Dateien umzuwandeln, die dieser Fernseher nicht direkt abspielt.',
+  'onboarding.videoCardNo': 'Nein oder weiß nicht',
+  'onboarding.videoCardNoDetail':
+    'Astra spielt Dateien so ab, wie sie sind, und bittet den Server nie ums Umwandeln.',
+  'onboarding.subtitlesTitle': 'Wann sollen Untertitel erscheinen?',
+  'onboarding.subtitleLookTitle': 'Wie sollen Untertitel aussehen?',
+  'onboarding.subtitleLookBody': 'Links und rechts ändern die Einstellung.',
+  'onboarding.audioLanguageTitle': 'Welche Audiosprache bevorzugst du?',
+  'onboarding.accentTitle': 'Wähle eine Farbe für Astra',
+  'onboarding.accentBody':
+    'Sie markiert Fokus und Hervorhebungen in der ganzen App.',
+  'onboarding.watchingTitle': 'Wie schaust du am liebsten?',
+  'onboarding.librariesTitle': 'Welche Mediatheken gehören auf die Startseite?',
+  'onboarding.librariesBody':
+    'Eine ausgeschaltete Mediathek bleibt im Menü, ihre Titel füllen nur nicht die Reihen der Startseite.',
+  'onboarding.done': 'Fertig',
+  'onboarding.doneTitle': 'Alles bereit',
+  'onboarding.doneBody':
+    'Das alles kannst du später in den Einstellungen ändern.',
 };

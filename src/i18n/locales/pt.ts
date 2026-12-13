@@ -905,4 +905,46 @@ export const pt: Messages = {
   'poster.version': 'Reproduzir outra versão…',
   'poster.resumeNext': 'Continuar T{season} · E{episode}',
   'poster.failed': 'Não foi possível atualizar. Tente de novo.',
+  'onboarding.welcomeTitle': 'Bem-vindo ao Astra',
+  'onboarding.welcomeBody':
+    'Algumas perguntas rápidas e a sua biblioteca fica pronta.',
+  'onboarding.getStarted': 'Começar',
+  'onboarding.languageTitle': 'Em que idioma o Astra deve falar?',
+  'onboarding.languageBody':
+    'Pode alterá-lo a qualquer momento nas Definições.',
+  'onboarding.yes': 'Sim',
+  'onboarding.no': 'Não',
+  'onboarding.tailscaleTitle': 'Usa o Tailscale?',
+  'onboarding.tailscaleBody':
+    'O Tailscale permite que esta TV chegue ao seu servidor de casa a partir de qualquer lugar, sem abrir portas no router.',
+  'onboarding.tailscaleYesDetail': 'A seguir, ligue esta TV à sua tailnet.',
+  'onboarding.tailscaleNoDetail': 'Procurar servidores nesta rede.',
+  'onboarding.serverBody':
+    'Os servidores aparecem aqui à medida que são encontrados.',
+  'onboarding.viaNetwork': 'Rede',
+  'onboarding.viaTailnet': 'Tailscale',
+  'onboarding.typeAddress': 'Escrever um endereço',
+  'onboarding.quickConnectOff': 'Este servidor tem o Quick Connect desligado.',
+  'onboarding.videoCardTitle':
+    'O seu servidor tem uma placa gráfica para converter vídeo?',
+  'onboarding.videoCardBody':
+    'Alguns ficheiros têm de ser convertidos antes de esta TV os reproduzir. O Astra só pede isso ao servidor quando ele consegue acompanhar.',
+  'onboarding.videoCardYesDetail':
+    'O Astra pode pedir-lhe para converter um ficheiro que esta TV não reproduz diretamente.',
+  'onboarding.videoCardNo': 'Não, ou não sei',
+  'onboarding.videoCardNoDetail':
+    'O Astra reproduz os ficheiros como estão e nunca pede ao servidor para os converter.',
+  'onboarding.subtitlesTitle': 'Quando devem aparecer as legendas?',
+  'onboarding.subtitleLookTitle': 'Qual deve ser o aspeto das legendas?',
+  'onboarding.subtitleLookBody': 'Esquerda e direita alteram a definição.',
+  'onboarding.audioLanguageTitle': 'Que idioma de áudio prefere?',
+  'onboarding.accentTitle': 'Escolha uma cor para o Astra',
+  'onboarding.accentBody': 'Marca o foco e os destaques em toda a app.',
+  'onboarding.watchingTitle': 'Como gosta de ver?',
+  'onboarding.librariesTitle': 'Que bibliotecas devem estar no Início?',
+  'onboarding.librariesBody':
+    'Uma biblioteca desligada continua no menu; os títulos só não preenchem as filas do Início.',
+  'onboarding.done': 'Concluído',
+  'onboarding.doneTitle': 'Está tudo pronto',
+  'onboarding.doneBody': 'Pode alterar tudo isto mais tarde nas Definições.',
 };

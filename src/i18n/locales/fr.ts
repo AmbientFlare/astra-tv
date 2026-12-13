@@ -915,4 +915,49 @@ export const fr: Messages = {
   'poster.version': 'Lire une autre version…',
   'poster.resumeNext': 'Reprendre S{season} · É{episode}',
   'poster.failed': 'Échec de la mise à jour. Réessayez.',
+  'onboarding.welcomeTitle': 'Bienvenue dans Astra',
+  'onboarding.welcomeBody':
+    'Quelques questions rapides et votre médiathèque est prête.',
+  'onboarding.getStarted': 'Commencer',
+  'onboarding.languageTitle': 'Dans quelle langue Astra doit-il s’afficher ?',
+  'onboarding.languageBody':
+    'Vous pourrez la changer à tout moment dans les Réglages.',
+  'onboarding.yes': 'Oui',
+  'onboarding.no': 'Non',
+  'onboarding.tailscaleTitle': 'Utilisez-vous Tailscale ?',
+  'onboarding.tailscaleBody':
+    'Tailscale permet à ce téléviseur de joindre votre serveur depuis n’importe où, sans ouvrir de ports sur votre box.',
+  'onboarding.tailscaleYesDetail':
+    'Vous connecterez ensuite ce téléviseur à votre tailnet.',
+  'onboarding.tailscaleNoDetail': 'Chercher des serveurs sur ce réseau.',
+  'onboarding.serverBody':
+    'Les serveurs apparaissent ici dès qu’ils sont trouvés.',
+  'onboarding.viaNetwork': 'Réseau',
+  'onboarding.viaTailnet': 'Tailscale',
+  'onboarding.typeAddress': 'Saisir une adresse',
+  'onboarding.quickConnectOff': 'Quick Connect est désactivé sur ce serveur.',
+  'onboarding.videoCardTitle':
+    'Votre serveur a-t-il une carte graphique pour convertir les vidéos ?',
+  'onboarding.videoCardBody':
+    'Certains fichiers doivent être convertis avant que ce téléviseur puisse les lire. Astra ne le demande à votre serveur que s’il peut suivre.',
+  'onboarding.videoCardYesDetail':
+    'Astra pourra lui demander de convertir un fichier que ce téléviseur ne lit pas directement.',
+  'onboarding.videoCardNo': 'Non, ou je ne sais pas',
+  'onboarding.videoCardNoDetail':
+    'Astra lit les fichiers tels quels et ne demande jamais au serveur de les convertir.',
+  'onboarding.subtitlesTitle': 'Quand afficher les sous-titres ?',
+  'onboarding.subtitleLookTitle': 'Quel style pour les sous-titres ?',
+  'onboarding.subtitleLookBody': 'Gauche et droite changent le réglage.',
+  'onboarding.audioLanguageTitle': 'Quelle langue audio préférez-vous ?',
+  'onboarding.accentTitle': 'Choisissez une couleur pour Astra',
+  'onboarding.accentBody':
+    'Elle marque le focus et les éléments en vue dans toute l’app.',
+  'onboarding.watchingTitle': 'Comment aimez-vous regarder ?',
+  'onboarding.librariesTitle': 'Quelles médiathèques afficher sur l’Accueil ?',
+  'onboarding.librariesBody':
+    'Une médiathèque désactivée reste dans le menu ; ses titres ne remplissent simplement pas les rangées de l’Accueil.',
+  'onboarding.done': 'Terminé',
+  'onboarding.doneTitle': 'Tout est prêt',
+  'onboarding.doneBody':
+    'Vous pourrez tout modifier plus tard dans les Réglages.',
 };

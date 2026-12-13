@@ -890,6 +890,47 @@ export const en = {
   'poster.version': 'Play another version…',
   'poster.resumeNext': 'Resume S{season} · E{episode}',
   'poster.failed': "Couldn't update. Try again.",
+  'onboarding.welcomeTitle': 'Welcome to Astra',
+  'onboarding.welcomeBody':
+    'A few quick questions and your library is ready to watch.',
+  'onboarding.getStarted': 'Get started',
+  'onboarding.languageTitle': 'Which language should Astra speak?',
+  'onboarding.languageBody': 'You can change it any time in Settings.',
+  'onboarding.yes': 'Yes',
+  'onboarding.no': 'No',
+  'onboarding.tailscaleTitle': 'Are you using Tailscale?',
+  'onboarding.tailscaleBody':
+    'Tailscale lets this TV reach your home server from anywhere, without opening ports on your router.',
+  'onboarding.tailscaleYesDetail': 'Sign this TV in to your tailnet next.',
+  'onboarding.tailscaleNoDetail': 'Find servers on this network.',
+  'onboarding.serverBody': 'Servers appear here as they are found.',
+  'onboarding.viaNetwork': 'Network',
+  'onboarding.viaTailnet': 'Tailscale',
+  'onboarding.typeAddress': 'Type an address',
+  'onboarding.quickConnectOff': 'This server has Quick Connect turned off.',
+  'onboarding.videoCardTitle':
+    'Does your server have a video card for converting video?',
+  'onboarding.videoCardBody':
+    'Some files need converting before this TV can play them. Astra only asks your server to do that when it can keep up.',
+  'onboarding.videoCardYesDetail':
+    'Astra may ask it to convert a file this TV can’t play directly.',
+  'onboarding.videoCardNo': 'No, or not sure',
+  'onboarding.videoCardNoDetail':
+    'Astra plays files as they are and never asks the server to convert them.',
+  'onboarding.subtitlesTitle': 'When should subtitles show?',
+  'onboarding.subtitleLookTitle': 'How should subtitles look?',
+  'onboarding.subtitleLookBody': 'Left and right change the setting.',
+  'onboarding.audioLanguageTitle': 'Which audio language do you prefer?',
+  'onboarding.accentTitle': 'Pick a colour for Astra',
+  'onboarding.accentBody':
+    'It marks focus and highlights everywhere in the app.',
+  'onboarding.watchingTitle': 'How do you like to watch?',
+  'onboarding.librariesTitle': 'Which libraries belong on Home?',
+  'onboarding.librariesBody':
+    'A library that’s off stays in the menu; its titles just don’t fill Home’s rows.',
+  'onboarding.done': 'Done',
+  'onboarding.doneTitle': 'You’re all set',
+  'onboarding.doneBody': 'You can change any of this later in Settings.',
   // @@END
 } as const;
 

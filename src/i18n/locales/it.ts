@@ -909,4 +909,46 @@ export const it: Messages = {
   'poster.version': 'Riproduci un’altra versione…',
   'poster.resumeNext': 'Riprendi S{season} · E{episode}',
   'poster.failed': 'Impossibile aggiornare. Riprova.',
+  'onboarding.welcomeTitle': 'Benvenuto in Astra',
+  'onboarding.welcomeBody': 'Poche domande veloci e la tua libreria è pronta.',
+  'onboarding.getStarted': 'Inizia',
+  'onboarding.languageTitle': 'Quale lingua deve usare Astra?',
+  'onboarding.languageBody':
+    'Puoi cambiarla in qualsiasi momento nelle Impostazioni.',
+  'onboarding.yes': 'Sì',
+  'onboarding.no': 'No',
+  'onboarding.tailscaleTitle': 'Usi Tailscale?',
+  'onboarding.tailscaleBody':
+    'Tailscale permette a questa TV di raggiungere il tuo server di casa ovunque, senza aprire porte sul router.',
+  'onboarding.tailscaleYesDetail':
+    'Poi collegherai questa TV alla tua tailnet.',
+  'onboarding.tailscaleNoDetail': 'Cerca server su questa rete.',
+  'onboarding.serverBody':
+    'I server compaiono qui man mano che vengono trovati.',
+  'onboarding.viaNetwork': 'Rete',
+  'onboarding.viaTailnet': 'Tailscale',
+  'onboarding.typeAddress': 'Digita un indirizzo',
+  'onboarding.quickConnectOff': 'Quick Connect è disattivato su questo server.',
+  'onboarding.videoCardTitle':
+    'Il tuo server ha una scheda video per convertire i video?',
+  'onboarding.videoCardBody':
+    'Alcuni file vanno convertiti prima che questa TV possa riprodurli. Astra lo chiede al server solo quando riesce a stare al passo.',
+  'onboarding.videoCardYesDetail':
+    'Astra può chiedergli di convertire un file che questa TV non riproduce direttamente.',
+  'onboarding.videoCardNo': 'No, o non lo so',
+  'onboarding.videoCardNoDetail':
+    'Astra riproduce i file così come sono e non chiede mai al server di convertirli.',
+  'onboarding.subtitlesTitle': 'Quando mostrare i sottotitoli?',
+  'onboarding.subtitleLookTitle': 'Che aspetto devono avere i sottotitoli?',
+  'onboarding.subtitleLookBody': 'Sinistra e destra cambiano l’impostazione.',
+  'onboarding.audioLanguageTitle': 'Quale lingua audio preferisci?',
+  'onboarding.accentTitle': 'Scegli un colore per Astra',
+  'onboarding.accentBody': 'Evidenzia il focus e i dettagli in tutta l’app.',
+  'onboarding.watchingTitle': 'Come ti piace guardare?',
+  'onboarding.librariesTitle': 'Quali librerie mostrare nella Home?',
+  'onboarding.librariesBody':
+    'Una libreria disattivata resta nel menu; i suoi titoli non riempiono le righe della Home.',
+  'onboarding.done': 'Fatto',
+  'onboarding.doneTitle': 'Tutto pronto',
+  'onboarding.doneBody': 'Puoi cambiare tutto più tardi nelle Impostazioni.',
 };
