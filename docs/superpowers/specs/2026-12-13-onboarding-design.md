@@ -95,8 +95,14 @@ and cross-page transitions are hard. Not chosen.
   horizon), shipped
   as a 1920×1080 JPEG (~460 KB). Sticks draw at 1080p; the 4K original costs
   ~33 MB decoded for no visible gain.
-- Shown immediately at launch, before bootstrap reads finish, so there is no
-  blank or spinner frame. It replaces the current loading spinner route.
+- Shown immediately at launch: the same picture (without caption) becomes
+  the Vega system splash (`assets/raw/SplashScreenImages.zip`, today the
+  default black). Once bootstrap knows the language and whether this is a
+  fresh install, the native splash view (same picture plus localized
+  caption) mounts over the app and the system splash is hidden underneath
+  it, so the swap is invisible. The existing hold logic
+  (`navigation/splashGate.ts`, `useSplashHold.ts`) then drives the native
+  splash's fade instead of the system hide.
 - Caption under the "Ad Astra per Aspera" line, above the horizon glow:
   - fresh install: "Getting Astra ready for the first time"
   - every other launch: "Loading Astra"
@@ -108,7 +114,9 @@ and cross-page transitions are hard. Not chosen.
   then hands off to the language page.
 - Startup screen set to a library instead of Home: dismiss when that screen
   has rendered.
-- Safety: after ~15 s it steps aside to the existing error/retry screen.
+- Safety: Home's existing 3 s cap after Home mounts still applies; if bootstrap
+  itself hangs, after ~15 s the splash steps aside to the existing
+  error/retry screen.
 - The native view frees the decoded bitmap when the fade ends.
 
 ### 1. Language (fresh install only)
@@ -137,15 +145,18 @@ and cross-page transitions are hard. Not chosen.
 
 - Servers found are listed as they arrive; a typed address is always
   available (system keyboard) along with Search again.
-- Discovery change: scan the subnet the TV is actually on, not just the
-  hard-coded `192.168.0.x` / `192.168.1.x` (`jellyfin/discovery.ts`). The
-  owner's test network is `a different subnet` and finds nothing today.
+- Discovery already scans the TV's own /24 (`services/network`
+  `getLocalSubnetPrefixes`, falling back to `192.168.0`/`192.168.1` only when
+  the TV's address can't be read). No change needed.
 - If Tailscale is joined: list tailnet devices and probe each for Jellyfin
-  (`/System/Info/Public` on 8096) through the tunnel. This needs a new export
-  in the Rust module (tailscale-rs already exposes peers — see
-  `peers_with_route` in `astra_tailnet/src/lib.rs`), a TurboModule method,
-  and a module rebuild via `build-module.sh`. The tailnet's 100.x space is far
-  too large to brute-force.
+  (`/System/Info/Public` on 8096) from inside the Rust module, over the
+  tailnet. tailscale-rs has no public "all peers" call (only `peer_by_name`,
+  `peer_by_tailnet_ip`, `peers_with_route`), so the local tailscale-rs
+  checkout gets a small `Device::peers()` addition, kept in
+  `local-experiments.patch`. Then a C export, a TurboModule method, and a
+  module rebuild via `build-module.sh`. Found servers use their 100.x
+  address, which the existing per-address routing already sends through the
+  tunnel. The tailnet's 100.x space is far too large to brute-force.
 - Results from both sources appear in one list, labelled by how they were
   found, with duplicates removed (same server ID).
 
