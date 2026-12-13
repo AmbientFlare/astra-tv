@@ -738,4 +738,66 @@ describe('OnboardingScreen', () => {
     await back();
     expect(onExit).toHaveBeenCalledTimes(1);
   });
+
+  it('takes no keys and leaves Back to the app while paused', async () => {
+    const {screen, onExit} = renderFlow('pickServer', {paused: true});
+    await onPage(screen, 'server');
+    const focus = props(screen).focus;
+    await press(screen, 'down');
+    expect(props(screen).focus).toBe(focus);
+    expect(backListeners.at(-1)?.()).toBe(false);
+    expect(onExit).not.toHaveBeenCalled();
+
+    screen.rerender(
+      <OnboardingScreen
+        flow="pickServer"
+        onConnected={jest.fn()}
+        onFinished={jest.fn()}
+        onLocale={jest.fn()}
+        onExit={onExit}
+      />,
+    );
+    await back();
+    expect(onExit).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the TV keyboard for typed fields', async () => {
+    jest.mocked(discoverServers).mockResolvedValue([]);
+    const {screen} = renderFlow('pickServer');
+    await onPage(screen, 'server');
+    await press(screen, 'select');
+    await onPage(screen, 'address');
+    await press(screen, 'select');
+    const input = await waitFor(() =>
+      screen.getByTestId('onboarding-input-address'),
+    );
+    expect(input.props).toMatchObject({showSoftInputOnFocus: true});
+  });
+
+  it('finishes even when an answer cannot be saved, so nobody is stranded', async () => {
+    const setItem = storage.setItem.getMockImplementation()!;
+    storage.setItem.mockImplementation(async (key: string, value: string) => {
+      if (key === CAPABILITIES) throw new Error('storage gone');
+      return setItem(key, value);
+    });
+    try {
+      const {screen, onFinished} = renderFlow('serverQuestions', {
+        profile: PROFILE,
+      });
+      await onPage(screen, 'videoCard');
+      await press(screen, 'select');
+      await onPage(screen, 'sound');
+      await press(screen, 'select');
+      await onPage(screen, 'libraries');
+      await waitFor(() => expect(records(screen)[1][1]).toBe('Movies'));
+      await press(screen, 'down');
+      await press(screen, 'down');
+      await press(screen, 'select');
+      await waitFor(() => expect(onFinished).toHaveBeenCalled(), {
+        timeout: 4000,
+      });
+    } finally {
+      storage.setItem.mockImplementation(setItem);
+    }
+  }, 10000);
 });

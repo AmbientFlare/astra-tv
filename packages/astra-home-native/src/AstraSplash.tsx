@@ -17,6 +17,7 @@ export interface AstraSplashProps {
   onShown?: () => void;
   onHidden?: () => void;
   style?: StyleProp<ViewStyle>;
+  testID?: string;
 }
 
 const Base = ({
@@ -26,6 +27,7 @@ const Base = ({
   onShown,
   onHidden,
   style,
+  testID,
 }: AstraSplashProps) => (
   <AstraSplashNative
     source={source}
@@ -36,6 +38,7 @@ const Base = ({
     focusable={false}
     pointerEvents="none"
     style={style}
+    testID={testID}
   />
 );
 

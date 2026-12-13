@@ -205,6 +205,8 @@ export const fr: Messages = {
   'app.loading': 'Chargement d’Astra',
   'app.loadFailed':
     'Astra n’a pas pu lire ses réglages enregistrés. Vos serveurs et connexions sont toujours là ; réessayez.',
+  'splash.firstTime': 'Préparation d’Astra pour la première fois',
+  'splash.loading': 'Chargement d’Astra',
   'exit.title': 'Quitter Astra ?',
   'exit.body':
     'Appuyez de nouveau sur Retour pour fermer l’app, ou choisissez Rester.',

@@ -202,6 +202,8 @@ export const pt: Messages = {
   'app.loading': 'Carregando o Astra',
   'app.loadFailed':
     'O Astra não conseguiu ler as configurações salvas. Seus servidores e logins continuam lá; tente de novo.',
+  'splash.firstTime': 'Preparando o Astra pela primeira vez',
+  'splash.loading': 'Carregando o Astra',
   'exit.title': 'Sair do Astra?',
   'exit.body': 'Pressione Voltar de novo para fechar o app ou escolha Ficar.',
   'exit.stay': 'Ficar',

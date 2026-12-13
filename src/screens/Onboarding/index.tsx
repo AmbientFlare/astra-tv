@@ -73,11 +73,17 @@ export interface OnboardingScreenProps {
   onLocale: (locale: Locale) => void;
   /** Back on the first page: the app's exit prompt. */
   onExit: () => void;
+  /**
+   * Something is drawn over the screen (the launch splash, the exit prompt):
+   * keys are left to it.
+   */
+  paused?: boolean;
 }
 
 type Field = KeyboardFieldName;
 
-// Where SetupScreen showed its http:// caution: the address and sign-in steps.
+// Where the old setup wizard showed its http:// caution: the address and
+// sign-in steps.
 const WARNING_PAGES: OnboardingPage[] = [
   'address',
   'signInMethod',
@@ -498,7 +504,7 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
     setTyping(null);
     Keyboard.dismiss();
   };
-  useOnboardingKeys(press, typing !== null, closeKeyboard);
+  useOnboardingKeys(press, typing !== null, closeKeyboard, !!props.paused);
 
   const onType = (text: string) => {
     if (typing === 'address') {

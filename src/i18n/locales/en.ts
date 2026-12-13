@@ -202,6 +202,8 @@ export const en = {
   'app.loading': 'Loading Astra',
   'app.loadFailed':
     "Astra couldn't read its saved settings. Your servers and sign-ins are still there; try again.",
+  'splash.firstTime': 'Getting Astra ready for the first time',
+  'splash.loading': 'Loading Astra',
   'exit.title': 'Exit Astra?',
   'exit.body': 'Press Back again to close the app, or choose Stay.',
   'exit.stay': 'Stay',

@@ -203,6 +203,8 @@ export const it: Messages = {
   'app.loading': 'Caricamento di Astra',
   'app.loadFailed':
     'Astra non è riuscita a leggere le impostazioni salvate. I tuoi server e accessi sono ancora lì; riprova.',
+  'splash.firstTime': 'Preparazione di Astra per la prima volta',
+  'splash.loading': 'Caricamento di Astra',
   'exit.title': 'Uscire da Astra?',
   'exit.body': 'Premi di nuovo Indietro per chiudere l’app o scegli Resta.',
   'exit.stay': 'Resta',

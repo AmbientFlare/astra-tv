@@ -205,6 +205,8 @@ export const de: Messages = {
   'app.loading': 'Astra wird geladen',
   'app.loadFailed':
     'Astra konnte die gespeicherten Einstellungen nicht lesen. Deine Server und Anmeldungen sind noch da; versuch es noch einmal.',
+  'splash.firstTime': 'Astra wird zum ersten Mal eingerichtet',
+  'splash.loading': 'Astra wird geladen',
   'exit.title': 'Astra beenden?',
   'exit.body':
     'Drücke noch einmal Zurück, um die App zu schließen, oder wähle Bleiben.',

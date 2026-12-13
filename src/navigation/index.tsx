@@ -38,9 +38,8 @@ import {detailPlayOrder, nextPlayerPlayOrder} from './playOrderRoutes';
 import type {PlayOrder} from '../screens/LibraryScreen/playOrder';
 import type {ShuffleSource} from '../screens/LibraryScreen/shuffleSource';
 import {favoritesScope, SeeAllTarget} from '../screens/HomeScreen/rowStrip';
-import {SetupScreen} from '../screens/SetupScreen';
-import {LanguagePickerScreen} from '../screens/LanguagePickerScreen';
-import {ServerCapabilitiesScreen} from '../screens/ServerCapabilitiesScreen';
+import {OnboardingScreen} from '../screens/Onboarding';
+import type {OnboardingFlow} from '../screens/Onboarding/flow';
 import {PlayerScreen} from '../screens/PlayerScreen';
 import {PersonDetailScreen} from '../screens/PersonDetailScreen';
 import {SearchScreen} from '../screens/SearchScreen';
@@ -69,12 +68,15 @@ import {
 import {homeRowHiddenFor} from '../services/storage/homeLibraries';
 import {
   defaultUserPreferences,
+  getUserPreferences,
   lastUsedServerProfile,
+  readServerProfiles,
   ServerProfile,
   shouldShowSupportCard,
   upsertServerProfile,
   writePlaybackPreferences,
 } from '../services/storage';
+import {decideLaunchFlow} from '../services/onboarding';
 import {
   acknowledgeCapabilityNotice,
   applyServerCapabilities,
@@ -83,7 +85,14 @@ import {
 } from '../services/serverCapabilities';
 import {defaultServerCapabilities} from '../services/serverCapabilities/defaults';
 import type {ServerCapabilities} from '../services/serverCapabilities/types';
-import {getLocale, setActiveLocale, t, useChangeLanguage} from '../i18n';
+import {
+  getLocale,
+  Locale,
+  setActiveLocale,
+  storeLocale,
+  systemLocale,
+  t,
+} from '../i18n';
 import {takeLaunchReads} from '../services/startup/launchReads';
 import {afterLaunch} from '../services/startup/afterLaunch';
 import {ConnectionNotice} from '../components/ConnectionNotice';
@@ -94,7 +103,16 @@ import {AppShell} from './AppShell';
 import {buildRailItems, hasVisibleMusic} from './railItems';
 import {railIdForRoute, routeForRailItem} from './shellFocus';
 import {useShellServerData} from './useShellData';
-import {SplashHoldInput, useSplashHold} from './useSplashHold';
+import {useSplashHold} from './useSplashHold';
+import {LaunchSplash} from './LaunchSplash';
+import {
+  byLastUsed,
+  launchLanding,
+  questionsAtHome,
+  SetupFlow,
+  setupFlowFor,
+  useNoServerFallback,
+} from './useLaunchFlow';
 
 const EXIT_BACK_PRESS_COUNT = 3;
 const EXIT_BACK_PRESS_WINDOW_MS = 2200;
@@ -165,7 +183,7 @@ type RouteEntry =
     }
   | {route: 'search'}
   | {route: 'settings'; page?: 'tailscale' | 'syncPlay'}
-  | {route: 'addServer'}
+  | {route: 'addServer'; savedProfiles: ServerProfile[]}
   | {route: 'personDetail'; personId: string; personName?: string};
 
 export const RootNavigator = () => {
@@ -208,8 +226,16 @@ export const RootNavigator = () => {
   }, [appStateManager]);
 
   const [route, setRoute] = useState<LaunchRoute>('loading');
-  const [askLanguage, setAskLanguage] = useState(false);
-  const changeLanguage = useChangeLanguage();
+  const [setupFlow, setSetupFlow] = useState<SetupFlow | null>(null);
+  // The personal questions have been answered (services/onboarding).
+  const [onboardingDone, setOnboardingDone] = useState(false);
+  // Onboarding's language page applies each choice at once. The navigator is
+  // not remounted (that would restart onboarding): text is read through t()
+  // at render, so the screens drawn after it are in the new language.
+  const applyLocale = useCallback((next: Locale) => {
+    setActiveLocale(next);
+    storeLocale(next).catch(() => undefined);
+  }, []);
   const [exitPromptVisible, setExitPromptVisible] = useState(false);
   // The saved profile, with the server's real address.
   const [savedProfile, setServerProfile] = useState<ServerProfile | null>(null);
@@ -246,6 +272,8 @@ export const RootNavigator = () => {
   const [capabilities, setCapabilities] = useState<ServerCapabilities | null>(
     null,
   );
+  // Bumped to read them again after onboarding has written its answers.
+  const [capabilitiesVersion, setCapabilitiesVersion] = useState(0);
 
   useEffect(() => {
     let mounted = true;
@@ -299,6 +327,18 @@ export const RootNavigator = () => {
   }, []);
   const exitBackPressState = useRef({count: 0, lastPressedAt: 0});
   const current = stack[stack.length - 1] ?? {route: 'home'};
+  // What Home still has to ask about the signed-in server. Asked only at the
+  // home route, so it can never interrupt a stack the user has navigated into.
+  const homeQuestions = serverProfile
+    ? questionsAtHome(onboardingDone, capabilities)
+    : null;
+  const onboardingShown =
+    route === 'setup' &&
+    (setupFlow !== null ||
+      current.route === 'addServer' ||
+      (homeQuestions !== null && current.route === 'home'));
+  // Set once the splash hold has run, below; Back reads it.
+  const splashUp = useRef(true);
   const {libraries, librariesReady, liveTvReady, hasLiveTv} =
     useShellServerData(serverProfile, screenKey);
   const profileName = serverProfile?.username || serverProfile?.name || '';
@@ -342,7 +382,8 @@ export const RootNavigator = () => {
     trace('nav', `${current.route} depth=${stack.length}`);
     noteScreen(current.route);
   }, [current.route, stack.length]);
-  const connection = useConnectionLoss(!inPlayer);
+  // Onboarding shows its own connection errors, and must keep its place.
+  const connection = useConnectionLoss(!inPlayer && !onboardingShown);
   const [stillOffline, setStillOffline] = useState(false);
   const {retry: retryConnectionCheck} = connection;
   const retryConnection = useCallback(async () => {
@@ -571,13 +612,23 @@ export const RootNavigator = () => {
     exitBackPressState.current = {count: 0, lastPressedAt: 0};
   }, []);
 
+  // The server page lists the saved sign-ins first, so a signed-out one is a
+  // pick away.
+  const openAddServer = useCallback(() => {
+    readServerProfiles()
+      .catch((): ServerProfile[] => [])
+      .then((profiles) =>
+        push({route: 'addServer', savedProfiles: byLastUsed(profiles)}),
+      );
+  }, [push]);
+
   const switchProfile = useCallback(
     async (profile: ServerProfile) => {
       setProfileSwitcherVisible(false);
 
       if (!profile.accessToken) {
         // Signed-out profile: token is gone, so route through sign-in.
-        push({route: 'addServer'});
+        openAddServer();
         return;
       }
 
@@ -587,7 +638,7 @@ export const RootNavigator = () => {
       setServerProfile(nextProfile);
       resetStack();
     },
-    [push, resetStack],
+    [openAddServer, resetStack],
   );
 
   const requestExitConfirmation = useCallback(() => {
@@ -635,6 +686,16 @@ export const RootNavigator = () => {
       return true;
     }
 
+    if (onboardingShown) {
+      // The onboarding screen takes Back itself, and calls onExit from its
+      // first page. While the splash still covers it, Back is as at launch.
+      if (!splashUp.current) {
+        return false;
+      }
+      requestExitConfirmation();
+      return true;
+    }
+
     if (route === 'setup' && !serverProfile) {
       requestExitConfirmation();
       return true;
@@ -672,6 +733,7 @@ export const RootNavigator = () => {
     route,
     current.route,
     libraryMenuVisible,
+    onboardingShown,
     pop,
     serverProfile,
   ]);
@@ -759,12 +821,13 @@ export const RootNavigator = () => {
     return () => {
       mounted = false;
     };
-  }, [serverId]);
+  }, [serverId, capabilitiesVersion]);
 
   const atHome = current.route === 'home';
-  const interviewCompleted = capabilities?.interviewCompleted;
+  // Home is what shows: no questions are left to ask about this server.
+  const homeSettled = capabilities !== null && homeQuestions === null;
   useEffect(() => {
-    if (!startupLibrary || !librariesReady || !interviewCompleted || !atHome) {
+    if (!startupLibrary || !librariesReady || !homeSettled || !atHome) {
       return;
     }
     const visibleLibraryIds = railItems
@@ -778,7 +841,7 @@ export const RootNavigator = () => {
     setStartupLibrary(null);
   }, [
     atHome,
-    interviewCompleted,
+    homeSettled,
     libraries,
     librariesReady,
     railItems,
@@ -841,11 +904,11 @@ export const RootNavigator = () => {
     };
   }, [handleBackPress, keplerBackHandler]);
 
-  // A launch read that fails must not leave the spinner up for good, and it
-  // must never guess "fresh install": that would show Setup to someone whose
-  // servers and sign-ins are still safely stored, which reads as a sign-out.
-  // The profile reads have to succeed or the viewer gets Retry; preferences
-  // fall back to their defaults for this run.
+  // A launch read that fails must not leave the splash up for good, and it
+  // must never guess "fresh install": that would show onboarding to someone
+  // whose servers and sign-ins are still safely stored, which reads as a
+  // sign-out. The profile and onboarding reads have to succeed or the viewer
+  // gets Retry; preferences fall back to their defaults for this run.
   const [bootstrapFailed, setBootstrapFailed] = useState(false);
   const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
 
@@ -856,15 +919,24 @@ export const RootNavigator = () => {
       // Read together, usually already started by Boot; the last-used profile
       // comes from the same read of the saved servers.
       const reads = takeLaunchReads();
-      const [profiles, storedLocale, savedPreferences] = await Promise.all([
-        reads.profiles,
-        reads.storedLocale,
-        reads.preferences.catch(() => defaultUserPreferences),
-      ]);
+      const [profiles, storedLocale, savedPreferences, done] =
+        await Promise.all([
+          reads.profiles,
+          reads.storedLocale,
+          reads.preferences.catch(() => defaultUserPreferences),
+          reads.onboardingDone,
+        ]);
       const lastUsedProfile =
         savedPreferences.autoSignIn === 'mostRecent'
           ? lastUsedServerProfile(profiles)
           : null;
+      // Whether the server is set up is read later, per server, at Home.
+      const flow = decideLaunchFlow({
+        profiles: profiles.length,
+        onboardingDone: done,
+        hasCurrentServer: lastUsedProfile !== null,
+        serverSetupDone: null,
+      });
       if (!mounted) {
         return;
       }
@@ -876,10 +948,13 @@ export const RootNavigator = () => {
           : null,
       );
       setServerProfile(lastUsedProfile);
-      // Existing users have saved servers and keep English until they pick a
-      // language in Settings.
-      setActiveLocale(storedLocale ?? 'en');
-      setAskLanguage(!storedLocale && profiles.length === 0);
+      // A fresh install starts in the TV's language and picks one first.
+      // Existing users keep English until they pick a language in Settings.
+      setActiveLocale(
+        storedLocale ?? (flow === 'fresh' ? systemLocale() : 'en'),
+      );
+      setOnboardingDone(done);
+      setSetupFlow(setupFlowFor(flow, profiles));
       setRoute('setup');
       if (profiles.length > 0) {
         resetStack();
@@ -899,12 +974,102 @@ export const RootNavigator = () => {
     };
   }, [bootstrapAttempt, resetStack]);
 
+  useNoServerFallback(
+    route === 'setup' &&
+      !serverProfile &&
+      !setupFlow &&
+      current.route !== 'addServer',
+    onboardingDone,
+    setSetupFlow,
+  );
+
+  // Every answer is saved: read back what onboarding wrote (for whichever
+  // server is current by now) and show Home. Picking a server never sets the
+  // onboarding marker, so Home asks the personal questions next if they are
+  // still owed.
+  const finishOnboarding = useCallback(
+    (flow: OnboardingFlow) => {
+      if (flow === 'fresh' || flow === 'questions') {
+        setOnboardingDone(true);
+      }
+      setCapabilities(null);
+      setCapabilitiesVersion((version) => version + 1);
+      getUserPreferences()
+        .then(setPreferences)
+        .catch(() => undefined);
+      if (flow === 'fresh' || flow === 'pickServer') {
+        setSetupFlow(null);
+        resetStack();
+      }
+    },
+    [resetStack],
+  );
+
+  // The launch splash stays up until the first screen can show complete.
+  const landingNow = launchLanding({
+    loading: route === 'loading',
+    bootstrapFailed,
+    setupFlow,
+    homeShows:
+      !!serverProfile &&
+      current.route === 'home' &&
+      !startupLibrary &&
+      homeQuestions === null,
+    capabilitiesKnown: capabilities !== null,
+  });
+  const [homeParts, setHomeParts] = useState<HomeReadyParts | null>(null);
+  const [homeMountedAt, setHomeMountedAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (landingNow === 'home' && homeMountedAt === null) {
+      setHomeMountedAt(Date.now());
+    }
+  }, [homeMountedAt, landingNow]);
+  const reportHomeReady = useCallback(
+    (parts: HomeReadyParts) =>
+      setHomeParts((previous) =>
+        previous?.heroReady === parts.heroReady &&
+        previous.rowsReady === parts.rowsReady
+          ? previous
+          : parts,
+      ),
+    [],
+  );
+  const splash = useSplashHold({
+    landing: landingNow,
+    menuReady: librariesReady,
+    heroReady: homeParts?.heroReady ?? 'pending',
+    rowsReady: homeParts?.rowsReady ?? false,
+    homeMountedAt,
+  });
+  splashUp.current = splash.shown;
+  // A launch that hangs gets the same Retry as one that failed.
+  useEffect(() => {
+    if (splash.timedOut && route === 'loading') {
+      setBootstrapFailed(true);
+    }
+  }, [route, splash.timedOut]);
+  // No caption until the launch knows whether this is a fresh install.
+  const launchSplash = splash.mounted ? (
+    <LaunchSplash
+      caption={
+        route === 'loading'
+          ? ''
+          : setupFlow?.flow === 'fresh'
+          ? t('splash.firstTime')
+          : t('splash.loading')
+      }
+      shown={splash.shown}
+      onShown={splash.onShown}
+      onHidden={splash.onHidden}
+    />
+  ) : null;
+
   const profileSwitcher = profileSwitcherVisible ? (
     <ProfileSwitcher
       currentProfileId={serverProfile?.id}
       onAddUser={() => {
         setProfileSwitcherVisible(false);
-        push({route: 'addServer'});
+        openAddServer();
       }}
       onClose={() => setProfileSwitcherVisible(false)}
       onSelect={switchProfile}
@@ -965,8 +1130,10 @@ export const RootNavigator = () => {
   // press went to whatever was focused there. With nothing focusable rendered
   // behind, focus has to land on the dismiss button, and navigation cannot
   // occur while the notice is up.
-  const blockingNotice =
-    connectionNotice ?? developerNotice ?? capabilityNotice ?? supportCard;
+  // None of them cover onboarding: replacing it would lose its place.
+  const blockingNotice = onboardingShown
+    ? null
+    : connectionNotice ?? developerNotice ?? capabilityNotice ?? supportCard;
   const withExitPrompt = (screen: React.ReactElement, primary = false) => (
     <View style={styles.appShell}>
       <View key={screenKey} style={styles.appScreen}>
@@ -1000,45 +1167,38 @@ export const RootNavigator = () => {
       />
       <AudioIdleVisual />
       {exitPrompt}
+      {launchSplash}
     </View>
   );
 
-  // The launch splash stays up until the first screen can show complete.
-  const landingNow: SplashHoldInput['landing'] =
-    route === 'loading'
-      ? bootstrapFailed
-        ? 'other'
-        : 'pending'
-      : serverProfile &&
-        current.route === 'home' &&
-        !startupLibrary &&
-        !(capabilities && !capabilities.interviewCompleted)
-      ? 'home'
-      : 'other';
-  const [homeParts, setHomeParts] = useState<HomeReadyParts | null>(null);
-  const [homeMountedAt, setHomeMountedAt] = useState<number | null>(null);
-  useEffect(() => {
-    if (landingNow === 'home' && homeMountedAt === null) {
-      setHomeMountedAt(Date.now());
-    }
-  }, [homeMountedAt, landingNow]);
-  const reportHomeReady = useCallback(
-    (parts: HomeReadyParts) =>
-      setHomeParts((previous) =>
-        previous?.heroReady === parts.heroReady &&
-        previous.rowsReady === parts.rowsReady
-          ? previous
-          : parts,
-      ),
-    [],
-  );
-  useSplashHold({
-    landing: landingNow,
-    menuReady: librariesReady,
-    heroReady: homeParts?.heroReady ?? 'pending',
-    rowsReady: homeParts?.rowsReady ?? false,
-    homeMountedAt,
-  });
+  // Mounted once per flow; `key` remounts it for the next one.
+  const renderOnboarding = (
+    key: string,
+    flow: OnboardingFlow,
+    {
+      profile,
+      savedProfiles,
+      onExit,
+    }: {
+      profile?: ServerProfile;
+      savedProfiles?: ServerProfile[];
+      onExit: () => void;
+    },
+  ) =>
+    withExitPrompt(
+      <OnboardingScreen
+        key={key}
+        flow={flow}
+        profile={profile}
+        savedProfiles={savedProfiles}
+        // Signed in mid-flow: the questions carry on before Home.
+        onConnected={setServerProfile}
+        onFinished={() => finishOnboarding(flow)}
+        onLocale={applyLocale}
+        onExit={onExit}
+        paused={exitPromptVisible || splash.shown}
+      />,
+    );
 
   const renderHome = () =>
     withExitPrompt(
@@ -1094,40 +1254,26 @@ export const RootNavigator = () => {
     );
   }
 
-  if (route === 'setup' && !serverProfile && askLanguage) {
-    return withExitPrompt(<LanguagePickerScreen onSelect={changeLanguage} />);
+  // Kept on screen from the first page to the last, through sign-in.
+  if (setupFlow) {
+    return renderOnboarding(setupFlow.flow, setupFlow.flow, {
+      savedProfiles: setupFlow.savedProfiles,
+      onExit: requestExitConfirmation,
+    });
   }
 
-  if (route === 'setup' && !serverProfile) {
+  if (!serverProfile && current.route !== 'addServer') {
+    // Reading the saved servers for the server page (useNoServerFallback).
     return withExitPrompt(
-      <SetupScreen
-        onConnected={(profile) => {
-          setServerProfile(profile);
-          resetStack();
-          setRoute('setup');
-        }}
-      />,
+      <View style={styles.loading} testID="navigation-loading" />,
     );
   }
 
-  // Asked once per server, and only at the home screen, so it can never
-  // interrupt a stack the user has already navigated into.
-  if (
-    serverProfile &&
-    capabilities &&
-    !capabilities.interviewCompleted &&
-    current.route === 'home'
-  ) {
-    return withExitPrompt(
-      <ServerCapabilitiesScreen
-        onDone={() => {
-          getServerCapabilities(serverId)
-            .then(setCapabilities)
-            .catch(() => undefined);
-        }}
-        serverId={serverId}
-        serverName={serverProfile.name}
-      />,
+  if (serverProfile && homeQuestions && current.route === 'home') {
+    return renderOnboarding(
+      `${homeQuestions}:${serverProfile.id}`,
+      homeQuestions,
+      {profile: serverProfile, onExit: requestExitConfirmation},
     );
   }
 
@@ -1429,7 +1575,7 @@ export const RootNavigator = () => {
       <SettingsScreen
         onSwitchUser={switchProfile}
         initialPage={current.page}
-        onAddServer={() => push({route: 'addServer'})}
+        onAddServer={openAddServer}
         onBack={pop}
         onPreferencesChanged={setPreferences}
         onProfileUpdated={setServerProfile}
@@ -1439,27 +1585,11 @@ export const RootNavigator = () => {
   }
 
   if (current.route === 'addServer') {
-    return withExitPrompt(
-      <SetupScreen
-        onConnected={(profile) => {
-          setServerProfile(profile);
-          resetStack();
-          setRoute('setup');
-        }}
-      />,
-    );
-  }
-
-  if (!serverProfile) {
-    return withExitPrompt(
-      <SetupScreen
-        onConnected={(profile) => {
-          setServerProfile(profile);
-          resetStack();
-          setRoute('setup');
-        }}
-      />,
-    );
+    // Back from its first page returns to wherever it was opened.
+    return renderOnboarding('addServer', 'pickServer', {
+      savedProfiles: current.savedProfiles,
+      onExit: pop,
+    });
   }
 
   return renderHome();

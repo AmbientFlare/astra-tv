@@ -6,7 +6,8 @@
  * false once the page changes or the screen unmounts).
  *
  * The connect, sign-in, Quick Connect and profile rules are carried over from
- * the old SetupScreen, and the capability writes from ServerCapabilitiesScreen.
+ * the old setup wizard, and the capability writes from the old capability
+ * interview, both replaced by this screen.
  */
 import {
   authenticate,
@@ -193,7 +194,7 @@ export const reuseSavedProfile = async (
   return {profile: next, capabilities};
 };
 
-/** SetupScreen's http:// caution, or undefined. */
+/** The http:// caution the old setup wizard showed, or undefined. */
 export const cleartextWarning = (url: string | undefined) =>
   isCleartextUrl(url) ? cleartextMediaMessage() : undefined;
 
