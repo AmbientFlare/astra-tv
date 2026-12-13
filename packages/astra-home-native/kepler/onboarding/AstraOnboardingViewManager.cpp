@@ -413,7 +413,9 @@ void AstraOnboardingViewManager::layout(OnboardingViewState& s,
   auto const sub = label(d.subtitle, colL, y, colR - colL, L.hero ? 16 : 14.5f,
                          secondary, Weight::Medium, align, 3);
   y += sub.height;
-  float top = L.hero ? y + 40 : std::max(188.f, y + 24);
+  // Two-column lists line up at 188 with the side card's content; a centred
+  // list starts right under its subtitle, so a fixed list fits whole.
+  float top = L.hero ? y + 40 : std::max(card ? 188.f : 150.f, y + 24);
 
   // Fields and buttons sit under the list; the list gets what is left.
   float const fieldsH = d.fields.size() * kField;

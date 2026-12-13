@@ -14,6 +14,7 @@ using player::withAlpha;
 
 namespace {
 constexpr float kRowPlain = 46, kRowDetail = 58, kGap = 8;
+constexpr float kTightGap = 4, kMinPlain = 42, kMinDetail = 52;
 constexpr float kMark = 52;  // room at the right for the radio or switch
 
 Rect scaled(Rect r, float k) {
@@ -53,10 +54,25 @@ void ChoiceList::layout(std::vector<Choice> const& choices, ChoiceStyle style,
   }
   bool detail = false;
   for (auto const& c : choices) detail = detail || !c.detail.empty();
-  float const h =
+  float h =
       style == ChoiceStyle::Setting ? kRowPlain : detail ? kRowDetail : kRowPlain;
+  float gap = kGap;
+  // A list that nearly fits closes up (tighter gaps, then rows down to a
+  // floor that still holds the type) rather than hide its last row.
+  float const span = area.bottom - area.top;
+  float const n = static_cast<float>(count_);
+  if (n * h + (n - 1) * gap > span) {
+    float const tight = kTightGap;
+    float const floor = detail && style != ChoiceStyle::Setting ? kMinDetail
+                                                                : kMinPlain;
+    float const squeezed = std::floor((span - (n - 1) * tight) / n);
+    if (squeezed >= floor) {
+      h = std::min(h, squeezed);
+      gap = tight;
+    }
+  }
   std::size_t const fit = std::max<std::size_t>(
-      1, static_cast<std::size_t>((area.bottom - area.top + kGap) / (h + kGap)));
+      1, static_cast<std::size_t>((span + gap) / (h + gap)));
   // Scroll only as far as the focused row needs.
   if (first_ + fit > count_) first_ = count_ > fit ? count_ - fit : 0;
   if (focus >= 0 && static_cast<std::size_t>(focus) < count_) {
@@ -104,9 +120,9 @@ void ChoiceList::layout(std::vector<Choice> const& choices, ChoiceStyle style,
             Align::Left, 1);
     }
     rows_.push_back(row);
-    y += h + kGap;
+    y += h + gap;
   }
-  bottom_ = y - kGap;
+  bottom_ = y - gap;
 }
 
 Rect ChoiceList::rowBox(std::size_t index) const {
