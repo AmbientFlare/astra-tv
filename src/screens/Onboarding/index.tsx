@@ -9,15 +9,9 @@
  */
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Keyboard, StyleSheet, View} from 'react-native';
-import {
-  useKeplerBackHandler,
-  useTVEventHandler,
-} from '@amazon-devices/react-native-kepler';
 import {AstraOnboarding} from '@astra/home-native';
-import {normalizeKeyEvent} from '../../hooks/useRemoteInput';
 import {getLocale, systemLocale, t} from '../../i18n';
 import type {Locale} from '../../i18n';
-import {audioIdleGate} from '../../services/audioIdleGate';
 import type {JellyfinServerInfo} from '../../services/jellyfin';
 import {defaultServerCapabilities} from '../../services/serverCapabilities';
 import type {ServerCapabilities} from '../../services/serverCapabilities';
@@ -29,13 +23,15 @@ import {encodePalette} from '../PlayerScreen/overlay/paletteCodec';
 import {playerPalette} from '../PlayerScreen/overlay/palette';
 import {advance, dispatchOnboardingKey, entryEffect} from './dispatch';
 import type {OnboardingEffect, OnboardingKey} from './dispatch';
+import {useOnboardingKeys} from './useOnboardingKeys';
 import {encodeOnboarding} from './encode';
 import {KeyboardField} from './KeyboardField';
 import type {KeyboardFieldName} from './KeyboardField';
 import type {OnboardingExtra} from './encode';
 import {initialState} from './flow';
-import type {OnboardingFlow, OnboardingState} from './flow';
+import type {OnboardingFlow, OnboardingPage, OnboardingState} from './flow';
 import {
+  cleartextWarning,
   connectServer,
   discoveryError,
   finishOnboarding,
@@ -44,17 +40,25 @@ import {
   loadLibraries,
   loadStores,
   pollQuickConnectApproval,
+  reuseSavedProfile,
+  savedEntries,
   scanServers,
   signInWithPassword,
   startQuickConnect,
   videoCardNote,
+  withSaved,
 } from './effects';
 
 export interface OnboardingScreenProps {
   flow: OnboardingFlow;
   /** The signed-in profile; required by the `questions` and `serverQuestions` flows. */
   profile?: ServerProfile;
-  /** A new profile was signed in and saved. Onboarding carries on. */
+  /**
+   * Saved profiles, listed first on the `pickServer` server page (automatic
+   * sign-in off, or adding a server). Ignored by the other flows.
+   */
+  savedProfiles?: ServerProfile[];
+  /** A profile was signed in (new, or a saved one reused). Onboarding carries on. */
   onConnected: (profile: ServerProfile) => void;
   /** Every answer is saved; show Home. */
   onFinished: () => void;
@@ -66,20 +70,23 @@ export interface OnboardingScreenProps {
 
 type Field = KeyboardFieldName;
 
+// Where SetupScreen showed its http:// caution: the address and sign-in steps.
+const WARNING_PAGES: OnboardingPage[] = [
+  'address',
+  'signInMethod',
+  'quickConnect',
+  'password',
+];
+
 /** How long "You're all set" stays before Home. */
 export const DONE_HOLD_MS = 1200;
 const RETRY_LOAD_MS = 1500;
-const KEYS: ReadonlyArray<OnboardingKey> = [
-  'up',
-  'down',
-  'left',
-  'right',
-  'select',
-];
 
 export const OnboardingScreen = (props: OnboardingScreenProps) => {
   const {flow, profile} = props;
-  const keplerBackHandler = useKeplerBackHandler();
+  const saved = useRef(
+    flow === 'pickServer' ? savedEntries(props.savedProfiles ?? []) : [],
+  ).current;
   const [state, setState] = useState<OnboardingState | null>(null);
   const [extra, setExtra] = useState<OnboardingExtra>({});
   const [direction, setDirection] = useState(0);
@@ -91,8 +98,6 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
   latest.current = props;
   const stateRef = useRef<OnboardingState | null>(null);
   const extraRef = useRef<OnboardingExtra>({});
-  const typingRef = useRef<Field | null>(null);
-  typingRef.current = typing;
   const mounted = useRef(true);
   const pageToken = useRef(0);
   const scanId = useRef(0);
@@ -136,6 +141,7 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
       busy.current = false;
       setDirection(next.history.length >= prev.history.length ? 1 : -1);
       patchExtra({busy: undefined, error: undefined, searching: false});
+      if (!WARNING_PAGES.includes(next.page)) patchExtra({warning: undefined});
     }
     update(next);
     if (effect) run(effect);
@@ -144,10 +150,10 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
     if ((!prev || moved) && next.page === 'libraries') loadLibrariesOnce();
   };
 
-  const moveOn = () => {
+  const moveOn = (after?: OnboardingPage) => {
     const current = stateRef.current;
     if (!current) return;
-    const result = advance(current);
+    const result = advance(current, after);
     commit(result.state, result.effect);
   };
 
@@ -160,15 +166,33 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
     patchExtra({error, quickConnectCode: undefined});
   };
 
-  const signedIn = (signed: ServerProfile, alive: () => boolean) => {
+  const signedIn = (
+    signed: ServerProfile,
+    alive: () => boolean,
+    after?: OnboardingPage,
+  ) => {
     session.current.profile = signed;
     credentials.current.password = '';
     if (!mounted.current) return;
     latest.current.onConnected(signed);
     if (alive()) {
-      patchExtra({busy: undefined, password: undefined});
-      moveOn();
+      patchExtra({busy: undefined, password: undefined, warning: undefined});
+      moveOn(after);
     }
+  };
+
+  /** The chosen server's own answers, so a server added again shows them. */
+  const takeServer = (serverUrl: string, capabilities: ServerCapabilities) => {
+    session.current.capabilities = capabilities;
+    const current = stateRef.current!;
+    update({
+      ...current,
+      serverUrl,
+      serverSetupDone: capabilities.serverSetupDone,
+      videoTranscode:
+        capabilities.videoTranscode === 'hardware' ? 'hardware' : 'cpu',
+      maxAudioChannels: capabilities.maxAudioChannels,
+    });
   };
 
   const scan = () => {
@@ -176,9 +200,10 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
     const id = ++scanId.current;
     const live = () => alive() && scanId.current === id;
     patchExtra({searching: true, error: undefined});
-    scanServers(live, (servers) => {
+    scanServers(live, (found) => {
       const current = stateRef.current;
       if (!current) return;
+      const servers = withSaved(saved, found);
       // The first server found takes the opening focus; after that, focus
       // stays on the same entry as servers arrive above the actions.
       const untouched = current.servers.length === 0 && current.focus === 0;
@@ -206,29 +231,55 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
         if (!alive()) return;
         busy.current = false;
         session.current.info = info;
-        session.current.capabilities = capabilities;
         patchExtra({
           busy: undefined,
           serverName: info.name,
           quickConnectEnabled,
           videoCardNote: videoCardNote(capabilities, info.name),
+          warning: cleartextWarning(info.baseUrl),
         });
-        const current = stateRef.current!;
-        // This server's own answers, so a server added again shows them.
-        update({
-          ...current,
-          serverUrl: info.baseUrl,
-          serverSetupDone: capabilities.serverSetupDone,
-          videoTranscode:
-            capabilities.videoTranscode === 'hardware' ? 'hardware' : 'cpu',
-          maxAudioChannels: capabilities.maxAudioChannels,
-        });
+        takeServer(info.baseUrl, capabilities);
         moveOn();
       })
       .catch((error: Error) => {
         if (!alive()) return;
         busy.current = false;
         patchExtra({busy: undefined, error: error.message});
+      });
+  };
+
+  /**
+   * A saved profile, as the profile switcher has always done it: one that
+   * still holds its sign-in goes straight on; a signed-out one connects and
+   * signs in again, with its user name filled in.
+   */
+  const reuseSaved = (id: string) => {
+    const chosen = latest.current.savedProfiles?.find((p) => p.id === id);
+    if (!chosen || busy.current) return;
+    if (!chosen.accessToken) {
+      credentials.current.username = chosen.username ?? '';
+      patchExtra({username: chosen.username});
+      return connect(chosen.serverUrl);
+    }
+    busy.current = true;
+    const alive = pageAlive();
+    patchExtra({busy: t('setup.signingIn'), error: undefined});
+    reuseSavedProfile(chosen)
+      .then((reused) => {
+        if (!alive() || !reused) return;
+        busy.current = false;
+        const {profile: signed, capabilities} = reused;
+        patchExtra({
+          serverName: signed.name,
+          videoCardNote: videoCardNote(capabilities, signed.name),
+        });
+        takeServer(signed.serverUrl, capabilities);
+        signedIn(signed, alive, 'password');
+      })
+      .catch(() => {
+        if (!alive()) return;
+        busy.current = false;
+        patchExtra({busy: undefined, error: t('setup.signInFailed')});
       });
   };
 
@@ -341,6 +392,8 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
         return scan();
       case 'connect':
         return connect(effect.url);
+      case 'useSaved':
+        return reuseSaved(effect.id);
       case 'startQuickConnect':
         return quickConnect();
       case 'openKeyboard':
@@ -384,17 +437,16 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
               videoCardNote: videoCardNote(capabilities, profile.name),
             });
           }
-          commit(
-            initialState(flow, {
-              prefs,
-              playback,
-              capabilities,
-              systemLocale: flow === 'fresh' ? systemLocale() : getLocale(),
-              hiddenLibraries: profile
-                ? hiddenLibrariesFor(prefs, profile.serverUrl)
-                : [],
-            }),
-          );
+          const start = initialState(flow, {
+            prefs,
+            playback,
+            capabilities,
+            systemLocale: flow === 'fresh' ? systemLocale() : getLocale(),
+            hiddenLibraries: profile
+              ? hiddenLibrariesFor(prefs, profile.serverUrl)
+              : [],
+          });
+          commit(saved.length > 0 ? {...start, servers: saved} : start);
         })
         .catch(() => {
           if (mounted.current) timer = setTimeout(load, RETRY_LOAD_MS);
@@ -415,40 +467,11 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
     setTyping(null);
     Keyboard.dismiss();
   };
-  const closeRef = useRef(closeKeyboard);
-  closeRef.current = closeKeyboard;
-
-  const pressRef = useRef(press);
-  pressRef.current = press;
-  useEffect(() => {
-    const subscription = keplerBackHandler.addEventListener(
-      'hardwareBackPress',
-      () => {
-        if (typingRef.current) closeRef.current();
-        else pressRef.current('back');
-        return true;
-      },
-    );
-    return () => subscription.remove();
-  }, [keplerBackHandler]);
-
-  useTVEventHandler((event) => {
-    if (
-      typingRef.current ||
-      event?.eventKeyAction === 1 ||
-      event?.eventType?.endsWith('_up') ||
-      audioIdleGate.consumeInput()
-    )
-      return;
-    const key = normalizeKeyEvent(event?.eventType?.replace(/_down$/, ''));
-    if (key && (KEYS as ReadonlyArray<string>).includes(key)) {
-      pressRef.current(key as OnboardingKey);
-    }
-  });
+  useOnboardingKeys(press, typing !== null, closeKeyboard);
 
   const onType = (text: string) => {
     if (typing === 'address') {
-      patchExtra({address: text});
+      patchExtra({address: text, warning: cleartextWarning(text)});
       const current = stateRef.current;
       if (current) update({...current, serverUrl: text.trim()});
     } else if (typing === 'username') {

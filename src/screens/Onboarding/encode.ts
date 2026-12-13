@@ -68,6 +68,8 @@ export interface OnboardingExtra {
   busy?: string;
   /** The last failure on this page. Wins over `busy`. */
   error?: string;
+  /** A caution, such as an http:// server; shown when nothing else is. */
+  warning?: string;
   /** Video card page: what Astra measured on this server. */
   videoCardNote?: string;
 }
@@ -210,7 +212,9 @@ const pageRecords = (
         choice(
           server.name,
           server.address,
-          server.via === 'tailnet'
+          server.via === 'saved'
+            ? t('onboarding.viaSaved')
+            : server.via === 'tailnet'
             ? t('onboarding.viaTailnet')
             : t('onboarding.viaNetwork'),
         ),
@@ -259,6 +263,8 @@ const pageRecords = (
         text(t('setup.codeStep1')),
         text(t('setup.codeStep2')),
         text(t('setup.codeStep3')),
+        // The waiting line holds the status row, so a caution goes beside.
+        ...(x.warning ? [text(x.warning)] : []),
         ...statusLines({busy: t('setup.waitingApproval'), ...x}),
       ];
     case 'password':
@@ -390,6 +396,7 @@ const pageRecords = (
 function statusLines(x: OnboardingExtra): string[] {
   if (x.error) return [status(x.error, 'error')];
   if (x.busy) return [status(x.busy, 'busy')];
+  if (x.warning) return [status(x.warning, 'info')];
   return [];
 }
 

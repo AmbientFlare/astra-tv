@@ -24,6 +24,7 @@ import type {
   JellyfinServerInfo,
 } from '../../services/jellyfin';
 import {getLocalSubnetPrefixes} from '../../services/network';
+import {cleartextMediaMessage, isCleartextUrl} from '../../services/serverUrl';
 import {markOnboardingDone} from '../../services/onboarding';
 import {
   getServerCapabilities,
@@ -137,6 +138,63 @@ export const scanServers = async (
       : Promise.resolve(),
   ]);
 };
+
+/**
+ * Saved profiles as server-page entries, listed first (automatic sign-in off,
+ * or adding a server). Each user on a server is its own entry.
+ */
+export const savedEntries = (profiles: ServerProfile[]): DiscoveredServer[] =>
+  [...profiles]
+    .sort((a, b) => b.lastUsed - a.lastUsed)
+    .map((profile) => ({
+      id: profile.id,
+      name: profile.username
+        ? `${profile.name} · ${profile.username}`
+        : profile.name,
+      address: profile.serverUrl,
+      via: 'saved' as const,
+    }));
+
+/** Saved entries first; a found server that is one of them is left out. */
+export const withSaved = (
+  saved: DiscoveredServer[],
+  found: DiscoveredServer[],
+): DiscoveredServer[] => {
+  const addresses = new Set(saved.map((s) => serverCapabilityKey(s.address)));
+  return [
+    ...saved,
+    ...found.filter(
+      (server) =>
+        !addresses.has(serverCapabilityKey(server.address)) &&
+        !saved.some((s) => s.id.startsWith(`${server.id}:`)),
+    ),
+  ];
+};
+
+/**
+ * Picks a saved profile the way the profile switcher always has: one that
+ * still holds its sign-in is used as it is, marked as just used. Its
+ * capability record is local, so no network is needed. A signed-out one
+ * returns null and goes through sign-in.
+ */
+export const reuseSavedProfile = async (
+  profile: ServerProfile,
+): Promise<{
+  profile: ServerProfile;
+  capabilities: ServerCapabilities;
+} | null> => {
+  if (!profile.accessToken) return null;
+  const next = {...profile, lastUsed: Date.now()};
+  await upsertServerProfile(next);
+  const capabilities = await getServerCapabilities(
+    serverCapabilityKey(next.serverUrl),
+  );
+  return {profile: next, capabilities};
+};
+
+/** SetupScreen's http:// caution, or undefined. */
+export const cleartextWarning = (url: string | undefined) =>
+  isCleartextUrl(url) ? cleartextMediaMessage() : undefined;
 
 export const discoveryError = (error: unknown) =>
   message(error, t('setup.discoveryFailed'));
@@ -346,7 +404,7 @@ const personal = (flow: OnboardingState['flow']) =>
 
 /**
  * Writes every answer once, to the stores Settings reads, then sets the
- * onboarding marker (except for a server's own questions). Playback first:
+ * onboarding marker (`fresh` and `questions` only). Playback first:
  * its first read migrates from user prefs when it has never been written.
  */
 export const finishOnboarding = async ({
@@ -416,5 +474,7 @@ export const finishOnboarding = async ({
     });
   }
 
-  if (s.flow !== 'serverQuestions') await markOnboardingDone();
+  // Only the flows that ask the personal questions set the marker; after
+  // the others the app decides again, so an upgrader still gets them.
+  if (asksPersonal) await markOnboardingDone();
 };

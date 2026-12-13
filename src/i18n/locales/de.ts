@@ -931,6 +931,7 @@ export const de: Messages = {
   'onboarding.serverBody': 'Gefundene Server erscheinen hier.',
   'onboarding.viaNetwork': 'Netzwerk',
   'onboarding.viaTailnet': 'Tailscale',
+  'onboarding.viaSaved': 'Gespeichert',
   'onboarding.typeAddress': 'Adresse eingeben',
   'onboarding.quickConnectOff':
     'Quick Connect ist auf diesem Server ausgeschaltet.',

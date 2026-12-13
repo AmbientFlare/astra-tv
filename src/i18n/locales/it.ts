@@ -927,6 +927,7 @@ export const it: Messages = {
     'I server compaiono qui man mano che vengono trovati.',
   'onboarding.viaNetwork': 'Rete',
   'onboarding.viaTailnet': 'Tailscale',
+  'onboarding.viaSaved': 'Salvato',
   'onboarding.typeAddress': 'Digita un indirizzo',
   'onboarding.quickConnectOff': 'Quick Connect è disattivato su questo server.',
   'onboarding.videoCardTitle':

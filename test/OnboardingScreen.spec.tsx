@@ -154,6 +154,10 @@ beforeEach(async () => {
     },
     exitApp: jest.fn(),
   }));
+  // Earlier tests may have joined the tailnet.
+  jest.mocked(tailnetAvailable).mockReturnValue(false);
+  jest.mocked(tailnetStatus).mockReturnValue(null);
+  jest.mocked(findTailnetServers).mockResolvedValue([]);
   jest.mocked(discoverServers).mockResolvedValue([SERVER]);
   jest.mocked(connect).mockResolvedValue(INFO);
   jest.mocked(isQuickConnectEnabled).mockResolvedValue(true);
@@ -504,6 +508,111 @@ describe('OnboardingScreen', () => {
         ['Scan again', ''],
       ]),
     );
+  });
+
+  const SAVED = {...PROFILE, lastUsed: 5};
+  const choices = (screen: Screen) =>
+    records(screen).filter((r) => r[0] === 'choice');
+
+  it('lists saved profiles first and reuses a saved sign-in', async () => {
+    const other = {
+      ...PROFILE,
+      id: 'server-9:user-2',
+      name: 'Old Box',
+      serverUrl: 'http://192.168.1.99:8096',
+      username: 'kid',
+      lastUsed: 2,
+    };
+    const {screen, onConnected} = renderFlow('pickServer', {
+      savedProfiles: [other, SAVED],
+    });
+    await onPage(screen, 'server');
+    await waitFor(() => expect(discoverServers).toHaveBeenCalled());
+    // The found Den Server is the saved one, so it is not listed twice.
+    await waitFor(() =>
+      expect(choices(screen).map((r) => [r[1], r[2], r[3]])).toEqual([
+        ['Den Server · viewer', PROFILE.serverUrl, 'Saved'],
+        ['Old Box · kid', 'http://192.168.1.99:8096', 'Saved'],
+        ['Type an address', expect.any(String), ''],
+        ['Scan again', '', ''],
+      ]),
+    );
+    expect(props(screen).focus).toBe(0);
+    await press(screen, 'select');
+    await onPage(screen, 'videoCard');
+    expect(connect).not.toHaveBeenCalled();
+    expect(authenticate).not.toHaveBeenCalled();
+    expect(onConnected).toHaveBeenCalledWith(
+      expect.objectContaining({id: PROFILE.id, accessToken: 'token-1'}),
+    );
+    expect(onConnected.mock.calls[0][0].lastUsed).toBeGreaterThan(5);
+    expect(writesTo(PROFILES)).toHaveLength(1);
+    await back();
+    await onPage(screen, 'server');
+  });
+
+  it('signs a signed-out saved profile in again on its server', async () => {
+    const {screen} = renderFlow('pickServer', {
+      savedProfiles: [{...SAVED, accessToken: ''}],
+    });
+    await onPage(screen, 'server');
+    await press(screen, 'select');
+    await onPage(screen, 'signInMethod');
+    expect(connect).toHaveBeenCalledWith(PROFILE.serverUrl);
+    await press(screen, 'down');
+    await press(screen, 'select');
+    await onPage(screen, 'password');
+    expect(records(screen)[1][2]).toBe('viewer');
+  });
+
+  it('never sets the onboarding marker after picking a server', async () => {
+    await storage.setItem(
+      CAPABILITIES,
+      JSON.stringify({version: 1, servers: {[KEY]: {serverSetupDone: true}}}),
+    );
+    const {screen, onFinished} = renderFlow('pickServer', {
+      savedProfiles: [SAVED],
+    });
+    await onPage(screen, 'server');
+    await press(screen, 'select');
+    await waitFor(() => expect(onFinished).toHaveBeenCalledTimes(1));
+    expect(writesTo(ONBOARDING_KEY)).toHaveLength(0);
+  });
+
+  it('keeps the http:// caution on the address and sign-in pages', async () => {
+    const caution =
+      'Playback from an unencrypted (http://) server may not be supported on this device. If your server also has an https:// address, try adding it that way.';
+    jest.mocked(discoverServers).mockResolvedValue([]);
+    jest
+      .mocked(initiateQuickConnect)
+      .mockResolvedValue({code: '111222', secret: 'secret-2'});
+    jest.mocked(pollQuickConnect).mockResolvedValue(false);
+    const {screen} = renderFlow('pickServer');
+    await onPage(screen, 'server');
+    await press(screen, 'select');
+    await onPage(screen, 'address');
+    await press(screen, 'select');
+    await type(screen, 'address', 'http://192.168.1.20:8096');
+    expect(statusLine(screen)?.slice(2)).toEqual([caution, 'info']);
+    await press(screen, 'down');
+    await press(screen, 'select');
+    await onPage(screen, 'signInMethod');
+    expect(statusLine(screen)?.slice(2)).toEqual([caution, 'info']);
+    await press(screen, 'select');
+    await onPage(screen, 'quickConnect');
+    await waitFor(() =>
+      expect(
+        records(screen).some(
+          (r) => r[0] === 'side' && r[1] === 'text' && r[2] === caution,
+        ),
+      ).toBe(true),
+    );
+    await back();
+    await onPage(screen, 'signInMethod');
+    await press(screen, 'down');
+    await press(screen, 'select');
+    await onPage(screen, 'password');
+    expect(statusLine(screen)?.slice(2)).toEqual([caution, 'info']);
   });
 
   it('asks to exit on Back from the first page', async () => {

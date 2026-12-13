@@ -924,6 +924,7 @@ export const es: Messages = {
     'Los servidores aparecen aquí a medida que se encuentran.',
   'onboarding.viaNetwork': 'Red',
   'onboarding.viaTailnet': 'Tailscale',
+  'onboarding.viaSaved': 'Guardado',
   'onboarding.typeAddress': 'Escribir una dirección',
   'onboarding.quickConnectOff':
     'Este servidor tiene Quick Connect desactivado.',

@@ -13,6 +13,8 @@
  * - Field pages (address, password): Up and Down move between the fields and
  *   the button; Left and Right do nothing. Select on a field opens the
  *   keyboard.
+ * On the server page, saved profiles (`via: 'saved'`) sit first in `servers`;
+ * Select on one emits `useSaved` instead of `connect`.
  * Select confirms and advances. Back pops the history stack (answers kept)
  * and, with nothing left to pop, asks to exit.
  */
@@ -46,6 +48,8 @@ export type OnboardingEffect =
   | {kind: 'setLocale'; locale: Locale}
   | {kind: 'scan'}
   | {kind: 'connect'; url: string}
+  /** A saved profile on the server page: reuse its sign-in. */
+  | {kind: 'useSaved'; id: string}
   | {kind: 'startQuickConnect'}
   | {kind: 'openKeyboard'; field: 'address' | 'username' | 'password'}
   | {kind: 'signIn'}
@@ -143,12 +147,16 @@ const enter = (s: OnboardingState, page: OnboardingPage): OnboardingResult => {
 /**
  * Moves on from the current page: after a successful connect, sign-in or
  * Tailscale join the screen calls this. A server that is already set up
- * finishes straight after sign-in.
+ * finishes straight after sign-in. `after` steps on as if from another page:
+ * a saved sign-in reused on the server page moves on from `'password'`.
  */
-export const advance = (s: OnboardingState): OnboardingResult => {
+export const advance = (
+  s: OnboardingState,
+  after: OnboardingPage = s.page,
+): OnboardingResult => {
   const pages = pagesFor(s.flow);
   // Quick Connect and password pages sit side by side; step past both.
-  const from = s.page === 'quickConnect' ? 'password' : s.page;
+  const from = after === 'quickConnect' ? 'password' : after;
   const at = pages.indexOf(from);
   const next = pages.slice(at + 1).find((p) => !skipped(s, p));
   if (!next) return {state: s, effect: {kind: 'finish'}};
@@ -281,6 +289,12 @@ const select = (s: OnboardingState): OnboardingResult => {
       return {state: s, effect: {kind: 'tailscaleJoin'}};
     case 'server': {
       const found = s.servers[s.focus];
+      if (found?.via === 'saved') {
+        return {
+          state: {...s, serverUrl: found.address},
+          effect: {kind: 'useSaved', id: found.id},
+        };
+      }
       if (found) {
         return {
           state: {...s, serverUrl: found.address},

@@ -934,6 +934,7 @@ export const fr: Messages = {
     'Les serveurs apparaissent ici dès qu’ils sont trouvés.',
   'onboarding.viaNetwork': 'Réseau',
   'onboarding.viaTailnet': 'Tailscale',
+  'onboarding.viaSaved': 'Enregistré',
   'onboarding.typeAddress': 'Saisir une adresse',
   'onboarding.quickConnectOff': 'Quick Connect est désactivé sur ce serveur.',
   'onboarding.videoCardTitle':

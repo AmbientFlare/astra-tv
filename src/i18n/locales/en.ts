@@ -906,6 +906,7 @@ export const en = {
   'onboarding.serverBody': 'Servers appear here as they are found.',
   'onboarding.viaNetwork': 'Network',
   'onboarding.viaTailnet': 'Tailscale',
+  'onboarding.viaSaved': 'Saved',
   'onboarding.typeAddress': 'Type an address',
   'onboarding.quickConnectOff': 'This server has Quick Connect turned off.',
   'onboarding.videoCardTitle':

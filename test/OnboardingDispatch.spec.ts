@@ -172,6 +172,41 @@ describe('dispatchOnboardingKey', () => {
     expect(advance(s).state.page).toBe('signInMethod');
   });
 
+  it('server page reuses a saved profile listed above found servers', () => {
+    let s = start('pickServer');
+    s = {
+      ...s,
+      servers: [
+        {
+          id: 'srv:u1',
+          name: 'A · viewer',
+          address: 'http://a:8096',
+          via: 'saved',
+        },
+        {id: 'b', name: 'B', address: 'http://b:8096', via: 'lan'},
+      ],
+    };
+    const r = dispatchOnboardingKey(s, 'select');
+    expect(r.effect).toEqual({kind: 'useSaved', id: 'srv:u1'});
+    expect(r.state.serverUrl).toBe('http://a:8096');
+    expect(r.state.page).toBe('server');
+    expect(press(s, 'down', 'select').effect).toEqual({
+      kind: 'connect',
+      url: 'http://b:8096',
+    });
+    expect(press(s, 'down', 'down', 'select').state.page).toBe('address');
+  });
+
+  it('advance can step on from the sign-in pages while on the server page', () => {
+    const s = start('pickServer');
+    const r = advance(s, 'password');
+    expect(r.state.page).toBe('videoCard');
+    expect(r.state.history).toEqual(['server']);
+    expect(advance({...s, serverSetupDone: true}, 'password').effect).toEqual({
+      kind: 'finish',
+    });
+  });
+
   it('password page opens keyboards and signs in; set-up server finishes', () => {
     let s = start('pickServer', {serverSetupDone: true});
     s = {...s, page: 'signInMethod', focus: 1};

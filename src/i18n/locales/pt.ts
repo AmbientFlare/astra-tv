@@ -923,6 +923,7 @@ export const pt: Messages = {
     'Os servidores aparecem aqui à medida que são encontrados.',
   'onboarding.viaNetwork': 'Rede',
   'onboarding.viaTailnet': 'Tailscale',
+  'onboarding.viaSaved': 'Guardado',
   'onboarding.typeAddress': 'Escrever um endereço',
   'onboarding.quickConnectOff': 'Este servidor tem o Quick Connect desligado.',
   'onboarding.videoCardTitle':
