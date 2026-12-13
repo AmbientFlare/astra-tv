@@ -1,6 +1,16 @@
 # Implementation Status
 
-Last updated: 2026-12-11
+Last updated: 2026-12-12
+
+## Astra 2.0 Settings
+
+- On 2026-12-12, ARMv7 test build 2026121202 showed both QR codes, the dedication and device information on rail focus alone. Both codes decoded from the physical TV screenshot to the expected support and repository URLs. The test package used a matching About build marker. Release notes remain available through What's New.
+- Native Settings now groups rows with dividers and uses the active accent for the background gradient and focus ring. All 2,272 tests and TypeScript passed. ESLint reported three warnings and no errors on the changed TypeScript files.
+
+- The native two-pane Settings view shows six section summaries, the active rows, a current-server card and a subtitle preview. React Native handles remote navigation, preference writes and the specialized tools.
+- The ARMv7 native library and release package built successfully. TypeScript and all 2,271 tests passed on the player branch base. Changed files passed ESLint with warnings using the React Native plugin directory.
+- On 2026-12-11, physical Fire TV build 2026121133 opened all six sections with simulated remote input. The language picker cancelled without changing the selection, the subtitle preview rendered, and Home Appearance scrolled to the last row. Back returned focus to the section list. Astra stayed visible in the same process.
+- Process PSS was 112,588 kB on entry and 112,282 kB on return to Playback. A matched baseline, media playback and preference writes remain untested on this device. The package build number differs from the About screen’s source build marker.
 
 ## PR review fixes
 

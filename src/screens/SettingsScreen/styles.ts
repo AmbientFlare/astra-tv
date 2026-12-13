@@ -44,13 +44,20 @@ export const styles = StyleSheet.create({
     marginBottom: 6,
     paddingHorizontal: 9,
   },
-  icon: {
-    color: colors.text.accentSoft,
-    fontSize: 15,
-    fontWeight: '800',
+  track: {
+    width: 25,
+    height: 13,
+    borderRadius: 7,
+    backgroundColor: colors.border.control,
+    padding: 2,
     marginRight: 9,
-    textAlign: 'center',
-    width: 19,
+  },
+  trackOn: {alignItems: 'flex-end', backgroundColor: colors.fill.accent},
+  knob: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: colors.text.primary,
   },
   rowCopy: {
     flex: 1,

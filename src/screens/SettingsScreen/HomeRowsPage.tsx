@@ -1,3 +1,4 @@
+import {SwitchMark} from './widgets';
 import React, {useCallback, useEffect, useState} from 'react';
 import {Text} from 'react-native';
 import {useTVEventHandler} from '@amazon-devices/react-native-kepler';
@@ -123,7 +124,7 @@ export const HomeRowsPage = ({
           }
           style={styles.menuRow}
           testID={`home-row-${row.id}`}>
-          <Text style={styles.icon}>{row.visible ? '☑' : '☐'}</Text>
+          <SwitchMark value={row.visible} />
           <Text style={styles.rowText}>{labelFor(row.id)}</Text>
           <Text style={styles.rowValue}>{t('settings.moveHint')}</Text>
         </FocusableItem>
@@ -135,7 +136,7 @@ export const HomeRowsPage = ({
       {collections.map((item) => (
         <MenuRow
           key={item.id}
-          icon={rows.some((row) => row.id === `pin:${item.id}`) ? '☑' : '＋'}
+          checked={rows.some((row) => row.id === `pin:${item.id}`)}
           title={item.name}
           subtitle={item.type}
           onPress={() => saveRows(togglePin(rows, item.id))}

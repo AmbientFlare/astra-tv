@@ -31,6 +31,7 @@ kepler_add_library(${LIB_NAME} SHARED
   kepler/player/AstraPlayerChaptersViewManager.cpp
   kepler/player/AstraPlayerChromeViewManager.cpp
   kepler/player/AstraPlayerOptionsViewManager.cpp
+  kepler/settings/AstraSettingsViewManager.cpp
   kepler/player/AstraPlayerPromptViewManager.cpp
   kepler/player/AstraSeekBarViewManager.cpp
   kepler/player/PlayerDraw.cpp

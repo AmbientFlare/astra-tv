@@ -1,3 +1,4 @@
+import {SwitchMark} from './widgets';
 import React, {useCallback, useEffect, useState} from 'react';
 import {Text} from 'react-native';
 import {useTVEventHandler} from '@amazon-devices/react-native-kepler';
@@ -99,7 +100,7 @@ export const RailLibrariesPage = ({
             }
             style={styles.menuRow}
             testID={`rail-library-${library.id}`}>
-            <Text style={styles.icon}>{hidden ? '☐' : '☑'}</Text>
+            <SwitchMark value={!hidden} />
             <Text style={styles.rowText}>{library.name}</Text>
             <Text style={styles.rowValue}>
               {hidden ? t('settings.hiddenInAstra') : t('settings.moveHint')}

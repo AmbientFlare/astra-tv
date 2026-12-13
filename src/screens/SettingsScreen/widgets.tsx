@@ -2,7 +2,6 @@ import React from 'react';
 import {ScrollView, Text, View} from 'react-native';
 import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {FocusableItem} from '../../components/FocusableItem';
-import {PreferenceRadioGroup} from '../../components/PreferenceRadioGroup';
 import {t} from '../../i18n';
 import {styles} from './styles';
 
@@ -32,25 +31,36 @@ export const Page = ({
   </ScrollView>
 );
 
+export const SwitchMark = ({value}: {value: boolean}) => (
+  <View
+    accessibilityLabel={t(value ? 'settings.on' : 'settings.off')}
+    style={[styles.track, value && styles.trackOn]}>
+    <View style={styles.knob} />
+  </View>
+);
+
 export const MenuRow = ({
-  icon,
+  checked,
+  danger,
   onPress,
   preferred,
   subtitle,
   title,
 }: {
-  icon: string;
+  checked?: boolean;
+  danger?: boolean;
   onPress?: () => void;
   preferred?: boolean;
   subtitle?: string;
   title: string;
 }) => (
   <FocusableItem
+    focus={danger ? 'danger' : undefined}
     hasTVPreferredFocus={preferred}
     onPress={onPress}
     style={styles.menuRow}
     testID={`settings-${title}`}>
-    <Text style={styles.icon}>{icon}</Text>
+    {checked !== undefined ? <SwitchMark value={checked} /> : null}
     <View style={styles.rowCopy}>
       <Text style={styles.rowText}>{title}</Text>
       {subtitle ? <Text style={styles.rowValue}>{subtitle}</Text> : null}
@@ -58,9 +68,9 @@ export const MenuRow = ({
   </FocusableItem>
 );
 
-export const DangerRow = (
-  props: Omit<Parameters<typeof MenuRow>[0], 'icon'>,
-) => <MenuRow {...props} icon="!" />;
+export const DangerRow = (props: Parameters<typeof MenuRow>[0]) => (
+  <MenuRow {...props} danger />
+);
 
 export const ToggleRow = ({
   onToggle,
@@ -77,34 +87,12 @@ export const ToggleRow = ({
     onPress={onToggle}
     style={styles.menuRow}
     testID={`settings-toggle-${title}`}>
-    <Text style={styles.icon}>{value ? '☑' : '☐'}</Text>
+    <SwitchMark value={value} />
     <View style={styles.rowCopy}>
       <Text style={styles.rowText}>{title}</Text>
       {subtitle ? <Text style={styles.rowValue}>{subtitle}</Text> : null}
     </View>
   </FocusableItem>
-);
-
-export const RadioPage = <Value extends string | number>({
-  onBack,
-  onSelect,
-  options,
-  selectedValue,
-  title,
-}: {
-  onBack?: () => void;
-  onSelect: (value: Value) => void;
-  options: Array<{label: string; value: Value}>;
-  selectedValue: Value;
-  title: string;
-}) => (
-  <Page title={title} onBack={onBack}>
-    <PreferenceRadioGroup
-      options={options}
-      selectedValue={selectedValue}
-      onSelect={onSelect}
-    />
-  </Page>
 );
 
 export const ConfirmDialog = ({

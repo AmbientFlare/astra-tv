@@ -136,7 +136,6 @@ export const SyncPlayPage = ({
             ) : null}
           </View>
           <MenuRow
-            icon="×"
             preferred={true}
             title={t('syncPlay.leave')}
             subtitle={t('syncPlay.leaveHint')}
@@ -147,7 +146,6 @@ export const SyncPlayPage = ({
         <>
           {groups?.map((candidate, index) => (
             <MenuRow
-              icon="◈"
               key={candidate.GroupId}
               preferred={index === 0}
               title={candidate.GroupName}
@@ -161,7 +159,6 @@ export const SyncPlayPage = ({
           ))}
           {access === 'CreateAndJoinGroups' ? (
             <MenuRow
-              icon="+"
               preferred={!groups?.length}
               title={t('syncPlay.startGroup')}
               subtitle={t('syncPlay.othersCanJoin', {name: groupName})}
@@ -169,7 +166,6 @@ export const SyncPlayPage = ({
             />
           ) : null}
           <MenuRow
-            icon="↻"
             preferred={!groups?.length && access !== 'CreateAndJoinGroups'}
             title={t('syncPlay.lookAgain')}
             subtitle={t('syncPlay.lookAgainHint')}

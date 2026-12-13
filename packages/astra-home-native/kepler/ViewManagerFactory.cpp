@@ -12,6 +12,7 @@
 #include "press/AstraPressTargetViewManager.h"
 #include "rail/AstraRailViewManager.h"
 #include "stage/AstraStageViewManager.h"
+#include "settings/AstraSettingsViewManager.h"
 
 #include <apmf/component.h>
 #include <apmf/iface/com/amazon/apmf/InvalidArgumentError.h>
@@ -70,6 +71,9 @@ apmf::Ptr<IViewManager> ViewManagerFactory::makeViewManager(
   if (name == "AstraPlayerOptions") {
     return apmf::Ptr<AstraPlayerOptionsViewManager>::Make(viewModule,
                                                           graphicsModule);
+  }
+  if (name == "AstraSettings") {
+    return apmf::Ptr<AstraSettingsViewManager>::Make(viewModule, graphicsModule);
   }
   if (name == "AstraPlayerPrompt") {
     return apmf::Ptr<AstraPlayerPromptViewManager>::Make(viewModule,
