@@ -1,0 +1,179 @@
+import {
+  dispatchOnboardingKey,
+  advance,
+} from '../src/screens/Onboarding/dispatch';
+import {initialState, pagesFor} from '../src/screens/Onboarding/flow';
+import type {OnboardingState} from '../src/screens/Onboarding/flow';
+import {defaultUserPreferences} from '../src/services/storage';
+import {defaultServerCapabilities} from '../src/services/serverCapabilities/defaults';
+
+const start = (
+  flow: Parameters<typeof initialState>[0],
+  caps: Partial<typeof defaultServerCapabilities> = {},
+  prefs: Partial<typeof defaultUserPreferences> = {},
+): OnboardingState =>
+  initialState(flow, {
+    prefs: {...defaultUserPreferences, ...prefs},
+    capabilities: {...defaultServerCapabilities, ...caps},
+    systemLocale: 'en',
+    hiddenLibraries: [],
+  });
+
+const press = (
+  s: OnboardingState,
+  ...keys: Parameters<typeof dispatchOnboardingKey>[1][]
+) =>
+  keys.reduce((r, k) => dispatchOnboardingKey(r.state, k), {
+    state: s,
+  } as ReturnType<typeof dispatchOnboardingKey>);
+
+describe('pagesFor', () => {
+  it('lists pages per flow', () => {
+    expect(pagesFor('fresh')[0]).toBe('welcome');
+    expect(pagesFor('fresh')).toContain('tailscaleSignIn');
+    expect(pagesFor('questions')).toEqual([
+      'videoCard',
+      'sound',
+      'subtitles',
+      'subtitleLook',
+      'audioLanguage',
+      'accent',
+      'watching',
+      'libraries',
+      'done',
+    ]);
+    expect(pagesFor('serverQuestions')).toEqual([
+      'videoCard',
+      'sound',
+      'libraries',
+      'done',
+    ]);
+    expect(pagesFor('pickServer').slice(0, 5)).toEqual([
+      'server',
+      'address',
+      'signInMethod',
+      'quickConnect',
+      'password',
+    ]);
+  });
+});
+
+describe('initialState', () => {
+  it('defaults video card to No and preselects Yes for stored hardware', () => {
+    expect(start('questions').videoTranscode).toBe('cpu');
+    const hw = start('questions', {videoTranscode: 'hardware'});
+    expect(hw.videoTranscode).toBe('hardware');
+    expect(hw.focus).toBe(0);
+  });
+  it('preselects No for unable', () => {
+    const s = start('questions', {videoTranscode: 'unable'});
+    expect(s.videoTranscode).toBe('cpu');
+    expect(s.focus).toBe(1);
+  });
+  it('preselects stored values', () => {
+    const s = start(
+      'questions',
+      {maxAudioChannels: 6},
+      {subtitleColor: 'yellow', accentColor: 'amber'},
+    );
+    expect(s.maxAudioChannels).toBe(6);
+    expect(s.subtitleColor).toBe('yellow');
+    expect(s.accentColor).toBe('amber');
+  });
+});
+
+describe('dispatchOnboardingKey', () => {
+  it('language down and select emit setLocale', () => {
+    let r = press(start('fresh'), 'select'); // welcome -> language
+    expect(r.state.page).toBe('language');
+    r = dispatchOnboardingKey(r.state, 'down');
+    expect(r.effect).toEqual({kind: 'setLocale', locale: r.state.locale});
+    expect(r.state.locale).not.toBe('en');
+    const sel = dispatchOnboardingKey(r.state, 'select');
+    expect(sel.effect).toEqual({kind: 'setLocale', locale: r.state.locale});
+    expect(sel.state.page).toBe('tailscale');
+  });
+
+  it('tailscale defaults to No and No skips sign-in', () => {
+    const s = press(start('fresh'), 'select', 'select').state;
+    expect(s.page).toBe('tailscale');
+    expect(s.focus).toBe(1);
+    expect(s.useTailscale).toBe(false);
+    expect(dispatchOnboardingKey(s, 'select').state.page).toBe('server');
+    const yes = press(s, 'up', 'select');
+    expect(yes.state.page).toBe('tailscaleSignIn');
+  });
+
+  it('Back from sound returns to videoCard keeping the answer', () => {
+    let r = press(start('questions'), 'up'); // Yes
+    expect(r.state.videoTranscode).toBe('hardware');
+    r = dispatchOnboardingKey(r.state, 'select');
+    expect(r.state.page).toBe('sound');
+    r = dispatchOnboardingKey(r.state, 'back');
+    expect(r.state.page).toBe('videoCard');
+    expect(r.state.videoTranscode).toBe('hardware');
+  });
+
+  it('Back on the first page asks to exit', () => {
+    expect(dispatchOnboardingKey(start('fresh'), 'back').effect).toEqual({
+      kind: 'exitPrompt',
+    });
+  });
+
+  it('accent focus changes the accent live', () => {
+    const s = press(
+      start('questions'),
+      'select',
+      'select',
+      'select',
+      'select',
+      'select',
+    ).state;
+    expect(s.page).toBe('accent');
+    const r = dispatchOnboardingKey(s, 'down');
+    expect(r.state.accentColor).toBe('emerald');
+    expect(r.effect).toEqual({kind: 'preview'});
+  });
+
+  it('server page connects to a found server and offers address and rescan', () => {
+    let s = start('pickServer');
+    s = {...s, servers: [{id: 'a', name: 'A', address: 'http://a:8096'}]};
+    expect(dispatchOnboardingKey(s, 'select').effect).toEqual({
+      kind: 'connect',
+      url: 'http://a:8096',
+    });
+    expect(press(s, 'down', 'select').state.page).toBe('address');
+    expect(press(s, 'down', 'down', 'select').effect).toEqual({kind: 'scan'});
+    expect(advance(s).state.page).toBe('signInMethod');
+  });
+
+  it('password page opens keyboards and signs in; set-up server finishes', () => {
+    let s = start('pickServer', {serverSetupDone: true});
+    s = {...s, page: 'signInMethod', focus: 1};
+    s = dispatchOnboardingKey(s, 'select').state;
+    expect(s.page).toBe('password');
+    expect(dispatchOnboardingKey(s, 'select').effect).toEqual({
+      kind: 'openKeyboard',
+      field: 'username',
+    });
+    expect(press(s, 'down', 'down', 'select').effect).toEqual({kind: 'signIn'});
+    expect(advance(s).effect).toEqual({kind: 'finish'});
+    const open = {...s, serverSetupDone: false};
+    expect(advance(open).state.page).toBe('videoCard');
+  });
+
+  it('libraries toggle and Done finishes', () => {
+    let s = start('serverQuestions');
+    s = {
+      ...s,
+      page: 'libraries',
+      focus: 0,
+      libraries: [{id: 'm', name: 'Movies', type: 'movies'}],
+    };
+    s = dispatchOnboardingKey(s, 'select').state;
+    expect(s.homeHiddenLibraries).toEqual(['m']);
+    const r = press(s, 'down', 'select');
+    expect(r.state.page).toBe('done');
+    expect(r.effect).toEqual({kind: 'finish'});
+  });
+});
