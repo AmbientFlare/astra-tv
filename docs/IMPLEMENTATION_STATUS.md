@@ -1,6 +1,77 @@
 # Implementation Status
 
-Last updated: 2026-12-12
+Last updated: 2026-12-13
+
+## Astra 2.0 integration checkpoint
+
+Start remaining 2.0 work from `integration/2.0`. The integrated application source is
+`cbd90a51ccf26051f57e453a04921c5dda763e4f`. Stable `main` stayed at
+`1fa92214847c07dca6c57b049a7b0495ea976226`. No release or device deployment was made.
+Onboarding requirements and implementation are pending.
+
+| PR | Audited head before integration | Merge on integration/2.0 |
+| --- | --- | --- |
+| #93 Native Home foundation | 461caaef60462d81c0d15e728d4f87221a14e185 | 1d3fcf60be0b6d936130cb0c90151dbc9ccf830a |
+| #94 Home and navigation | 069df35c0b550d99ebe34154c2edc1e4f89971e1 | e86de86987598368e9f8d994fea2b2b9a98b80fa |
+| #96 Pages, libraries and shuffle (tvtest/1210) | 78d458335f273e17441b3c4c65aa6850d6cd35b4 | 9b220630cee5dc827bdfd46035a24724ef4aa22c |
+| #97 Native player | debf54125e2be8b71fbbc05d85f0f4f55fbff416 | 6aa3b250bfa482597695e68635720e7c34f6e3d6 |
+| #98 Settings | 5f710caee4aac00e32daf4769a39d99e612a5211 | cbd90a51ccf26051f57e453a04921c5dda763e4f |
+
+Each PR was retargeted in order. GitHub's changed paths matched the local
+three-dot diffs (132, 105, 283, 110 and 39 files). Each merge preserved both
+parents and produced the source branch's tree. The original branches remain.
+
+Settings had four commits since the common ancestor and lacked 22 Player commits.
+Merge `9f4bd594e16419b24fd08b363bb44fb9708cc50d` brought Player into Settings.
+The only conflict was the shared ARMv7 library. Rebuilding from combined source
+preserved both sets of controls. Reviewed automatic merges kept the Player
+drawing helpers and rail icons, play-order routing and profile switching, and
+Settings labels alongside film autoplay wording in all six locales. The sync
+retained Player's storage, appearance migration and networking code unchanged.
+
+### Structural checks
+
+- TypeScript passed after the normal telemetry input generation step. No operator
+  configuration was used. Direct dependencies resolved and the conflict scan passed.
+- Targeted Jest passed 87 tests in seven suites. Full Jest passed
+  all 2,361 tests across 244 suites and one snapshot.
+- Vega SDK 2.0.15159 built the shared ARMv7 library and Release application.
+  All 13 view names matched the native factory. The verification package
+  contained a Hermes bundle and four ARMv7 ELF libraries. All three Astra
+  libraries matched Git byte for byte. Package SHA-256 was
+  `d1336ac99e1599e6c381cd30cbde68766b0ad5f1ecadc4d143da851aa2bab302`.
+- The default lint command fails to resolve the Jest environment. Running with
+  React Native's plugin directory and bundled TypeScript parser found the same
+  seven errors as the pre-Settings Player tree in library details, Live TV guide,
+  playback helpers, delivery routing and HDR. Warnings went from 104 to 105,
+  including inline styles in Settings. No new lint errors appeared.
+
+### Open items for stabilization
+
+- **Artwork and focus** — Intermittent blank strips on poster and genre edges
+  remain possible. The separate shadow fix was outside the reviewed stack.
+  Bring its source change forward separately and rebuild against the current
+  native library. Recheck hero transitions, Settings scrolling and Back focus.
+- **Device coverage** — After onboarding, verify clean installation, upgrades
+  with existing servers and saved preferences, authentication, Jellyfin and
+  Tailscale, browsing, search, details, playback, tracks, seeking, overlays,
+  Live TV, recordings, shuffle, autoplay, suspend and resume on physical TVs.
+- **Performance** — Measure startup, focus latency, image memory, long playback
+  and repeated player teardown on constrained devices. No new device measurements
+  were taken for this checkpoint.
+- **Regression suite** — No obsolete tests identified during integration.
+  Classification and stick harness updates remain deferred. Jest reports the
+  existing ts-jest globals deprecation.
+- **Build dependencies** — Keep the tracked ARMv7 module aligned with native
+  changes. Tailnet and user engagement were unchanged from main and use their
+  existing libraries. Tailnet rebuilds require the external Rust archive.
+  Resolve the lint configuration and existing diagnostics before requiring CI.
+
+- **Reproducibility and metadata** — A second clean native compile of the same
+  source produced a different binary (32 bytes larger). The package above was
+  built again with the exact committed library. Internal build metadata reports
+  1.7.1 build 2026121301 via CLI overrides. The manifest default remains 1.7.0
+  and About retains its previous build marker. Align these at release preparation.
 
 ## Astra 2.0 Settings
 
