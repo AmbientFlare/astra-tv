@@ -7,19 +7,17 @@ import {
   RAIL_EXPANDED,
   railCommands,
 } from '@astra/home-native';
-import type {AstraRailHandle} from '@astra/home-native';
-import type {RailItem} from '../src/navigation/railItems';
+import type {AstraRailHandle, RailItemLike} from '@astra/home-native';
 
-const items: RailItem[] = [
+const items: RailItemLike[] = [
   {id: 'profile', label: 'Invented Person', icon: 'profile', group: 'main'},
   {id: 'home', label: 'Home', icon: 'home', group: 'main'},
-  {id: 'lib:1', label: 'Invented\tLibrary', icon: 'movies', group: 'main'},
+  {id: 'libraries', label: 'Libraries', icon: 'libraries', group: 'main'},
   {
-    id: 'tailscale',
-    label: 'Connected',
-    icon: 'tailscale',
-    group: 'bottom',
-    badge: 'ok',
+    id: 'lib:1',
+    label: 'Invented\tLibrary',
+    group: 'main',
+    parent: 'libraries',
   },
   {id: 'settings', label: 'Settings', icon: 'settings', group: 'bottom'},
 ];
@@ -28,6 +26,7 @@ const handlers = () => ({
   onSelect: jest.fn(),
   onExit: jest.fn(),
   onExpandedChange: jest.fn(),
+  onFoldChange: jest.fn(),
 });
 
 const renderRail = (h = handlers(), ref?: React.Ref<AstraRailHandle>) =>
@@ -37,6 +36,8 @@ const renderRail = (h = handlers(), ref?: React.Ref<AstraRailHandle>) =>
       items={items}
       activeId="home"
       accent="#7B61FF"
+      clockText="9:41 PM"
+      foldOpen
       profile={{
         name: 'Invented Person',
         avatarUrl: 'https://x/u/1/Images/Primary',
@@ -49,9 +50,53 @@ describe('AstraRail', () => {
   afterEach(() => jest.restoreAllMocks());
 
   it('is sized to read from across a room', () => {
-    // An 8 dp gap, then a floating 56 dp panel that opens to 220 dp.
+    // Icons 56 dp wide at the edge, an 8 dp gap; the panel opens to 228 dp.
     expect(RAIL_COLLAPSED).toBe(64);
     expect(RAIL_EXPANDED).toBe(228);
+  });
+
+  it("starts a fold-out library at the panel's left edge and wraps a long name to two lines", () => {
+    const fs = jest.requireActual('fs');
+    const path = jest.requireActual('path');
+    const source: string = fs.readFileSync(
+      path.join(
+        __dirname,
+        '../packages/astra-home-native/kepler/rail/AstraRailViewManager.cpp',
+      ),
+      'utf8',
+    );
+    const constant = (name: string) =>
+      Number(source.match(new RegExp(`${name} = ([0-9.]+)f?;`))?.[1]);
+    // Past the highlight's inset, under the icons rather than beside them.
+    expect(constant('kChildX')).toBe(16);
+    expect(constant('kChildLines')).toBe(2);
+    // Rows tall enough for two lines: a long name scrolls the list rather
+    // than shrinking every row down to one line.
+    expect(constant('kTallRow')).toBeGreaterThanOrEqual(
+      constant('kChildLines') * constant('kChildFont') * 1.3,
+    );
+    expect(source).toMatch(/wraps \? kTallRow : kMinRow/);
+  });
+
+  it('draws the clock large, bold and in full white so it reads from the couch', () => {
+    const fs = jest.requireActual('fs');
+    const path = jest.requireActual('path');
+    const source: string = fs.readFileSync(
+      path.join(
+        __dirname,
+        '../packages/astra-home-native/kepler/rail/AstraRailViewManager.cpp',
+      ),
+      'utf8',
+    );
+    const constant = (name: string) =>
+      Number(source.match(new RegExp(`${name} = ([0-9.]+)f?;`))?.[1]);
+    expect(constant('kClockFont')).toBeGreaterThanOrEqual(26);
+    expect(constant('kClockRow')).toBeGreaterThanOrEqual(
+      constant('kClockFont') * 1.3 + 10,
+    );
+    expect(source).toMatch(
+      /text\(s\.clockText, kClockFont \* k, kWhite,\s*width, 1, FontWeight::BOLD\)/,
+    );
   });
 
   it('serialises the items to the native prop in order', () => {
@@ -59,10 +104,13 @@ describe('AstraRail', () => {
     expect(props.items.split('\n')).toEqual([
       'profile\tInvented Person\tprofile\tmain\t',
       'home\tHome\thome\tmain\t',
-      'lib:1\tInvented Library\tmovies\tmain\t',
-      'tailscale\tConnected\ttailscale\tbottom\tok',
+      'libraries\tLibraries\tlibraries\tmain\t',
+      // A child: no icon, and the fold-out it sits under.
+      'lib:1\tInvented Library\t\tmain\tlibraries',
       'settings\tSettings\tsettings\tbottom\t',
     ]);
+    expect(props.clockText).toBe('9:41 PM');
+    expect(props.foldOpen).toBe(true);
     expect(props.activeId).toBe('home');
     expect(props.accent).toBe('#7B61FF');
     expect(props.profileName).toBe('Invented Person');
@@ -96,9 +144,11 @@ describe('AstraRail', () => {
     fireEvent(host, 'onExit', {nativeEvent: {reason: 'right'}});
     fireEvent(host, 'onExit', {nativeEvent: {reason: 'back'}});
     fireEvent(host, 'onExpandedChange', {nativeEvent: {expanded: true}});
+    fireEvent(host, 'onFoldChange', {nativeEvent: {open: false}});
     expect(h.onSelect).toHaveBeenCalledWith('lib:1');
     expect(h.onExit.mock.calls).toEqual([['right'], ['back']]);
     expect(h.onExpandedChange).toHaveBeenCalledWith(true);
+    expect(h.onFoldChange).toHaveBeenCalledWith(false);
   });
 
   it('sends the native focus command from ref.focus()', () => {

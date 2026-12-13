@@ -65,6 +65,8 @@ jest.mock('@amazon-devices/react-native-kepler', () => {
     })),
     useKeplerBackHandler: jest.fn(() => mockKeplerBackHandler),
     useTVEventHandler: jest.fn(),
+    usePreventHideSplashScreen: jest.fn(),
+    useHideSplashScreenCallback: jest.fn(() => () => undefined),
   };
 });
 
@@ -892,17 +894,6 @@ describe('App', () => {
       });
       expect(screen.getByTestId('home-screen')).toBeTruthy();
       expect(getRail().props.activeId).toBe('home');
-    });
-
-    it('opens the saved library on launch in top-bar mode', async () => {
-      jest.mocked(getUserPreferences).mockResolvedValueOnce({
-        ...defaultUserPreferences,
-        navigationLayout: 'top_bar',
-        startupScreen: 'view-1',
-      });
-      const screen = render(<App />);
-      expect(await screen.findByTestId('library-screen')).toBeTruthy();
-      expect(screen.getByTestId('top-tab-lib:view-1')).toBeTruthy();
     });
 
     it.each([['removed'], ['view-1']])(

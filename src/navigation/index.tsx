@@ -21,10 +21,18 @@ import {
 } from '../services/telemetry/playbackStats';
 import {readAppState, writeAppState} from '../services/storage';
 import {nextAutoAdvanceCount} from '../services/episodePlayback';
-import {HomeScreen} from '../screens/HomeScreen';
+import {HomeReadyParts, HomeScreen} from '../screens/HomeScreen';
 import {ItemDetailScreen} from '../screens/ItemDetailScreen';
 import {EpisodeDetailScreen} from '../screens/EpisodeDetailScreen';
 import {LibraryScreen} from '../screens/LibraryScreen';
+import {
+  isLibraryScope,
+  sessionKey,
+  type LibraryFilters,
+  type LibraryInitialSort,
+  type LibraryScope,
+} from '../screens/LibraryScreen/libraryQuery';
+import {favoritesScope, SeeAllTarget} from '../screens/HomeScreen/rowStrip';
 import {SetupScreen} from '../screens/SetupScreen';
 import {LanguagePickerScreen} from '../screens/LanguagePickerScreen';
 import {ServerCapabilitiesScreen} from '../screens/ServerCapabilitiesScreen';
@@ -83,9 +91,10 @@ import {useConnectionLoss} from '../services/network/connection';
 import {accentHex, colors} from '../theme';
 import {resolveStartupScreen} from '../services/storage/appearance';
 import {AppShell} from './AppShell';
-import {buildRailItems} from './railItems';
+import {buildRailItems, hasVisibleMusic} from './railItems';
 import {railIdForRoute, routeForRailItem} from './shellFocus';
-import {useRailTailnet, useShellServerData} from './useShellData';
+import {useShellServerData} from './useShellData';
+import {SplashHoldInput, useSplashHold} from './useSplashHold';
 
 const EXIT_BACK_PRESS_COUNT = 3;
 const EXIT_BACK_PRESS_WINDOW_MS = 2200;
@@ -96,7 +105,13 @@ type LaunchRoute = 'loading' | 'setup';
 
 type RouteEntry =
   | {route: 'home'}
-  | {route: 'library'; library: JellyfinLibrary}
+  | {
+      route: 'library';
+      /** One library, or every visible one at once. */
+      library: JellyfinLibrary | LibraryScope;
+      initialSort?: LibraryInitialSort;
+      initialFilters?: Partial<LibraryFilters>;
+    }
   | {route: 'detail'; item: JellyfinMediaItem}
   | {route: 'episodeDetail'; item: JellyfinMediaItem}
   | {
@@ -121,7 +136,7 @@ type RouteEntry =
       title: string;
     }
   | {route: 'search'}
-  | {route: 'settings'; page?: 'tailscale'}
+  | {route: 'settings'; page?: 'tailscale' | 'syncPlay'}
   | {route: 'addServer'}
   | {route: 'personDetail'; personId: string; personName?: string};
 
@@ -252,17 +267,8 @@ export const RootNavigator = () => {
   }, []);
   const exitBackPressState = useRef({count: 0, lastPressedAt: 0});
   const current = stack[stack.length - 1] ?? {route: 'home'};
-  const inPrimaryRoute =
-    current.route === 'home' ||
-    current.route === 'library' ||
-    current.route === 'search' ||
-    current.route === 'liveTv' ||
-    current.route === 'music';
-  const {libraries, librariesReady, hasLiveTv} = useShellServerData(
-    serverProfile,
-    screenKey,
-  );
-  const tailscale = useRailTailnet(Boolean(serverProfile) && inPrimaryRoute);
+  const {libraries, librariesReady, liveTvReady, hasLiveTv} =
+    useShellServerData(serverProfile, screenKey);
   const profileName = serverProfile?.username || serverProfile?.name || '';
   const locale = getLocale();
   const railItems = useMemo(
@@ -275,16 +281,25 @@ export const RootNavigator = () => {
         hasLiveTv,
         musicVisible:
           preferences.musicEnabled &&
-          libraries.some(({type}) => type === 'music'),
-        tailscale,
+          hasVisibleMusic(libraries, preferences.hiddenRailLibraryIds),
       }),
     // The labels are translated when the item list is built.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [profileName, libraries, preferences, hasLiveTv, tailscale, locale],
+    [profileName, libraries, preferences, hasLiveTv, locale],
   );
   const activeRailId = railIdForRoute(current.route, {
-    libraryId: current.route === 'library' ? current.library.id : undefined,
+    libraryId:
+      current.route === 'library' && !isLibraryScope(current.library)
+        ? current.library.id
+        : undefined,
+    scope:
+      current.route === 'library' &&
+      isLibraryScope(current.library) &&
+      current.initialFilters?.favorites
+        ? 'favorites'
+        : undefined,
     tab: current.route === 'music' ? current.tab : undefined,
+    page: current.route === 'settings' ? current.page : undefined,
   });
   // The player shows its own connection panel, so it can pause first.
   const inPlayer = current.route === 'player';
@@ -360,6 +375,11 @@ export const RootNavigator = () => {
     (item: JellyfinMediaItem) => {
       const target = detailRouteForItem(item);
 
+      if (target === 'musicAlbum') {
+        push({route: 'musicAlbum', albumId: item.id});
+        return;
+      }
+
       if (target === 'library') {
         push({
           route: target,
@@ -371,6 +391,42 @@ export const RootNavigator = () => {
       push({route: target, item});
     },
     [push],
+  );
+
+  // A Home row's See all opens the page the row was cut from.
+  const seeAll = useCallback(
+    (target: SeeAllTarget) => {
+      switch (target.kind) {
+        case 'library': {
+          const library = libraries.find(({id}) => id === target.libraryId);
+          if (library) {
+            push({route: 'library', library, initialSort: target.sort});
+          }
+          break;
+        }
+        case 'scope':
+          push({
+            route: 'library',
+            library: target.scope,
+            initialSort: target.sort,
+            initialFilters: target.filters,
+          });
+          break;
+        case 'item':
+          push({
+            route: 'library',
+            library: {id: target.itemId, name: target.title ?? ''},
+          });
+          break;
+        case 'music':
+          push({route: 'music', tab: target.tab});
+          break;
+        case 'liveTv':
+          push({route: 'liveTv'});
+          break;
+      }
+    },
+    [libraries, push],
   );
 
   const pop = useCallback(
@@ -409,8 +465,18 @@ export const RootNavigator = () => {
           setProfileSwitcherVisible(true);
           break;
         case 'library': {
+          const {params} = destination;
+          if (!('libraryId' in params)) {
+            resetStack({
+              route: 'library',
+              library: favoritesScope(),
+              initialSort: {by: 'name', descending: false},
+              initialFilters: {favorites: true},
+            });
+            break;
+          }
           const library = libraries.find(
-            (entry) => entry.id === destination.params.libraryId,
+            (entry) => entry.id === params.libraryId,
           );
           if (library) {
             resetStack({route: 'library', library});
@@ -422,6 +488,9 @@ export const RootNavigator = () => {
           break;
         case 'settings':
           resetStack({route: 'settings', page: destination.params?.page});
+          break;
+        case 'none':
+          // Libraries opens its fold-out inside the menu.
           break;
         default:
           resetStack({route: destination.name});
@@ -835,7 +904,6 @@ export const RootNavigator = () => {
           (primary && serverProfile ? (
             <>
               <AppShell
-                layout={preferences.navigationLayout}
                 items={railItems}
                 activeId={activeRailId}
                 accent={accentHex(preferences.accentColor)}
@@ -865,16 +933,58 @@ export const RootNavigator = () => {
     </View>
   );
 
+  // The launch splash stays up until the first screen can show complete.
+  const landingNow: SplashHoldInput['landing'] =
+    route === 'loading'
+      ? bootstrapFailed
+        ? 'other'
+        : 'pending'
+      : serverProfile &&
+        current.route === 'home' &&
+        !startupLibrary &&
+        !(capabilities && !capabilities.interviewCompleted)
+      ? 'home'
+      : 'other';
+  const [homeParts, setHomeParts] = useState<HomeReadyParts | null>(null);
+  const [homeMountedAt, setHomeMountedAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (landingNow === 'home' && homeMountedAt === null) {
+      setHomeMountedAt(Date.now());
+    }
+  }, [homeMountedAt, landingNow]);
+  const reportHomeReady = useCallback(
+    (parts: HomeReadyParts) =>
+      setHomeParts((previous) =>
+        previous?.heroReady === parts.heroReady &&
+        previous.rowsReady === parts.rowsReady
+          ? previous
+          : parts,
+      ),
+    [],
+  );
+  useSplashHold({
+    landing: landingNow,
+    menuReady: librariesReady,
+    heroReady: homeParts?.heroReady ?? 'pending',
+    rowsReady: homeParts?.rowsReady ?? false,
+    homeMountedAt,
+  });
+
   const renderHome = () =>
     withExitPrompt(
       <HomeScreen
         serverProfile={serverProfile}
         libraries={libraries}
+        librariesReady={librariesReady}
+        liveTvReady={liveTvReady}
         hasLiveTv={hasLiveTv}
         preferences={preferences}
+        hiddenLibraryIds={preferences.hiddenRailLibraryIds}
         onPlayItem={playItem}
         onOpenItem={openItem}
         onPlayChannel={playChannel}
+        onSeeAll={seeAll}
+        onReady={reportHomeReady}
         registerBack={registerHomeBack}
       />,
       true,
@@ -961,10 +1071,22 @@ export const RootNavigator = () => {
         // A different library is a different browse session: remounting is
         // what lets LibraryScreen restore its own saved scroll and focus for
         // the library being opened instead of inheriting the last one's.
-        key={current.library.id}
-        libraryId={current.library.id}
-        libraryName={current.library.name}
-        libraryType={current.library.type}
+        key={
+          isLibraryScope(current.library)
+            ? sessionKey(undefined, current.library)
+            : current.library.id
+        }
+        {...(isLibraryScope(current.library)
+          ? {scope: current.library}
+          : {
+              libraryId: current.library.id,
+              libraryName: current.library.name,
+              libraryType: current.library.type,
+            })}
+        initialSort={current.initialSort}
+        initialFilters={current.initialFilters}
+        libraries={libraries}
+        hiddenLibraryIds={preferences.hiddenRailLibraryIds}
         menuVisible={libraryMenuVisible}
         onMenuVisibleChange={setLibraryMenuVisible}
         // While music is loaded the transport keys belong to it.
@@ -1148,6 +1270,8 @@ export const RootNavigator = () => {
     return withExitPrompt(
       <SearchScreen
         hasLiveTv={hasLiveTv}
+        libraries={libraries}
+        hiddenLibraryIds={preferences.hiddenRailLibraryIds}
         onBack={pop}
         onSelectChannel={playChannel}
         onSelectItem={openItem}

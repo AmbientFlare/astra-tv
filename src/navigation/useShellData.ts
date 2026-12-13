@@ -3,12 +3,6 @@ import {getLibraries} from '../services/jellyfin';
 import {getLiveTvChannels} from '../services/jellyfin/liveTv';
 import type {JellyfinLibrary} from '../services/jellyfin/types';
 import type {ServerProfile} from '../services/storage';
-import {
-  isTailnetRouting,
-  onTailnetRoutingChange,
-  tailnetStatus,
-} from '../services/tailnet';
-import type {RailInputs} from './railItems';
 
 const EMPTY_LIBRARIES: JellyfinLibrary[] = [];
 
@@ -57,40 +51,7 @@ export const useShellServerData = (
   return {
     libraries: currentLibraries?.libraries ?? EMPTY_LIBRARIES,
     librariesReady: currentLibraries !== null,
+    liveTvReady: liveTvResult?.profile === profile,
     hasLiveTv: liveTvResult?.profile === profile && liveTvResult.available,
   };
-};
-
-const readRailTailnet = (): RailInputs['tailscale'] => {
-  if (!isTailnetRouting()) {
-    return 'off';
-  }
-  switch (tailnetStatus()?.state) {
-    case 2:
-      return 'running';
-    case 1:
-    case 3:
-      return 'connecting';
-    default:
-      return 'stopped';
-  }
-};
-
-/** Refresh the status badge only while primary navigation is showing. */
-export const useRailTailnet = (active: boolean) => {
-  const [tailscale, setTailscale] = useState<RailInputs['tailscale']>('off');
-  useEffect(() => {
-    if (!active) {
-      return;
-    }
-    const update = () => setTailscale(readRailTailnet());
-    update();
-    const unsubscribe = onTailnetRoutingChange(update);
-    const timer = setInterval(update, 1500);
-    return () => {
-      unsubscribe();
-      clearInterval(timer);
-    };
-  }, [active]);
-  return tailscale;
 };

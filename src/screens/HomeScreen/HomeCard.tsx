@@ -8,6 +8,7 @@ export const CARD_SIZES = {
   landscape: {width: 176, height: 99},
   poster: {width: 100, height: 150},
   channel: {width: 176, height: 99},
+  square: {width: 150, height: 150},
 } as const;
 
 export const CARD_GAP = 8;

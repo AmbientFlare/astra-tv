@@ -41,7 +41,7 @@ const profile = {
 };
 
 describe('Appearance settings', () => {
-  it('renders all six appearance settings and cycles/saves the accent', async () => {
+  it('renders the four appearance settings and cycles/saves the accent', async () => {
     const onPreferencesChanged = jest.fn();
     const screen = render(
       <SettingsScreen
@@ -52,15 +52,15 @@ describe('Appearance settings', () => {
     fireEvent.press(screen.getByTestId(`settings-${'Customization'}`));
 
     for (const label of [
-      'Navigation layout',
       'Startup screen',
-      'Home header style',
       'Spoiler protection',
       'Technical badges',
       'Accent colour',
     ]) {
       expect(screen.getByText(label)).toBeTruthy();
     }
+    expect(screen.queryByText('Navigation layout')).toBeNull();
+    expect(screen.queryByText('Home header style')).toBeNull();
 
     fireEvent.press(screen.getByTestId('settings-Accent colour'));
     await waitFor(() => {

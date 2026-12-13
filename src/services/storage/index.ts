@@ -403,6 +403,9 @@ export const setDisplayPreferences = async (
 export type StillWatchingAfter = 0 | 3 | 5 | 10;
 export const STILL_WATCHING_OPTIONS: StillWatchingAfter[] = [3, 5, 10, 0];
 
+/** The top bar layout and Home header styles, retired with the top bar. */
+const RETIRED_PREFERENCES = ['navigationLayout', 'homeHeaderStyle'];
+
 const parseUserPreferences = (
   rawPreferences: string | null,
 ): UserPreferences => {
@@ -412,10 +415,15 @@ const parseUserPreferences = (
 
   try {
     const parsed = JSON.parse(rawPreferences);
+    const kept = {...parsed};
+    // Settings this build retired are dropped, so the next save forgets them.
+    for (const key of RETIRED_PREFERENCES) {
+      delete kept[key];
+    }
 
     return {
       ...defaultUserPreferences,
-      ...parsed,
+      ...kept,
       ...migrateAppearance(parsed),
       homeSections: {
         ...defaultUserPreferences.homeSections,

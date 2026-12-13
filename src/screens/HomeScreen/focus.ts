@@ -5,7 +5,14 @@ export interface HomePosition {
   col: number;
 }
 
-export function launchFocus(rows: HomeRowModel[]): HomePosition | 'rail' {
+/** Where focus lands when Home opens: the hero, else Row 1 card 1, else the menu. */
+export function launchFocus(
+  rows: HomeRowModel[],
+  hasHero: boolean,
+): 'hero' | HomePosition | 'rail' {
+  if (hasHero) {
+    return 'hero';
+  }
   const row = rows.findIndex((candidate) => candidate.items.length > 0);
   return row < 0 ? 'rail' : {row, col: 0};
 }

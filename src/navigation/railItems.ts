@@ -1,26 +1,26 @@
 import {t} from '../i18n';
+import {visibleLibraries} from '../services/jellyfin/libraryScope';
 import type {JellyfinLibrary} from '../services/jellyfin/types';
 
 export type RailIcon =
   | 'profile'
   | 'home'
   | 'search'
-  | 'movies'
-  | 'tv'
-  | 'collections'
-  | 'folder'
+  | 'heart'
   | 'live'
   | 'music'
-  | 'playlist'
-  | 'tailscale'
+  | 'people'
+  | 'libraries'
   | 'settings';
 
 export interface RailItem {
   id: string;
   label: string;
-  icon: RailIcon;
+  /** Children of a fold-out are text only. */
+  icon?: RailIcon;
   group: 'main' | 'bottom';
-  badge?: 'ok' | 'warn';
+  /** The fold-out this item sits under; drawn only while it is open. */
+  parent?: string;
 }
 
 export interface RailInputs {
@@ -28,21 +28,26 @@ export interface RailInputs {
   libraries: JellyfinLibrary[];
   /** Library ids in the viewer's chosen order. */
   order: string[];
-  /** Library ids the viewer hid from the rail. */
+  /** Library ids the viewer hid in Astra. */
   hidden: string[];
   hasLiveTv: boolean;
   musicVisible: boolean;
-  tailscale: 'off' | 'running' | 'connecting' | 'stopped';
 }
 
-/** Collection types that have their own rail entry, never a library one. */
+/**
+ * Collection types never listed under Libraries: Music has its own item,
+ * playlists are a Music tab and live TV has its own item.
+ */
 const OWN_ENTRY = new Set(['livetv', 'music', 'playlists']);
 
-const LIBRARY_ICONS: Record<string, RailIcon> = {
-  movies: 'movies',
-  tvshows: 'tv',
-  boxsets: 'collections',
-};
+/** Music shows only while a music library is left visible. */
+export const hasVisibleMusic = (
+  libraries: JellyfinLibrary[],
+  hidden: readonly string[],
+): boolean =>
+  visibleLibraries(libraries, hidden).some(
+    (library) => library.type?.toLowerCase() === 'music',
+  );
 
 /** Libraries in the saved order; ones added since go at the end. */
 const orderLibraries = (libraries: JellyfinLibrary[], order: string[]) => {
@@ -57,61 +62,48 @@ const orderLibraries = (libraries: JellyfinLibrary[], order: string[]) => {
     .map(({library}) => library);
 };
 
-/** The rail's destinations, top to bottom. */
+/** The menu's destinations, top to bottom; library children follow Libraries. */
 export const buildRailItems = (input: RailInputs): RailItem[] => {
-  const hidden = new Set(input.hidden);
-  const libraries = orderLibraries(input.libraries, input.order).filter(
-    (library) =>
-      !hidden.has(library.id) &&
-      !OWN_ENTRY.has(library.type?.toLowerCase() ?? ''),
-  );
+  const libraries = orderLibraries(
+    visibleLibraries(input.libraries, input.hidden),
+    input.order,
+  ).filter((library) => !OWN_ENTRY.has(library.type?.toLowerCase() ?? ''));
 
+  const main = (id: string, label: string, icon: RailIcon): RailItem => ({
+    id,
+    label,
+    icon,
+    group: 'main',
+  });
   const items: RailItem[] = [
-    {id: 'profile', label: input.profileName, icon: 'profile', group: 'main'},
-    {id: 'home', label: t('home.home'), icon: 'home', group: 'main'},
-    {id: 'search', label: t('search.title'), icon: 'search', group: 'main'},
+    main('profile', input.profileName, 'profile'),
+    main('home', t('home.home'), 'home'),
+    main('search', t('search.title'), 'search'),
+    main('favorites', t('nav.favorites'), 'heart'),
+  ];
+  if (input.hasLiveTv) {
+    items.push(main('liveTv', t('nav.liveTv'), 'live'));
+  }
+  if (input.musicVisible) {
+    items.push(main('music', t('nav.music'), 'music'));
+  }
+  items.push(
+    main('watchTogether', t('nav.watchTogether'), 'people'),
+    main('libraries', t('nav.libraries'), 'libraries'),
     ...libraries.map(
       (library): RailItem => ({
         id: `lib:${library.id}`,
         label: library.name,
-        icon: LIBRARY_ICONS[library.type?.toLowerCase() ?? ''] ?? 'folder',
         group: 'main',
+        parent: 'libraries',
       }),
     ),
-  ];
-  if (input.hasLiveTv) {
-    items.push({
-      id: 'liveTv',
-      label: t('nav.liveTv'),
-      icon: 'live',
-      group: 'main',
-    });
-  }
-  if (input.musicVisible) {
-    items.push(
-      {id: 'music', label: t('nav.music'), icon: 'music', group: 'main'},
-      {
-        id: 'playlists',
-        label: t('nav.playlists'),
-        icon: 'playlist',
-        group: 'main',
-      },
-    );
-  }
-  if (input.tailscale !== 'off') {
-    items.push({
-      id: 'tailscale',
-      label: t('settings.tailscale'),
-      icon: 'tailscale',
+    {
+      id: 'settings',
+      label: t('home.settings'),
+      icon: 'settings',
       group: 'bottom',
-      badge: input.tailscale === 'running' ? 'ok' : 'warn',
-    });
-  }
-  items.push({
-    id: 'settings',
-    label: t('home.settings'),
-    icon: 'settings',
-    group: 'bottom',
-  });
+    },
+  );
   return items;
 };

@@ -6,9 +6,9 @@ import {MediaCard} from '../../components/MediaCard';
 import {TVTextInput} from '../../components/TVTextInput';
 import {FocusableItem} from '../../components/FocusableItem';
 import {
+  JellyfinLibrary,
   JellyfinMediaItem,
   JellyfinPerson,
-  searchItems,
 } from '../../services/jellyfin';
 import type {LiveTvChannel} from '../../services/jellyfin/liveTv';
 import {searchPeople, searchChannels} from '../../services/jellyfin/search';
@@ -23,6 +23,7 @@ import {
   SEARCH_DEBOUNCE_MS,
   SearchResults,
 } from './searchModel';
+import {searchMedia} from './searchMedia';
 
 const categoryLabels = {
   movies: 'search.category.movies',
@@ -39,7 +40,12 @@ interface SearchScreenProps {
   onSelectChannel?: (channel: LiveTvChannel, channels: LiveTvChannel[]) => void;
   hasLiveTv?: boolean;
   serverProfile: ServerProfile;
+  libraries?: JellyfinLibrary[];
+  hiddenLibraryIds?: readonly string[];
 }
+
+const NO_LIBRARIES: JellyfinLibrary[] = [];
+const NO_HIDDEN: readonly string[] = [];
 
 export const SearchScreen = ({
   onBack,
@@ -48,6 +54,8 @@ export const SearchScreen = ({
   onSelectChannel,
   hasLiveTv = false,
   serverProfile,
+  libraries = NO_LIBRARIES,
+  hiddenLibraryIds = NO_HIDDEN,
 }: SearchScreenProps) => {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResults>({term: '', rows: []});
@@ -66,12 +74,7 @@ export const SearchScreen = ({
     () =>
       createSearchRunner(async (term) => {
         const settled = await Promise.allSettled([
-          searchItems(
-            session.serverUrl,
-            session.accessToken,
-            session.userId,
-            term,
-          ),
+          searchMedia(session, term, libraries, hiddenLibraryIds),
           searchPeople(
             session.serverUrl,
             session.accessToken,
@@ -83,7 +86,7 @@ export const SearchScreen = ({
         const combined = combineSearch(settled);
         return {...combined, term};
       }),
-    [hasLiveTv, session],
+    [hasLiveTv, hiddenLibraryIds, libraries, session],
   );
   const dismissInput = useCallback(() => {
     searchInputRef.current?.blur?.();

@@ -1,4 +1,6 @@
+import {mapItem} from '../src/services/jellyfin/shared';
 import {
+  formatRuntimeShort,
   formatSeconds,
   formatTotalRuntime,
   formatTrackDuration,
@@ -54,6 +56,53 @@ describe('formatTotalRuntime', () => {
   });
 });
 
+describe('formatRuntimeShort', () => {
+  it('writes hours and minutes', () => {
+    expect(formatRuntimeShort(ticks(2 * 3600 + 59 * 60))).toBe('2h 59m');
+    expect(formatRuntimeShort(ticks(47 * 60))).toBe('47m');
+  });
+
+  it('hides a length longer than a day', () => {
+    expect(formatRuntimeShort(ticks(2985 * 3600))).toBe('');
+    expect(formatRuntimeShort(ticks(25 * 3600))).toBe('');
+    expect(formatRuntimeShort(ticks(24 * 3600) + 1)).toBe('');
+    expect(formatRuntimeShort(ticks(24 * 3600))).toBe('24h');
+  });
+});
+
+describe('Jellyfin runtime readouts', () => {
+  const oversized = ticks(2000 * 3600);
+  const source = {RunTimeTicks: ticks(7200)};
+
+  it('keeps the item runtime when it is plausible', () => {
+    const item = mapItem('http://server', 'token', {
+      RunTimeTicks: ticks(5400),
+      MediaSources: [source],
+    });
+    expect(item.runTimeTicks).toBe(ticks(5400));
+  });
+
+  it.each([oversized, undefined, 0])(
+    'uses the first plausible source when the item runtime is %s',
+    (runTimeTicks) => {
+      const item = mapItem('http://server', 'token', {
+        RunTimeTicks: runTimeTicks,
+        MediaSources: [{RunTimeTicks: oversized}, source],
+      });
+      expect(item.runTimeTicks).toBe(source.RunTimeTicks);
+      expect(formatRuntimeShort(item.runTimeTicks)).toBe('2h');
+    },
+  );
+
+  it('omits the readout when both the item and source are oversized', () => {
+    const item = mapItem('http://server', 'token', {
+      RunTimeTicks: oversized,
+      MediaSources: [{RunTimeTicks: oversized}],
+    });
+    expect(formatRuntimeShort(item.runTimeTicks)).toBe('');
+  });
+});
+
 describe('formatSeconds', () => {
   it('formats live playback position', () => {
     expect(formatSeconds(0)).toBe('0:00');
@@ -83,5 +132,24 @@ describe('metaLine', () => {
     );
     expect(metaLine('21 tracks', '', undefined, null)).toBe('21 tracks');
     expect(metaLine()).toBe('');
+  });
+});
+
+describe('runtime readouts', () => {
+  it('all go through formatRuntimeShort, so every screen hides bad lengths', () => {
+    const fs = jest.requireActual('fs');
+    const path = jest.requireActual('path');
+    for (const file of [
+      'src/screens/ItemDetailScreen/index.tsx',
+      'src/screens/EpisodeDetailScreen/index.tsx',
+      'src/components/LibraryInfoPanel/index.tsx',
+    ]) {
+      const source: string = fs.readFileSync(
+        path.join(__dirname, '..', file),
+        'utf8',
+      );
+      expect(source).not.toMatch(/const formatRuntime = /);
+      expect(source).toMatch(/formatRuntimeShort/);
+    }
   });
 });

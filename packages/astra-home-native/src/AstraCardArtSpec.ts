@@ -17,6 +17,11 @@ export interface AstraCardArtNativeProps extends ViewProps {
   countPill?: string;
   blurred?: boolean;
   placeholderColor?: string;
+  /** 'posterOnBlur' shows the whole image over a blurred copy of fillUrl. */
+  fit?: 'cover' | 'posterOnBlur';
+  fillUrl?: string;
+  /** Darkens the art, for the sliver beside the selection. */
+  dim?: boolean;
 }
 
 const NAME = 'AstraCardArt';
@@ -34,6 +39,9 @@ register(NAME, {
     countPill: true,
     blurred: true,
     placeholderColor: true,
+    fit: true,
+    fillUrl: true,
+    dim: true,
   },
 });
 

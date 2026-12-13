@@ -18,9 +18,15 @@ from typing import Callable, Dict, List, Optional, Tuple
 from stick import Stats, Stick, StickError
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-# Launch focus is the first Continue Watching card on the test fixture.
+# From Row 1 (one Down from the hero), focus is the first Continue Watching
+# card on the test fixture.
 DEFAULT_ITEM_PATH = 'ENTER'
-HOME_LANDMARKS = ('Continue Watching', 'On Now')
+# Home opens on the hero; its More Info pill is the landmark.
+HERO_LANDMARK = 'More Info'
+HOME_LANDMARKS = (HERO_LANDMARK, 'Continue Watching', 'On Now')
+# The library page's sort button, and the Music page's two tabs.
+LIBRARY_LANDMARK = 'Sort by'
+MUSIC_LANDMARKS = ('Artists', 'Albums')
 
 
 # Long enough for the system to suspend JS and look for a held decoder.
@@ -174,11 +180,18 @@ class Session:
                     return landmark
             time.sleep(1.5)
         raise Failed(
-            'Home did not show Continue Watching or On Now. Check the Home '
-            'rows and server content. Last screen text: ' + text
+            'Home did not show the hero, Continue Watching or On Now. Check '
+            'the Home rows and server content. Last screen text: ' + text
         )
 
+    def to_row_one(self, name: str) -> None:
+        """Down from the hero, if Home is showing it, onto Row 1."""
+        if HERO_LANDMARK.lower() in self.stick.screen_text(name).lower():
+            self.stick.press('DOWN')
+            time.sleep(1.5)
+
     def require_continue_card(self, name: str) -> None:
+        self.to_row_one(name + '-hero')
         text = self.stick.screen_text(name)
         if 'continue watching' not in text.lower():
             raise Failed(
@@ -204,6 +217,23 @@ class Session:
             'The left-side OCR did not prove the rail was %s. Last text: %s'
             % (state, text)
         )
+
+    def open_rail(self, name: str) -> Tuple[bool, bool]:
+        """Left into the menu. Returns whether it lists Live TV and Music.
+
+        Focus starts on Home; Live TV and Music sit between Favorites and
+        Watch Together only when the server has them.
+        """
+        self.stick.press('LEFT')
+        text = self.expect_rail_state(True, name)
+        # Whole, capitalised words: the hero's synopsis shows beside the
+        # menu, and it could mention music in passing.
+        return bool(re.search(r'\bLive TV\b', text)), 'Music' in text.split()
+
+    def back_home(self, name: str) -> None:
+        self.stick.press('BACK')
+        self.expect_rail_state(False, name + '-rail')
+        self.expect_home_landmark(name, 15)
 
     def open_exit_prompt(self) -> None:
         # Back hides the controls first if they are up, then asks. A third
@@ -280,7 +310,8 @@ class Session:
         time.sleep(6)
         if "what's new" in stick.screen_text('launch').lower():
             stick.press('ENTER')
-        self.expect_home_landmark('home', 30)
+        self.expect_text('home', HERO_LANDMARK, 30)
+        self.home_landmark = HERO_LANDMARK
         self.pid, state = self.stick.process()
         if self.pid is None or state != 'VISIBLE':
             raise Failed('Astra is not in the foreground after launch.')
@@ -292,24 +323,39 @@ class Session:
         self.stick.press('MENU')
         self.expect_text('detail', 'Favorite', 20)
 
+    def hero_open(self) -> None:
+        # Home opens with focus on the hero; Select opens its film.
+        self.stick.press('ENTER')
+        self.expect_text('hero-detail', 'Favorite', 20)
+        self.stick.press('BACK')
+        self.expect_text('hero-back', HERO_LANDMARK, 15)
+
     def rail(self) -> None:
-        self.stick.press('LEFT')
-        left_text = self.expect_rail_state(True, 'rail-open')
-        if 'Home' not in left_text:
-            raise Failed('The navigation rail did not appear on Home.')
-        self.stick.press('DOWN', 'DOWN', 'RIGHT')
+        live_tv, music = self.open_rail('rail-open')
+        # Home, Search, Favorites, [Live TV], [Music], Watch Together, then
+        # Libraries, which folds out to list every library under it.
+        self.stick.press(*['DOWN'] * (4 + live_tv + music))
+        self.stick.press('ENTER')
+        time.sleep(1)
+        self.stick.press('DOWN', 'ENTER')
         self.expect_rail_state(False, 'rail-closed')
-        landmark = self.expect_home_landmark('rail-content', 12)
-        # When the fixture card is present, its context action also verifies
-        # that Right returned focus to content. On Now-only servers, the
-        # collapsed rail and visible Home landmark prove the navigation cycle.
-        if landmark == 'Continue Watching':
-            self.stick.press('MENU')
-            self.expect_text('rail-content-detail', 'Favorite', 12)
-            self.stick.press('BACK')
-            self.expect_home_landmark('rail-content-home', 12)
+        self.expect_text('rail-library', LIBRARY_LANDMARK, 20)
+        self.back_home('rail-home')
+
+    def rail_music(self) -> None:
+        live_tv, music = self.open_rail('music-rail')
+        if not music:
+            self.stick.press('RIGHT')
+            self.expect_rail_state(False, 'music-rail-closed')
+            raise Skipped('the server has no music library')
+        self.stick.press(*['DOWN'] * (3 + live_tv))
+        self.stick.press('ENTER')
+        for landmark in MUSIC_LANDMARKS:
+            self.expect_text('music', landmark, 20)
+        self.back_home('music-home')
 
     def one_press_play(self) -> None:
+        # require_continue_card moves Down off the hero onto Row 1.
         self.require_continue_card('one-press-home')
         self.stick.press(*self.item_path, gap=2.5)
         self.expect_advancing('one-press-play')
@@ -512,8 +558,10 @@ class Session:
 
 
 STEPS: List[Tuple[str, str]] = [
-    ('launch', 'Cold start reaches Home'),
-    ('rail', 'The navigation rail opens and returns to Home content'),
+    ('launch', 'Cold start reaches the Home hero'),
+    ('hero_open', 'Select on the hero opens its detail page; Back returns'),
+    ('rail', 'Libraries folds out in the menu and opens a library'),
+    ('rail_music', 'Music in the menu opens the Music page'),
     ('one_press_play', 'Select on the launch card starts playback'),
     ('open_item', 'Home to a detail page'),
     ('start', 'Playback starts and advances, on this build'),

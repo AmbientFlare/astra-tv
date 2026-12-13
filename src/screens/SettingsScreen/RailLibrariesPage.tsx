@@ -26,7 +26,7 @@ export const RailLibrariesPage = ({
   const [focused, setFocused] = useState<string | null>(null);
   const availableLibraries = libraries.filter((library) => {
     const type = library.type?.toLowerCase();
-    return type !== 'livetv' && type !== 'music' && type !== 'playlists';
+    return type !== 'livetv' && type !== 'playlists';
   });
   useEffect(() => {
     let active = true;
@@ -80,6 +80,7 @@ export const RailLibrariesPage = ({
   return (
     <Page title={t('settings.railLibraries')} onBack={onBack}>
       <Text style={styles.description}>{t('settings.railLibrariesHint')}</Text>
+      <Text style={styles.description}>{t('settings.hiddenInAstraHint')}</Text>
       {ordered.map((library) => {
         const hidden = preferences.hiddenRailLibraryIds.includes(library.id);
         return (
@@ -100,7 +101,9 @@ export const RailLibrariesPage = ({
             testID={`rail-library-${library.id}`}>
             <Text style={styles.icon}>{hidden ? '☐' : '☑'}</Text>
             <Text style={styles.rowText}>{library.name}</Text>
-            <Text style={styles.rowValue}>{t('settings.moveHint')}</Text>
+            <Text style={styles.rowValue}>
+              {hidden ? t('settings.hiddenInAstra') : t('settings.moveHint')}
+            </Text>
           </FocusableItem>
         );
       })}

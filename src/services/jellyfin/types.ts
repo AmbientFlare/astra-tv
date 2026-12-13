@@ -51,6 +51,12 @@ export interface JellyfinMediaItem {
    */
   locationType?: string;
   imageUrl?: string;
+  /** Width over height of the Primary image, when the server knows it. */
+  primaryImageAspectRatio?: number;
+  /** An episode's series poster, for poster-shaped rows. */
+  seriesPosterUrl?: string;
+  /** The wide Thumb image at hero size, when the item has one. */
+  thumbUrl?: string;
   backdropUrl?: string;
   communityRating?: number | null;
   criticsRating?: number;
@@ -89,6 +95,8 @@ export interface JellyfinMediaItem {
   }>;
   productionYear?: number;
   premiereDate?: string;
+  /** When the server added it, ISO 8601. Orders merged "latest" lists. */
+  dateCreated?: string;
   recursiveItemCount?: number | null;
   runTimeTicks?: number;
   resumePositionTicks?: number;
@@ -101,6 +109,7 @@ export interface JellyfinMediaItem {
 export interface JellyfinMediaSource {
   Bitrate?: number;
   Container?: string;
+  RunTimeTicks?: number;
   MediaStreams?: Array<{
     Channels?: number;
     Codec?: string;

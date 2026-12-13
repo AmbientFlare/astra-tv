@@ -4,8 +4,9 @@ import {render} from '@testing-library/react-native';
 import {
   AstraStage,
   stageHeight,
-  variantForHeader,
   stageImageUrl,
+  HERO_HEIGHT,
+  HERO_PILL_BOTTOM,
 } from '@astra/home-native';
 import type {StageItem} from '../src/screens/HomeScreen/stageItem';
 import type {NoticeContent} from '../src/features/stageNotice/types';
@@ -35,7 +36,7 @@ const notice: NoticeContent = {
 const base = {
   item,
   prefetchUrls: [] as string[],
-  variant: 'dynamic' as const,
+  variant: 'strip' as const,
   accent: '#7B61FF',
   notice: null,
 };
@@ -48,19 +49,41 @@ const undefinedEntries = (props: Record<string, unknown>) =>
   Object.entries(props).filter(([k, v]) => k !== 'children' && v === undefined);
 
 describe('stageHeight', () => {
-  it('gives each variant its height in dp', () => {
-    expect(stageHeight('dynamic')).toBe(243);
-    expect(stageHeight('featured')).toBe(324);
-    expect(stageHeight('compact')).toBe(32);
+  it('gives the strip its height in dp', () => {
     expect(stageHeight('strip')).toBe(40);
+  });
+
+  it('gives the hero 356 dp, tall enough that only Row 1 fits below it, less any notice band above it', () => {
+    expect(stageHeight('hero')).toBe(356);
+    expect(stageHeight('hero', 60)).toBe(296);
+    expect(HERO_HEIGHT).toBe(356);
+  });
+
+  it('keeps the More Info pill 24 dp above the hero bottom, where the native text block ends above it', () => {
+    expect(HERO_PILL_BOTTOM).toBe(24);
+  });
+
+  it('matches the native stage, which scales its text by the hero height', () => {
+    const fs = jest.requireActual('fs');
+    const path = jest.requireActual('path');
+    const source: string = fs.readFileSync(
+      path.join(
+        __dirname,
+        '../packages/astra-home-native/kepler/stage/AstraStageViewManager.cpp',
+      ),
+      'utf8',
+    );
+    const constant = (name: string) =>
+      Number(source.match(new RegExp(`${name} = ([0-9.]+)f;`))?.[1]);
+    expect(constant('kHeroHeight')).toBe(HERO_HEIGHT);
+    expect(constant('kHeroPillBottom')).toBe(HERO_PILL_BOTTOM);
   });
 });
 
-describe('variantForHeader', () => {
-  it('maps each Home header style to a stage variant', () => {
-    expect(variantForHeader('dynamic_stage')).toBe('dynamic');
-    expect(variantForHeader('featured_hero')).toBe('featured');
-    expect(variantForHeader('compact')).toBe('compact');
+describe('the retired Home header styles', () => {
+  it('are gone from the package', () => {
+    const native = jest.requireActual('@astra/home-native');
+    expect(native.variantForHeader).toBeUndefined();
   });
 });
 
@@ -86,15 +109,16 @@ describe('AstraStage', () => {
     expect(props.hasItem).toBe(true);
     expect(props.title).toBe('Invented Title');
     expect(props.logoUrl).toBe('https://x/Items/1/Images/Logo');
-    expect(props.subtitle).toBe('S01E02 · Invented Episode');
-    expect(props.metaLine).toBe('2024 · TV-14 · 42m · ★ 7.9');
+    expect(props).not.toHaveProperty('subtitle');
+    expect(props).not.toHaveProperty('metaLine');
+    expect(props).not.toHaveProperty('clockText');
     expect(props.stripLine).toBe('Invented Title · 2024 · 42m');
     expect(props.badges).toBe('4K|Atmos');
     expect(props.synopsis).toBe('Invented synopsis text.');
     expect(props.backdropUrl).toBe(
       'https://x/Items/1/Images/Backdrop/0?maxWidth=1280&quality=80',
     );
-    expect(props.variant).toBe('dynamic');
+    expect(props.variant).toBe('strip');
     expect(props.accent).toBe('#7B61FF');
     expect(undefinedEntries(props)).toEqual([]);
   });
@@ -108,12 +132,45 @@ describe('AstraStage', () => {
     };
     const props = nativeProps(<AstraStage {...base} item={bare} />);
     expect(props.logoUrl).toBe('');
-    expect(props.subtitle).toBe('');
-    expect(props.metaLine).toBe('');
     expect(props.stripLine).toBe('Bare');
     expect(props.badges).toBe('');
     expect(props.backdropUrl).toBe('');
     expect(undefinedEntries(props)).toEqual([]);
+  });
+
+  it('sends empty hero fields for an item that has none', () => {
+    const props = nativeProps(<AstraStage {...base} />);
+    expect(props.artKind).toBe('');
+    expect(props.fillUrl).toBe('');
+    expect(props.factsLine).toBe('');
+    expect(props.pageCount).toBe(0);
+    expect(props.pageIndex).toBe(0);
+  });
+
+  it('flattens the hero fields, keeping the small fill unsized', () => {
+    const props = nativeProps(
+      <AstraStage
+        {...base}
+        variant="hero"
+        item={{
+          ...item,
+          artKind: 'posterOnBlur',
+          fillUrl: 'https://x/p?fillWidth=96',
+          facts: 'Drama · 2019',
+          pageCount: 10,
+          pageIndex: 3,
+        }}
+      />,
+    );
+    expect(props.artKind).toBe('posterOnBlur');
+    expect(props.fillUrl).toBe('https://x/p?fillWidth=96');
+    expect(props.factsLine).toBe('Drama · 2019');
+    expect(props.pageCount).toBe(10);
+    expect(props.pageIndex).toBe(3);
+    expect(props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({height: HERO_HEIGHT})]),
+    );
+    expect(props.accessibilityLabel).toContain('Drama · 2019');
   });
 
   it('renders the empty scrim for no item without throwing', () => {
@@ -171,9 +228,9 @@ describe('AstraStage', () => {
   });
 
   it('sizes itself to the variant height', () => {
-    const props = nativeProps(<AstraStage {...base} variant="compact" />);
+    const props = nativeProps(<AstraStage {...base} variant="strip" />);
     expect(props.style).toEqual(
-      expect.arrayContaining([expect.objectContaining({height: 32})]),
+      expect.arrayContaining([expect.objectContaining({height: 40})]),
     );
   });
 });

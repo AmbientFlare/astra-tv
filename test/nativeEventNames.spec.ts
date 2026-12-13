@@ -20,7 +20,10 @@ const eventsOf = (spec: string): Direct => {
 
 describe('native view event names', () => {
   it.each([
-    ['AstraRailSpec', ['onSelect', 'onExit', 'onExpandedChange']],
+    [
+      'AstraRailSpec',
+      ['onSelect', 'onExit', 'onExpandedChange', 'onFoldChange'],
+    ],
     ['AstraStageSpec', ['onFullyDrawn']],
     [
       'AstraGuideGridSpec',

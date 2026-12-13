@@ -17,6 +17,14 @@ export interface AstraCardArtProps {
   blurred?: boolean;
   /** Shown while the image loads, and if it never does. */
   placeholderColor?: string;
+  /**
+   * 'posterOnBlur' fits the whole image and fills the rest with a blurred,
+   * faded copy of fillUrl (a small version of the same art).
+   */
+  fit?: 'cover' | 'posterOnBlur';
+  fillUrl?: string;
+  /** Darkens the art, for the sliver beside the selection. */
+  dim?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 

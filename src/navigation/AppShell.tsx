@@ -11,19 +11,15 @@ import {Pressable, StyleSheet, View} from 'react-native';
 import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {AstraRail, RAIL_COLLAPSED, RAIL_EXPANDED} from '@astra/home-native';
 import type {AstraRailHandle} from '@astra/home-native';
-import {TOP_BAR_HEIGHT, TopBar} from '../components/TopBar';
-import type {NavigationLayout} from '../services/storage/appearance';
+import {formatClockTime} from '../services/jellyfin/liveTv';
 import {colors} from '../theme';
 import type {RailItem} from './railItems';
 
 export interface ShellContextValue {
-  /** Moves focus into the rail, or the top bar's active tab. */
+  /** Moves focus into the rail. */
   focusRail(): void;
-  /** What the rail or bar calls to hand focus back to the content. */
+  /** What the rail calls to hand focus back to the content. */
   registerContentReturn(fn: () => void): () => void;
-  layout: NavigationLayout;
-  /** dp the top bar takes above the content: 0 or 28. */
-  topInset: number;
 }
 
 const noop = () => undefined;
@@ -31,15 +27,22 @@ const noop = () => undefined;
 export const ShellContext = createContext<ShellContextValue>({
   focusRail: noop,
   registerContentReturn: () => noop,
-  layout: 'left_rail',
-  topInset: 0,
 });
 
 /** The safe zone, in dp. */
 export const SAFE_X = 24;
+// The rail's icons float a little into that margin, still clear of the
+// edge an older TV's overscan can crop.
+const RAIL_LEFT = SAFE_X - 10;
 export const SAFE_Y = 16;
 /** Between the collapsed rail and the content. */
-const CONTENT_GAP = 16;
+export const CONTENT_GAP = 16;
+/** How often the open rail's clock is redrawn. */
+const CLOCK_MS = 15000;
+
+// The Libraries fold-out stays as the viewer left it for the whole session,
+// across routes (each route mounts its own shell).
+let sessionFoldOpen = false;
 
 // The Vega guide forwards its host view, which exposes this native command.
 type FocusGuideHandle = React.ElementRef<typeof TVFocusGuideView> & {
@@ -47,7 +50,6 @@ type FocusGuideHandle = React.ElementRef<typeof TVFocusGuideView> & {
 };
 
 interface AppShellProps {
-  layout: NavigationLayout;
   items: readonly RailItem[];
   activeId: string;
   accent: string;
@@ -58,10 +60,9 @@ interface AppShellProps {
 
 /**
  * Primary navigation around the home, library, search, Live TV and music
- * routes: the native rail, or the top bar, inside the safe zone.
+ * routes: the native rail, inside the safe zone.
  */
 export const AppShell = ({
-  layout,
   items,
   activeId,
   accent,
@@ -71,14 +72,14 @@ export const AppShell = ({
   children,
 }: PropsWithChildren<AppShellProps>) => {
   const rail = useRef<AstraRailHandle>(null);
-  const activeTab = useRef<any>(null);
   const content = useRef<FocusGuideHandle>(null);
   const contentReturn = useRef<(() => void) | null>(null);
   const previousActiveId = useRef(activeId);
   const [expanded, setExpanded] = useState(false);
+  const [foldOpen, setFoldOpen] = useState(sessionFoldOpen);
+  const [clockText, setClockText] = useState('');
   const railExpanded = useRef(false);
   const lastRailBack = useRef(-Infinity);
-  const topBar = layout === 'top_bar';
 
   const returnToContent = useCallback(() => {
     if (contentReturn.current) {
@@ -93,6 +94,21 @@ export const AppShell = ({
     setExpanded(value);
   }, []);
 
+  const onFoldChange = useCallback((open: boolean) => {
+    sessionFoldOpen = open;
+    setFoldOpen(open);
+  }, []);
+
+  useEffect(() => {
+    if (!expanded) {
+      return;
+    }
+    const tick = () => setClockText(formatClockTime(Date.now()));
+    tick();
+    const timer = setInterval(tick, CLOCK_MS);
+    return () => clearInterval(timer);
+  }, [expanded]);
+
   const onRailExit = useCallback(
     (reason: 'right' | 'back') => {
       if (reason === 'back') {
@@ -105,7 +121,6 @@ export const AppShell = ({
   );
 
   const handleBack = useCallback(() => {
-    if (topBar) return false;
     if (railExpanded.current) {
       lastRailBack.current = Date.now();
       onExpandedChange(false);
@@ -114,7 +129,7 @@ export const AppShell = ({
       return true;
     }
     return Date.now() - lastRailBack.current < 120;
-  }, [onExpandedChange, returnToContent, topBar]);
+  }, [onExpandedChange, returnToContent]);
   useEffect(() => registerBack?.(handleBack), [handleBack, registerBack]);
 
   useEffect(() => {
@@ -133,13 +148,7 @@ export const AppShell = ({
 
   const value = useMemo<ShellContextValue>(
     () => ({
-      focusRail: () => {
-        if (topBar) {
-          activeTab.current?.requestTVFocus?.();
-        } else {
-          rail.current?.focus();
-        }
-      },
+      focusRail: () => rail.current?.focus(),
       registerContentReturn: (fn) => {
         contentReturn.current = fn;
         return () => {
@@ -148,60 +157,45 @@ export const AppShell = ({
           }
         };
       },
-      layout,
-      topInset: topBar ? TOP_BAR_HEIGHT : 0,
     }),
-    [layout, topBar],
+    [],
   );
 
   return (
     <ShellContext.Provider value={value}>
       <View style={styles.root}>
-        {topBar ? (
-          <TopBar
-            items={items}
-            activeId={activeId}
-            accent={accent}
-            onSelect={select}
-            onExitDown={returnToContent}
-            activeRef={activeTab}
-          />
-        ) : null}
         <TVFocusGuideView
           ref={content}
           autoFocus
-          style={[styles.content, !topBar && styles.besideRail]}>
+          style={[styles.content, styles.besideRail]}>
           {children}
         </TVFocusGuideView>
-        {!topBar && expanded ? (
-          <View pointerEvents="none" style={styles.scrim} />
-        ) : null}
-        {!topBar ? (
-          // A Left off the content's left edge lands here and goes on into
-          // the rail. The rail itself overlaps the content, so the focus
-          // engine never picks it as the target of a Left.
-          <Pressable
-            accessible={false}
-            focusable
-            onFocus={value.focusRail}
-            style={styles.railEdge}
-            testID="rail-edge"
+        {expanded ? <View pointerEvents="none" style={styles.scrim} /> : null}
+        {/* A Left off the content's left edge lands here and goes on into
+            the rail. The rail itself overlaps the content, so the focus
+            engine never picks it as the target of a Left. */}
+        <Pressable
+          accessible={false}
+          focusable
+          onFocus={value.focusRail}
+          style={styles.railEdge}
+          testID="rail-edge"
+        />
+        <View style={styles.railSlot} testID="rail-slot">
+          <AstraRail
+            ref={rail}
+            items={items}
+            activeId={activeId}
+            accent={accent}
+            profile={{name: profileName}}
+            clockText={clockText}
+            foldOpen={foldOpen}
+            onSelect={select}
+            onExit={onRailExit}
+            onExpandedChange={onExpandedChange}
+            onFoldChange={onFoldChange}
           />
-        ) : null}
-        {!topBar ? (
-          <View style={styles.railSlot}>
-            <AstraRail
-              ref={rail}
-              items={items}
-              activeId={activeId}
-              accent={accent}
-              profile={{name: profileName}}
-              onSelect={select}
-              onExit={onRailExit}
-              onExpandedChange={onExpandedChange}
-            />
-          </View>
-        ) : null}
+        </View>
       </View>
     </ShellContext.Provider>
   );
@@ -221,14 +215,14 @@ const styles = StyleSheet.create({
   },
   railEdge: {
     position: 'absolute',
-    left: SAFE_X,
+    left: RAIL_LEFT,
     top: SAFE_Y,
     bottom: SAFE_Y,
     width: RAIL_COLLAPSED,
   },
   railSlot: {
     position: 'absolute',
-    left: SAFE_X,
+    left: RAIL_LEFT,
     top: SAFE_Y,
     bottom: SAFE_Y,
     width: RAIL_EXPANDED,

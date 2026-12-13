@@ -65,6 +65,12 @@ constexpr float kPillRadius = 2.0f;
 constexpr float kOutlineWidth = 1.0f;
 constexpr float kOutlineGap = 1.5f;
 constexpr float kBlurSigma = 10.0f;
+// Poster-on-blur: the poster sits whole over a blurred, faded copy of itself.
+constexpr float kBackingBlur = 16.0f;
+constexpr float kBackingAlpha = 0.45f;
+// A dimmed card (the sliver beside the selection) under this much black.
+constexpr float kDimAlpha = 0.55f;
+char const kPosterOnBlur[] = "posterOnBlur";
 constexpr float kFocusScale = 1.06f;
 constexpr int kFocusMs = 150;
 // Cards detached from the window wait here in case they are re-attached (a
@@ -166,7 +172,9 @@ Ptr<IView> AstraCardArtViewManager::makeView() {
   s->root = viewModule_->makeView();
   s->outline = viewModule_->makeView();
   s->card = viewModule_->makeView();
+  s->backing = viewModule_->makeImageView();
   s->image = viewModule_->makeImageView();
+  s->dimmer = viewModule_->makeView();
   s->track = viewModule_->makeView();
   s->fill = viewModule_->makeView();
   s->cornerBg = viewModule_->makeView();
@@ -175,6 +183,11 @@ Ptr<IView> AstraCardArtViewManager::makeView() {
   s->countText = viewModule_->makeTextView(pillText(" ", 1));
 
   s->image->setFit(Fit::COVER);
+  s->backing->setFit(Fit::COVER);
+  s->backing->setOpacity(kBackingAlpha);
+  s->backing->setVisibility(ViewVisibility::INVISIBLE);
+  s->dimmer->setBackgroundColor(Color{0, 0, 0, kDimAlpha});
+  s->dimmer->setVisibility(ViewVisibility::INVISIBLE);
   if (auto clip = s->card.TryQueryInterface<IView2>()) {
     clip->setContentClipping(true);
   }
@@ -182,7 +195,9 @@ Ptr<IView> AstraCardArtViewManager::makeView() {
   if (auto noClip = s->root.TryQueryInterface<IView2>()) {
     noClip->setContentClipping(false);
   }
+  s->card->addChild(s->backing);
   s->card->addChild(s->image);
+  s->card->addChild(s->dimmer);
   s->card->addChild(s->track);
   s->card->addChild(s->fill);
   s->cornerBg->addChild(s->cornerText);
@@ -194,11 +209,12 @@ Ptr<IView> AstraCardArtViewManager::makeView() {
 
   // Focus belongs to the JS Pressable around the card, never these views.
   auto const focus = viewModule_->makeFocusManager()->getFocusState();
-  for (auto const& v : {s->root, s->outline, s->card, s->track, s->fill,
-                        s->cornerBg, s->countBg}) {
+  for (auto const& v : {s->root, s->outline, s->card, s->dimmer, s->track,
+                        s->fill, s->cornerBg, s->countBg}) {
     focus->setFocusable(v, false);
   }
   focus->setFocusable(s->image, false);
+  focus->setFocusable(s->backing, false);
   focus->setFocusable(s->cornerText, false);
   focus->setFocusable(s->countText, false);
 
@@ -225,6 +241,9 @@ Ptr<IPropsRegistry> AstraCardArtViewManager::registerProps(
   builder->stringPropWithDefault("countPill", "");
   builder->boolPropWithDefault("blurred", false);
   builder->stringPropWithDefault("placeholderColor", "#1A1D24");
+  builder->stringPropWithDefault("fit", "cover");
+  builder->stringPropWithDefault("fillUrl", "");
+  builder->boolPropWithDefault("dim", false);
   return builder->build();
 }
 
@@ -236,6 +255,8 @@ void AstraCardArtViewManager::updateProps(View<IView> view,
   bool focusChanged = false;
   bool blurChanged = false;
   std::string url = s->imageUrl;
+  std::string fill = s->fillUrl;
+  bool poster = s->posterOnBlur;
   for (auto const& key : props->getAllKeys()) {
     // A prop JS stopped sending arrives as null: back to its default.
     bool const unset = props->isNull(key) || props->isUndefined(key);
@@ -262,7 +283,24 @@ void AstraCardArtViewManager::updateProps(View<IView> view,
     } else if (key == "placeholderColor") {
       s->placeholder =
           unset ? "#1A1D24" : std::string(props->getString(key));
+    } else if (key == "fit") {
+      poster = !unset && std::string(props->getString(key)) == kPosterOnBlur;
+    } else if (key == "fillUrl") {
+      fill = unset ? "" : std::string(props->getString(key));
+    } else if (key == "dim") {
+      s->dim = !unset && props->getBool(key);
     }
+  }
+
+  bool const backingChanged = poster != s->posterOnBlur || fill != s->fillUrl;
+  if (poster != s->posterOnBlur) {
+    s->posterOnBlur = poster;
+    s->image->setFit(poster ? Fit::CONTAIN : Fit::COVER);
+  }
+  if (backingChanged) {
+    s->fillUrl = fill;
+    loadBacking(*s);
+    blurChanged = true;
   }
 
   if (url != s->imageUrl) {
@@ -315,6 +353,15 @@ void AstraCardArtViewManager::layout(CardState& s) {
   s.image->setSize({w, h});
   s.image->setVisibility(s.imageShown ? ViewVisibility::VISIBLE
                                       : ViewVisibility::INVISIBLE);
+  s.backing->setOffset({0, 0});
+  s.backing->setSize({w, h});
+  s.backing->setVisibility(s.posterOnBlur && s.backingShown
+                               ? ViewVisibility::VISIBLE
+                               : ViewVisibility::INVISIBLE);
+  s.dimmer->setOffset({0, 0});
+  s.dimmer->setSize({w, h});
+  s.dimmer->setVisibility(s.dim ? ViewVisibility::VISIBLE
+                                : ViewVisibility::INVISIBLE);
 
   float const gap = kOutlineGap * k;
   float const ring = kOutlineWidth * k;
@@ -450,9 +497,18 @@ void AstraCardArtViewManager::applyShadow(CardState& s) {
 }
 
 void AstraCardArtViewManager::applyBlur(CardState& s) {
+  auto const graphics2 = graphicsModule_.TryQueryInterface<IGraphicsModule2>();
+  if (auto const backing = s.backing.TryQueryInterface<IView9>()) {
+    if (s.posterOnBlur && graphics2) {
+      float const sigma = kBackingBlur * scaleOf(s);
+      backing->setImageFilter(graphics2->makeBlurImageFilter(
+          sigma, sigma, TileMode::CLAMP, nullptr));
+    } else {
+      backing->clearImageFilter();
+    }
+  }
   auto const filtered = s.image.TryQueryInterface<IView9>();
   if (!filtered) return;
-  auto const graphics2 = graphicsModule_.TryQueryInterface<IGraphicsModule2>();
   if (s.blurred && graphics2) {
     float const sigma = kBlurSigma * scaleOf(s);
     filtered->setImageFilter(
@@ -484,11 +540,40 @@ void AstraCardArtViewManager::loadImage(CardState& s) {
       viewModule_->makeImageLoader()->load(s.imageUrl, s.imageListener, nullptr);
 }
 
+void AstraCardArtViewManager::cancelBacking(CardState& s) {
+  if (s.backingRequest) {
+    s.backingRequest->tryCancel();
+    s.backingRequest = nullptr;
+  }
+  s.backingListener = nullptr;
+}
+
+void AstraCardArtViewManager::loadBacking(CardState& s) {
+  cancelBacking(s);
+  s.backingShown = false;
+  if (auto clearable = s.backing.TryQueryInterface<IImageView3>()) {
+    clearable->clearImage();
+  }
+  s.backing->setVisibility(ViewVisibility::INVISIBLE);
+  if (!s.posterOnBlur || s.fillUrl.empty() || s.parked) return;
+  s.backingListener =
+      Ptr<CardImageListener>::Make(this, s.root.get(), s.fillUrl);
+  s.backingRequest = viewModule_->makeImageLoader()->load(
+      s.fillUrl, s.backingListener, nullptr);
+}
+
 void AstraCardArtViewManager::onImageLoaded(IView* key, std::string const& url,
                                             View<apmf::iface::com::amazon::kepler::uitoolkit::view::IImage> image) {
   CardState* s = find(key);
+  if (!s || s->parked) return;
+  // The fill and the art may share a URL; either answer serves both.
+  if (s->posterOnBlur && s->fillUrl == url && !s->backingShown) {
+    s->backing->setImage(image);
+    s->backingShown = true;
+    s->backing->setVisibility(ViewVisibility::VISIBLE);
+  }
   // A late answer for an image the card no longer shows is dropped.
-  if (!s || s->parked || s->imageUrl != url) return;
+  if (s->imageUrl != url) return;
   s->image->setImage(image);
   s->imageShown = true;
   s->image->setVisibility(ViewVisibility::VISIBLE);
@@ -507,6 +592,7 @@ void AstraCardArtViewManager::onMounted(IView* key) {
   parked_.erase(std::remove(parked_.begin(), parked_.end(), key),
                 parked_.end());
   loadImage(*s);
+  loadBacking(*s);
 }
 
 void AstraCardArtViewManager::onUnmounted(IView* key) { park(key); }
@@ -517,8 +603,13 @@ void AstraCardArtViewManager::park(IView* key) {
   // Let go of the decoded image and anything running while off screen.
   s->parked = true;
   cancelImage(*s);
+  cancelBacking(*s);
   s->imageShown = false;
+  s->backingShown = false;
   if (auto clearable = s->image.TryQueryInterface<IImageView3>()) {
+    clearable->clearImage();
+  }
+  if (auto clearable = s->backing.TryQueryInterface<IImageView3>()) {
     clearable->clearImage();
   }
   if (s->animator) s->animator->cancel();

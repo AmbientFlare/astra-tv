@@ -1,3 +1,4 @@
+import {isPlausibleRuntime} from '../../utils/duration';
 import type {JellyfinMediaItem} from './types';
 import {
   buildUrl,
@@ -6,6 +7,19 @@ import {
   getAuthHeaders,
   tokenQuery,
 } from './http';
+
+const resolveRuntime = (item: {
+  RunTimeTicks?: number;
+  MediaSources?: Array<{RunTimeTicks?: number}>;
+}) => {
+  if (isPlausibleRuntime(item.RunTimeTicks)) {
+    return item.RunTimeTicks;
+  }
+  return (
+    item.MediaSources?.find((source) => isPlausibleRuntime(source.RunTimeTicks))
+      ?.RunTimeTicks ?? item.RunTimeTicks
+  );
+};
 
 /**
  * Extra data to ask for alongside an item.
@@ -17,7 +31,7 @@ import {
  * listed here — asking for them by name is what breaks the request.
  */
 export const itemFields =
-  'Overview,Genres,People,MediaSources,ProviderIds,RecursiveItemCount,ChildCount,MediaStreams,Chapters,PrimaryImageAspectRatio,RemoteTrailers,Tags';
+  'Overview,Genres,People,MediaSources,ProviderIds,RecursiveItemCount,ChildCount,MediaStreams,Chapters,PrimaryImageAspectRatio,RemoteTrailers,Tags,DateCreated';
 
 /**
  * An episode with no poster of its own (common for ones a plugin adds before
@@ -87,6 +101,7 @@ export const mapItem = (
     Type?: string;
     MediaType?: string;
     MediaSources?: Array<{
+      RunTimeTicks?: number;
       MediaStreams?: Array<{
         BitRate?: number;
         Channels?: number;
@@ -105,6 +120,7 @@ export const mapItem = (
     }>;
     ProductionYear?: number;
     PremiereDate?: string;
+    DateCreated?: string;
     ImageTags?: {
       Banner?: string;
       Logo?: string;
@@ -116,6 +132,7 @@ export const mapItem = (
     ParentLogoImageTag?: string;
     ParentLogoItemId?: string;
     BackdropImageTags?: string[];
+    PrimaryImageAspectRatio?: number;
     ChildCount?: number;
     Chapters?: Array<{Name?: string; StartPositionTicks?: number}>;
     IsFolder?: boolean;
@@ -176,11 +193,31 @@ export const mapItem = (
   })),
   productionYear: item.ProductionYear,
   premiereDate: item.PremiereDate,
+  dateCreated: item.DateCreated,
   chapters: item.Chapters?.map((chapter, index) => ({
     name: chapter.Name ?? `Chapter ${index + 1}`,
     startPositionTicks: chapter.StartPositionTicks ?? 0,
   })),
   imageUrl: cardImageUrl(baseUrl, accessToken, item, imageType),
+  primaryImageAspectRatio: item.PrimaryImageAspectRatio,
+  seriesPosterUrl:
+    item.SeriesId && item.SeriesPrimaryImageTag
+      ? buildUrl(baseUrl, `/Items/${item.SeriesId}/Images/Primary`, {
+          fillWidth: 360,
+          quality: 90,
+          tag: item.SeriesPrimaryImageTag,
+          ...tokenQuery(accessToken),
+        })
+      : undefined,
+  thumbUrl:
+    item.Id && item.ImageTags?.Thumb
+      ? buildUrl(baseUrl, `/Items/${item.Id}/Images/Thumb`, {
+          fillWidth: 1280,
+          quality: 85,
+          tag: item.ImageTags.Thumb,
+          ...tokenQuery(accessToken),
+        })
+      : undefined,
   backdropUrl:
     item.Id && item.BackdropImageTags?.[0]
       ? buildUrl(baseUrl, `/Items/${item.Id}/Images/Backdrop/0`, {
@@ -204,7 +241,7 @@ export const mapItem = (
           },
         )
       : undefined,
-  runTimeTicks: item.RunTimeTicks,
+  runTimeTicks: resolveRuntime(item),
   lastPlayedDate: item.UserData?.LastPlayedDate,
   resumePositionTicks: item.UserData?.PlaybackPositionTicks,
   isFavorite: item.UserData?.IsFavorite,

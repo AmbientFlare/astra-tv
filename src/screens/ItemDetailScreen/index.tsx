@@ -21,6 +21,7 @@ import {isLiveItem} from '../../services/jellyfin/liveTv';
 import {ServerProfile} from '../../services/storage';
 import {t} from '../../i18n';
 import {colors} from '../../theme';
+import {formatRuntimeShort} from '../../utils/duration';
 
 interface ItemDetailScreenProps {
   item: JellyfinMediaItem;
@@ -31,18 +32,6 @@ interface ItemDetailScreenProps {
   onSelectPerson?: (personId: string, personName?: string) => void;
   serverProfile: ServerProfile;
 }
-
-const formatRuntime = (ticks?: number) => {
-  if (!ticks) {
-    return null;
-  }
-
-  const minutes = Math.round(ticks / 10000000 / 60);
-  const hours = Math.floor(minutes / 60);
-  const remainder = minutes % 60;
-
-  return hours > 0 ? `${hours}h ${remainder}m` : `${minutes}m`;
-};
 
 export const ItemDetailScreen = ({
   item,
@@ -312,7 +301,7 @@ export const ItemDetailScreen = ({
   ]);
 
   const hasChildren = detail.type === 'Series' || detail.type === 'Season';
-  const runtime = formatRuntime(detail.runTimeTicks);
+  const runtime = formatRuntimeShort(detail.runTimeTicks) || null;
   const meta = [
     detail.productionYear,
     runtime,

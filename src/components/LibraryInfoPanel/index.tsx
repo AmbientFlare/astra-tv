@@ -3,16 +3,7 @@ import {Image, StyleSheet, Text, View} from 'react-native';
 import {JellyfinMediaItem as MediaItem} from '../../services/jellyfin';
 import {t, tn} from '../../i18n';
 import {colors} from '../../theme';
-
-const formatRuntime = (ticks: number | null): string => {
-  if (!ticks) {
-    return '';
-  }
-  const totalMinutes = Math.floor(ticks / 600000000);
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-  return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
-};
+import {formatRuntimeShort} from '../../utils/duration';
 
 const formatFileSize = (bytes: number | null): string => {
   if (!bytes) {
@@ -74,7 +65,7 @@ export const LibraryInfoPanel = ({
         )}`;
   const metadata = [
     item.productionYear ? String(item.productionYear) : null,
-    formatRuntime(item.runTimeTicks ?? null),
+    formatRuntimeShort(item.runTimeTicks),
     item.officialRating ?? null,
   ].filter(Boolean);
   const director = item.people?.find(
