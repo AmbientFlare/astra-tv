@@ -811,6 +811,8 @@ export const it: Messages = {
   'detail.guestStar': 'Guest star',
   'player.decoderRisk':
     'Questo video potrebbe non essere fluido su questo dispositivo. Potresti provare un’altra versione del file.',
+  'player.serverConverting':
+    'Il tuo server sta convertendo questo video con il suo processore, quindi potrebbe non andare in modo fluido. Un file che la TV può riprodurre direttamente avrà una resa migliore.',
   'player.serverConversionFailed':
     'Questo video è Dolby Vision senza una versione HDR10 al suo interno, quindi il tuo server Jellyfin deve convertirlo, e non ci è riuscito. Verifica che il tone mapping funzioni sul server oppure abbassa il bitrate massimo di streaming nelle Impostazioni.',
   'player.preparing': 'Preparazione della riproduzione...',

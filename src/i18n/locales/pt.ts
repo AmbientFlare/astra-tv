@@ -809,6 +809,8 @@ export const pt: Messages = {
   'detail.guestStar': 'Participação especial',
   'player.decoderRisk':
     'Este vídeo pode não rodar bem neste dispositivo. Talvez valha tentar outra versão do arquivo.',
+  'player.serverConverting':
+    'Seu servidor está convertendo este vídeo com o processador, então ele pode não rodar sem travamentos. Um arquivo que sua TV consiga reproduzir diretamente vai ficar com visual melhor.',
   'player.serverConversionFailed':
     'Este vídeo é Dolby Vision sem uma versão HDR10 dentro, então seu servidor Jellyfin precisa convertê-lo, e isso não deu certo. Verifique se o mapeamento de tons funciona no servidor ou diminua a taxa de bits máxima de streaming em Configurações.',
   'player.preparing': 'Preparando a reprodução...',

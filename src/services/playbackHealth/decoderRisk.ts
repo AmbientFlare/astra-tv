@@ -1,4 +1,6 @@
 import {t} from '../../i18n';
+import type {JellyfinStreamInfo} from '../jellyfin/types';
+import type {VideoTranscodeCapability} from '../serverCapabilities/types';
 
 /**
  * Which source streams this device's hardware decoder can be trusted with.
@@ -87,6 +89,19 @@ export const shouldWarnAboutDecoderRisk = (
 ) => risk === 'heavy' && !serverCanTranscodeVideo;
 
 export const decoderRiskWarning = (): string => t('player.decoderRisk');
+
+/**
+ * A server the viewer said has no video card is never asked to convert, but
+ * Jellyfin may still choose to on its own. Playback carries on; the viewer is
+ * told the processor is doing the work.
+ */
+export const shouldWarnServerConverting = (
+  capability: VideoTranscodeCapability,
+  stream: Pick<JellyfinStreamInfo, 'videoDeliveryMethod'>,
+) => capability === 'cpu' && stream.videoDeliveryMethod === 'Transcode';
+
+export const serverConvertingWarning = (): string =>
+  t('player.serverConverting');
 
 /**
  * Dolby Vision with no fallback layer (Profile 5). Jellyfin names it `DOVI`;

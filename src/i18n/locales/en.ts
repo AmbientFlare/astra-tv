@@ -798,6 +798,8 @@ export const en = {
   'detail.guestStar': 'Guest Star',
   'player.decoderRisk':
     'This video may not play smoothly on this device. You may want to try a different version of the file.',
+  'player.serverConverting':
+    'Your server is converting this video on its processor, so it may not play smoothly. A file your TV can play directly will look better.',
   'player.serverConversionFailed':
     'This video is Dolby Vision with no HDR10 version inside, so your Jellyfin server has to convert it, and that did not work. Check that tone mapping works on the server, or lower Max streaming bitrate in Settings.',
   'player.preparing': 'Preparing playback...',

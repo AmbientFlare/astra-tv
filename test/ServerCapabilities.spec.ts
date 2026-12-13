@@ -231,21 +231,46 @@ describe('policy predicates', () => {
     // A stated answer is a guess until something measures it, so a fresh
     // record probes on its first heavy title even when it said "processor
     // only".
-    expect(shouldProbeTranscode('cpu', 0, NOW)).toBe(true);
-    expect(shouldProbeTranscode('unable', 0, NOW)).toBe(true);
+    expect(shouldProbeTranscode('cpu', 0, NOW, 'default')).toBe(true);
+    expect(shouldProbeTranscode('unable', 0, NOW, 'default')).toBe(true);
   });
 
   it('re-tests a suppressed server once a week, not sooner', () => {
     const sixDays = NOW - 6 * 24 * 60 * 60 * 1000;
-    expect(shouldProbeTranscode('cpu', sixDays, NOW)).toBe(false);
+    expect(shouldProbeTranscode('cpu', sixDays, NOW, 'default')).toBe(false);
     expect(
-      shouldProbeTranscode('cpu', NOW - TRANSCODE_PROBE_INTERVAL_MS, NOW),
+      shouldProbeTranscode(
+        'cpu',
+        NOW - TRANSCODE_PROBE_INTERVAL_MS,
+        NOW,
+        'default',
+      ),
     ).toBe(true);
   });
 
+  it('never re-tests a stated processor-only answer', () => {
+    expect(shouldProbeTranscode('cpu', 0, NOW, 'stated')).toBe(false);
+    expect(
+      shouldProbeTranscode(
+        'cpu',
+        NOW - 10 * TRANSCODE_PROBE_INTERVAL_MS,
+        NOW,
+        'stated',
+      ),
+    ).toBe(false);
+    expect(shouldAttemptServerTranscode('cpu', 0, NOW, 'stated')).toBe(false);
+  });
+
+  it('keeps the weekly re-test for detected and unstated answers', () => {
+    expect(shouldProbeTranscode('cpu', 0, NOW, 'detected')).toBe(true);
+    expect(shouldProbeTranscode('unable', 0, NOW, 'detected')).toBe(true);
+    expect(shouldProbeTranscode('unable', 0, NOW, 'stated')).toBe(true);
+    expect(shouldAttemptServerTranscode('cpu', 0, NOW, 'detected')).toBe(true);
+  });
+
   it('never probes a server it would force anyway', () => {
-    expect(shouldProbeTranscode('hardware', 0, NOW)).toBe(false);
-    expect(shouldProbeTranscode('unknown', 0, NOW)).toBe(false);
+    expect(shouldProbeTranscode('hardware', 0, NOW, 'default')).toBe(false);
+    expect(shouldProbeTranscode('unknown', 0, NOW, 'default')).toBe(false);
   });
 
   it('forces freely, and forces a stale suppressed answer to re-prove itself', () => {

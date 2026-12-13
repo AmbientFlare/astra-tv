@@ -182,6 +182,8 @@ export {
   shouldTranscodeForDecoder,
   shouldTripForcedDecoderTranscode,
   shouldWarnAboutDecoderRisk,
+  shouldWarnServerConverting,
+  serverConvertingWarning,
 } from './decoderRisk';
 export type {DecoderRisk, DecoderRiskVerdict} from './decoderRisk';
 
