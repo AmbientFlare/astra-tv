@@ -87,6 +87,9 @@ constexpr Default kDefaults[] = {
     {"chapterTick", "#000000A0"},
     {"thumbPlaceholder", "#182027"},
     {"cardOutline", "#FFFFFF"},
+    // AstraOnboarding: the page colour under its accent wash, and error text.
+    {"screen", "#0C1116"},
+    {"textError", "#FFB4A8"},
 };
 
 int hexDigit(char c) {

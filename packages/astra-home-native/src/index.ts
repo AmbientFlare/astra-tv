@@ -65,3 +65,7 @@ export type {
   AstraPlayerChaptersProps,
   PlayerChapterCard,
 } from './AstraPlayerChapters';
+export {AstraSplash} from './AstraSplash';
+export type {AstraSplashProps} from './AstraSplash';
+export {AstraOnboarding} from './AstraOnboarding';
+export type {AstraOnboardingProps} from './AstraOnboarding';
