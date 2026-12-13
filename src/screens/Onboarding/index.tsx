@@ -15,20 +15,27 @@ import type {Locale} from '../../i18n';
 import type {JellyfinServerInfo} from '../../services/jellyfin';
 import {defaultServerCapabilities} from '../../services/serverCapabilities';
 import type {ServerCapabilities} from '../../services/serverCapabilities';
-import {defaultUserPreferences} from '../../services/storage';
-import type {ServerProfile, UserPreferences} from '../../services/storage';
-import {tailnetAvailable} from '../../services/tailnet';
+import {
+  defaultPlaybackPrefs,
+  defaultUserPreferences,
+} from '../../services/storage';
+import type {
+  PlaybackPreferences,
+  ServerProfile,
+  UserPreferences,
+} from '../../services/storage';
+import {tailnetAvailable, tailnetNeedsSignIn} from '../../services/tailnet';
 import {accentHex, colors} from '../../theme';
 import {encodePalette} from '../PlayerScreen/overlay/paletteCodec';
 import {playerPalette} from '../PlayerScreen/overlay/palette';
-import {advance, dispatchOnboardingKey, entryEffect} from './dispatch';
+import {advance, detour, dispatchOnboardingKey, entryEffect} from './dispatch';
 import type {OnboardingEffect, OnboardingKey} from './dispatch';
 import {useOnboardingKeys} from './useOnboardingKeys';
 import {encodeOnboarding} from './encode';
 import {KeyboardField} from './KeyboardField';
 import type {KeyboardFieldName} from './KeyboardField';
 import type {OnboardingExtra} from './encode';
-import {initialState} from './flow';
+import {initialState, soundSeed} from './flow';
 import type {OnboardingFlow, OnboardingPage, OnboardingState} from './flow';
 import {
   cleartextWarning,
@@ -109,9 +116,16 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
     info?: JellyfinServerInfo;
     profile?: ServerProfile;
     prefs: UserPreferences;
+    playback: PlaybackPreferences;
     capabilities: ServerCapabilities;
     librariesFor?: string;
-  }>({prefs: defaultUserPreferences, capabilities: defaultServerCapabilities});
+  }>({
+    prefs: defaultUserPreferences,
+    playback: defaultPlaybackPrefs,
+    capabilities: defaultServerCapabilities,
+  });
+  // A tailnet address waiting for this TV to join the tailnet.
+  const connectAfterJoin = useRef<string | null>(null);
 
   const patchExtra = (patch: OnboardingExtra) => {
     extraRef.current = {...extraRef.current, ...patch};
@@ -142,6 +156,7 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
       setDirection(next.history.length >= prev.history.length ? 1 : -1);
       patchExtra({busy: undefined, error: undefined, searching: false});
       if (!WARNING_PAGES.includes(next.page)) patchExtra({warning: undefined});
+      if (next.page !== 'tailscaleSignIn') connectAfterJoin.current = null;
     }
     update(next);
     if (effect) run(effect);
@@ -191,7 +206,7 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
       serverSetupDone: capabilities.serverSetupDone,
       videoTranscode:
         capabilities.videoTranscode === 'hardware' ? 'hardware' : 'cpu',
-      maxAudioChannels: capabilities.maxAudioChannels,
+      maxAudioChannels: soundSeed(capabilities, session.current.playback),
     });
   };
 
@@ -223,6 +238,14 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
 
   const connect = (url: string) => {
     if (busy.current) return;
+    // A server only reachable over Tailscale cannot answer until this TV has
+    // joined: sign in here, then connect, as the old wizard did.
+    if (tailnetNeedsSignIn(url)) {
+      const current = stateRef.current!;
+      commit({...detour(current, 'tailscaleSignIn').state, serverUrl: url});
+      connectAfterJoin.current = url;
+      return joinTailscale();
+    }
     busy.current = true;
     const alive = pageAlive();
     patchExtra({busy: t('setup.connecting'), error: undefined});
@@ -338,7 +361,13 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
       },
       joined: () => {
         patchExtra({busy: undefined, tailscaleUrl: undefined});
-        moveOn();
+        const url = connectAfterJoin.current;
+        if (!url) return moveOn();
+        // Back to the page the address came from, then connect to it.
+        const current = stateRef.current!;
+        const result = dispatchOnboardingKey(current, 'back');
+        commit(result.state, result.effect);
+        connect(url);
       },
       failed: (error) => patchExtra({busy: undefined, error}),
     });
@@ -367,6 +396,7 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
       state: current,
       serverUrl: signedInProfile()?.serverUrl ?? '',
       capabilities: session.current.capabilities,
+      playbackBefore: session.current.playback,
       serverAnswered: current.history.includes('videoCard'),
     })
       // Never strand anyone here: a failed write is asked again next time.
@@ -431,6 +461,7 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
           if (!mounted.current) return;
           session.current.prefs = prefs;
           session.current.capabilities = capabilities;
+          session.current.playback = playback;
           if (profile) {
             patchExtra({
               serverName: profile.name,

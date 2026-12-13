@@ -145,6 +145,14 @@ const enter = (s: OnboardingState, page: OnboardingPage): OnboardingResult => {
 };
 
 /**
+ * Opens a page outside the flow's own order, kept in history so Back returns.
+ * The screen sends a typed tailnet address to `tailscaleSignIn` this way when
+ * the TV is not on the tailnet yet, in any flow.
+ */
+export const detour = (s: OnboardingState, page: OnboardingPage) =>
+  enter(s, page);
+
+/**
  * Moves on from the current page: after a successful connect, sign-in or
  * Tailscale join the screen calls this. A server that is already set up
  * finishes straight after sign-in. `after` steps on as if from another page:

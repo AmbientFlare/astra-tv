@@ -62,6 +62,7 @@ import {
 } from '../../services/telemetry/playbackStats';
 import {t} from '../../i18n';
 import {applyAccent} from '../../theme';
+import {soundSeed} from './flow';
 import type {OnboardingLibrary, OnboardingState} from './flow';
 
 export const QUICK_CONNECT_POLL_MS = 3000;
@@ -322,7 +323,9 @@ export const pollQuickConnectApproval = (
         secret,
       );
       const profile = await saveProfile(authResult, info, '');
-      if (active()) on.signedIn(profile);
+      // Saved either way, so the app hears of it even after Back; the
+      // screen moves on only if the page is still current.
+      on.signedIn(profile);
     } catch (error) {
       countUsage(`setup.fail.quickConnect.${setupFailKind(error)}`);
       if (active()) on.failed(message(error, t('setup.quickConnectFailed')));
@@ -395,6 +398,8 @@ export interface FinishInput {
   serverUrl: string;
   /** What the server's capability record held before these pages. */
   capabilities: ServerCapabilities;
+  /** The playback preferences as they were before these pages. */
+  playbackBefore: PlaybackPreferences;
   /** Whether the video card, sound and libraries pages were shown. */
   serverAnswered: boolean;
 }
@@ -411,15 +416,24 @@ export const finishOnboarding = async ({
   state: s,
   serverUrl,
   capabilities,
+  playbackBefore,
   serverAnswered,
 }: FinishInput): Promise<void> => {
   const key = serverUrl ? serverCapabilityKey(serverUrl) : '';
   const asksPersonal = personal(s.flow);
+  // A server on defaults confirmed as shown keeps following the viewer's own
+  // playback setting (which may be 7.1, a value the page cannot offer), as
+  // applyServerCapabilities does for a server nobody answered for.
+  const soundKept =
+    capabilities.maxAudioChannelsSource === 'default' &&
+    s.maxAudioChannels === soundSeed(capabilities, playbackBefore);
 
   const playback: Partial<PlaybackPreferences> = {};
   if (asksPersonal) playback.preferredAudioLanguage = s.audioLanguage;
   // Applied to the live profile as well as kept against the server.
-  if (serverAnswered) playback.maxAudioChannels = s.maxAudioChannels;
+  if (serverAnswered && !soundKept) {
+    playback.maxAudioChannels = s.maxAudioChannels;
+  }
   if (Object.keys(playback).length > 0) {
     await writePlaybackPreferences(playback);
   }
@@ -467,8 +481,12 @@ export const finishOnboarding = async ({
       ...(keepMeasured
         ? {}
         : {videoTranscode: s.videoTranscode, videoTranscodeSource: 'stated'}),
-      maxAudioChannels: s.maxAudioChannels,
-      maxAudioChannelsSource: 'stated',
+      ...(soundKept
+        ? {}
+        : {
+            maxAudioChannels: s.maxAudioChannels,
+            maxAudioChannelsSource: 'stated',
+          }),
       serverSetupDone: true,
       interviewCompleted: true,
     });

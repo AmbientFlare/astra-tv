@@ -19,8 +19,10 @@ import {
 import {serverCapabilityKey} from '../src/services/serverCapabilities';
 import {ONBOARDING_KEY} from '../src/services/onboarding';
 import {
+  connectTailnet,
   findTailnetServers,
   tailnetAvailable,
+  tailnetNeedsSignIn,
   tailnetStatus,
 } from '../src/services/tailnet';
 import {dispatchTV, settingsProps, settingsRecords} from './settingsNativeMock';
@@ -104,8 +106,8 @@ const writesTo = (key: string) =>
 const stored = async (key: string) =>
   JSON.parse((await storage.getItem(key)) as string);
 
-const onPage = async (screen: Screen, page: string) => {
-  await waitFor(() => expect(props(screen).page).toBe(page));
+const onPage = async (screen: Screen, page: string, timeout = 1000) => {
+  await waitFor(() => expect(props(screen).page).toBe(page), {timeout});
 };
 const press = (screen: Screen, key: string) => dispatchTV(screen, key);
 const back = async () => {
@@ -157,6 +159,7 @@ beforeEach(async () => {
   // Earlier tests may have joined the tailnet.
   jest.mocked(tailnetAvailable).mockReturnValue(false);
   jest.mocked(tailnetStatus).mockReturnValue(null);
+  jest.mocked(tailnetNeedsSignIn).mockReturnValue(false);
   jest.mocked(findTailnetServers).mockResolvedValue([]);
   jest.mocked(discoverServers).mockResolvedValue([SERVER]);
   jest.mocked(connect).mockResolvedValue(INFO);
@@ -265,11 +268,13 @@ describe('OnboardingScreen', () => {
     }
     expect(writesTo(PROFILES)).toHaveLength(1);
     const caps = (await stored(CAPABILITIES)).servers[KEY];
+    // Surround was confirmed as shown on a server on defaults: it keeps
+    // following the playback setting rather than becoming a stated answer.
     expect(caps).toMatchObject({
       videoTranscode: 'cpu',
       videoTranscodeSource: 'stated',
       maxAudioChannels: 6,
-      maxAudioChannelsSource: 'stated',
+      maxAudioChannelsSource: 'default',
       serverSetupDone: true,
       interviewCompleted: true,
     });
@@ -613,6 +618,118 @@ describe('OnboardingScreen', () => {
     await press(screen, 'select');
     await onPage(screen, 'password');
     expect(statusLine(screen)?.slice(2)).toEqual([caution, 'info']);
+  });
+
+  it.each([8, 2])(
+    'keeps an upgrader’s own sound setting (%i channels) when the server is on defaults',
+    async (channels) => {
+      await storage.setItem(
+        PLAYBACK,
+        JSON.stringify({version: 1, maxAudioChannels: channels}),
+      );
+      await storage.setItem(
+        USER_PREFS,
+        JSON.stringify({appearanceMigrated: true}),
+      );
+      storage.setItem.mockClear();
+      const {screen, onFinished} = renderFlow('serverQuestions', {
+        profile: PROFILE,
+      });
+      await onPage(screen, 'videoCard');
+      await press(screen, 'select');
+      await onPage(screen, 'sound');
+      // 7.1 shows as surround; stereo as stereo.
+      expect(props(screen).focus).toBe(channels === 2 ? 0 : 1);
+      await press(screen, 'select');
+      await onPage(screen, 'libraries');
+      await waitFor(() => expect(records(screen)[1][1]).toBe('Movies'));
+      await press(screen, 'down');
+      await press(screen, 'down');
+      await press(screen, 'select');
+      await waitFor(() => expect(onFinished).toHaveBeenCalled(), {
+        timeout: 4000,
+      });
+      expect(writesTo(PLAYBACK)).toHaveLength(0);
+      expect((await stored(PLAYBACK)).maxAudioChannels).toBe(channels);
+      const caps = (await stored(CAPABILITIES)).servers[KEY];
+      expect(caps.maxAudioChannelsSource ?? 'default').toBe('default');
+      expect(caps.serverSetupDone).toBe(true);
+    },
+    10000,
+  );
+
+  it('signs in to Tailscale from the address page, then connects', async () => {
+    const url = 'http://100.64.0.5:8096';
+    jest.mocked(discoverServers).mockResolvedValue([]);
+    jest.mocked(tailnetAvailable).mockReturnValue(true);
+    jest.mocked(tailnetNeedsSignIn).mockReturnValue(true);
+    jest.mocked(tailnetStatus).mockReturnValue({
+      state: 3,
+      authUrl: 'https://login.example/a/123',
+    } as never);
+    const {screen} = renderFlow('pickServer');
+    await onPage(screen, 'server');
+    await press(screen, 'select');
+    await onPage(screen, 'address');
+    await press(screen, 'select');
+    await type(screen, 'address', url);
+    await press(screen, 'down');
+    await press(screen, 'select');
+    await onPage(screen, 'tailscaleSignIn');
+    expect(connectTailnet).toHaveBeenCalled();
+    await waitFor(() =>
+      expect(
+        records(screen).find((r) => r[0] === 'side' && r[1] === 'qr')?.[2],
+      ).toBe('https://login.example/a/123'),
+    );
+    expect(connect).not.toHaveBeenCalled();
+
+    // The TV joins: the address is connected without asking again.
+    jest.mocked(tailnetNeedsSignIn).mockReturnValue(false);
+    jest
+      .mocked(tailnetStatus)
+      .mockReturnValue({state: 2, ip: '100.64.0.9'} as never);
+    await onPage(screen, 'signInMethod', 3000);
+    expect(connect).toHaveBeenCalledWith(url);
+    await back();
+    await onPage(screen, 'address');
+  }, 10000);
+
+  it('tells the app about a Quick Connect sign-in that lands after Back', async () => {
+    jest.useFakeTimers();
+    let approve: (value: unknown) => void = () => undefined;
+    jest
+      .mocked(initiateQuickConnect)
+      .mockResolvedValue({code: '777888', secret: 'secret-3'});
+    jest.mocked(pollQuickConnect).mockResolvedValue(true);
+    jest.mocked(authenticateWithQuickConnect).mockReturnValue(
+      new Promise((resolve) => {
+        approve = resolve;
+      }) as never,
+    );
+    const {screen, onConnected} = renderFlow('pickServer');
+    await onPage(screen, 'server');
+    await waitFor(() => expect(records(screen)[1][1]).toBe('Den Server'));
+    await press(screen, 'select');
+    await onPage(screen, 'signInMethod');
+    await press(screen, 'select');
+    await onPage(screen, 'quickConnect');
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(3000);
+    });
+    expect(authenticateWithQuickConnect).toHaveBeenCalled();
+    await back();
+    await onPage(screen, 'signInMethod');
+    await act(async () => {
+      approve({accessToken: 'token-q', userId: 'user-1', username: 'viewer'});
+      await jest.advanceTimersByTimeAsync(0);
+    });
+    await waitFor(() =>
+      expect(onConnected).toHaveBeenCalledWith(
+        expect.objectContaining({accessToken: 'token-q'}),
+      ),
+    );
+    expect(props(screen).page).toBe('signInMethod');
   });
 
   it('asks to exit on Back from the first page', async () => {

@@ -1,6 +1,7 @@
 import {
   dispatchOnboardingKey,
   advance,
+  detour,
 } from '../src/screens/Onboarding/dispatch';
 import {
   audioLanguageValues,
@@ -205,6 +206,35 @@ describe('dispatchOnboardingKey', () => {
     expect(advance({...s, serverSetupDone: true}, 'password').effect).toEqual({
       kind: 'finish',
     });
+  });
+
+  it('detours to Tailscale sign-in from any flow and Back returns', () => {
+    const s = {
+      ...start('pickServer'),
+      page: 'address' as const,
+      history: ['server' as const],
+    };
+    const r = detour(s, 'tailscaleSignIn');
+    expect(r.state.page).toBe('tailscaleSignIn');
+    expect(r.state.history).toEqual(['server', 'address']);
+    expect(dispatchOnboardingKey(r.state, 'back').state.page).toBe('address');
+  });
+
+  it('a server on defaults opens the sound page on the playback setting', () => {
+    expect(
+      start('questions', {}, {}, {maxAudioChannels: 2}).maxAudioChannels,
+    ).toBe(2);
+    expect(
+      start('questions', {}, {}, {maxAudioChannels: 8}).maxAudioChannels,
+    ).toBe(6);
+    expect(
+      start(
+        'questions',
+        {maxAudioChannels: 6, maxAudioChannelsSource: 'stated'},
+        {},
+        {maxAudioChannels: 2},
+      ).maxAudioChannels,
+    ).toBe(6);
   });
 
   it('password page opens keyboards and signs in; set-up server finishes', () => {

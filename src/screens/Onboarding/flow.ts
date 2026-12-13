@@ -199,6 +199,20 @@ export const focusForPage = (
   }
 };
 
+/**
+ * The sound answer a page opens on. A server still on defaults has no answer
+ * of its own, so the viewer's playback setting shows (7.1 as surround).
+ */
+export const soundSeed = (
+  capabilities: ServerCapabilities,
+  playback: PlaybackPreferences,
+): 2 | 6 =>
+  capabilities.maxAudioChannelsSource === 'default'
+    ? playback.maxAudioChannels === 2
+      ? 2
+      : 6
+    : capabilities.maxAudioChannels;
+
 export const initialState = (
   flow: OnboardingFlow,
   current: OnboardingCurrent,
@@ -218,7 +232,7 @@ export const initialState = (
     // Only a stored 'hardware' preselects Yes; unknown/unable/cpu are No.
     videoTranscode:
       capabilities.videoTranscode === 'hardware' ? 'hardware' : 'cpu',
-    maxAudioChannels: capabilities.maxAudioChannels,
+    maxAudioChannels: soundSeed(capabilities, current.playback),
     subtitleMode: prefs.subtitleMode,
     subtitleSize: prefs.subtitleSize,
     subtitleColor: prefs.subtitleColor,
