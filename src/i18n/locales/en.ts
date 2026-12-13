@@ -328,6 +328,8 @@ export const en = {
   'settings.favoritesRow': 'Favorites',
   'settings.pinnedCollection': 'Pinned collection',
   'settings.libraryRow': 'Library',
+  'settings.homeLibrariesGroup': 'Libraries in Home rows',
+  'settings.homeLibrariesHint': 'Choose which libraries feed the Home rows',
   'settings.pinCollections': 'Pin collections and playlists',
   'settings.noCollections': 'No collections or playlists found.',
   'settings.railLibraries': 'Rail libraries',

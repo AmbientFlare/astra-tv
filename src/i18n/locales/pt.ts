@@ -330,6 +330,9 @@ export const pt: Messages = {
   'settings.favoritesRow': 'Favoritos',
   'settings.pinnedCollection': 'Coleção fixada',
   'settings.libraryRow': 'Biblioteca',
+  'settings.homeLibrariesGroup': 'Bibliotecas nas linhas da tela inicial',
+  'settings.homeLibrariesHint':
+    'Escolha quais bibliotecas alimentam as linhas da tela inicial',
   'settings.pinCollections': 'Fixar coleções e playlists',
   'settings.noCollections': 'Nenhuma coleção ou playlist encontrada.',
   'settings.railLibraries': 'Bibliotecas da barra',

@@ -338,6 +338,9 @@ export const fr: Messages = {
   'settings.favoritesRow': 'Favoris',
   'settings.pinnedCollection': 'Collection épinglée',
   'settings.libraryRow': 'Bibliothèque',
+  'settings.homeLibrariesGroup': 'Bibliothèques dans les rangées de l’accueil',
+  'settings.homeLibrariesHint':
+    'Choisissez les bibliothèques qui alimentent les rangées de l’accueil',
   'settings.pinCollections': 'Épingler des collections et playlists',
   'settings.noCollections': 'Aucune collection ni playlist trouvée.',
   'settings.railLibraries': 'Bibliothèques de la barre',

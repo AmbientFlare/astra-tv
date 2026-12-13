@@ -4,7 +4,9 @@ import {Text} from 'react-native';
 import {useTVEventHandler} from '@amazon-devices/react-native-kepler';
 import {getItems, getLibraries} from '../../services/jellyfin';
 import type {JellyfinLibrary, JellyfinMediaItem} from '../../services/jellyfin';
+import {homeRowHiddenFor, withHomeLibraries} from '../../services/storage';
 import type {HomeRowSetting, UserPreferences} from '../../services/storage';
+import {serverCapabilityKey} from '../../services/serverCapabilities';
 import {t} from '../../i18n';
 import {FocusableItem} from '../../components/FocusableItem';
 import {MenuRow, Page} from './widgets';
@@ -75,6 +77,8 @@ export const HomeRowsPage = ({
     [save],
   );
   const rows = preferences.homeRows;
+  const serverKey = serverCapabilityKey(profile.serverUrl);
+  const hiddenLibraries = homeRowHiddenFor(preferences, serverKey);
   const moveFocused = useCallback(
     (dir: -1 | 1) => {
       if (!focused) return;
@@ -129,6 +133,35 @@ export const HomeRowsPage = ({
           <Text style={styles.rowValue}>{t('settings.moveHint')}</Text>
         </FocusableItem>
       ))}
+      {libraries.length > 0 ? (
+        <>
+          <Text style={styles.groupTitle}>
+            {t('settings.homeLibrariesGroup')}
+          </Text>
+          <Text style={styles.infoText}>{t('settings.homeLibrariesHint')}</Text>
+          {libraries.map((library) => {
+            const hidden = hiddenLibraries.includes(library.id);
+            return (
+              <MenuRow
+                key={library.id}
+                checked={!hidden}
+                title={library.name}
+                onPress={() =>
+                  save(
+                    withHomeLibraries(
+                      preferences,
+                      serverKey,
+                      hidden
+                        ? hiddenLibraries.filter((id) => id !== library.id)
+                        : [...hiddenLibraries, library.id],
+                    ),
+                  )
+                }
+              />
+            );
+          })}
+        </>
+      ) : null}
       <Text style={styles.groupTitle}>{t('settings.pinCollections')}</Text>
       {collections.length === 0 ? (
         <Text style={styles.infoText}>{t('settings.noCollections')}</Text>

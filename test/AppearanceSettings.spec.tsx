@@ -1,7 +1,8 @@
 import React from 'react';
-import {render, waitFor} from '@testing-library/react-native';
+import {fireEvent, render, waitFor} from '@testing-library/react-native';
 import {SettingsScreen} from '../src/screens/SettingsScreen';
 import {defaultUserPreferences} from '../src/services/storage';
+import {serverCapabilityKey} from '../src/services/serverCapabilities';
 import {getItems, getLibraries} from '../src/services/jellyfin';
 import {
   chooseSettingsValue,
@@ -126,5 +127,29 @@ describe('Appearance settings', () => {
       expect.objectContaining({includeItemTypes: 'BoxSet,Playlist'}),
     );
     expect(screen.queryAllByTestId(/preference-radio-/)).toHaveLength(0);
+  });
+
+  it('toggles a library out of Home rows for this server', async () => {
+    const onPreferencesChanged = jest.fn();
+    const screen = render(
+      <SettingsScreen
+        serverProfile={profile}
+        onPreferencesChanged={onPreferencesChanged}
+      />,
+    );
+    await openSettingsSection(screen, 2);
+    await selectSetting(screen, 'Home rows');
+    const row = await screen.findByTestId('settings-Sample Movies');
+    fireEvent.press(row);
+    await waitFor(() => {
+      expect(onPreferencesChanged).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          homeRowHiddenLibraries: {
+            [serverCapabilityKey(profile.serverUrl)]: ['library-1'],
+          },
+        }),
+      );
+    });
+    expect(screen.getByText('Libraries in Home rows')).toBeTruthy();
   });
 });

@@ -18,6 +18,31 @@ const sections = (over: Record<string, boolean>) => ({
   ...over,
 });
 
+describe('homeRowHiddenLibraries', () => {
+  it('defaults to {} for prefs saved before it existed', () => {
+    expect(migrateAppearance({appearanceMigrated: true})).toMatchObject({
+      homeRowHiddenLibraries: {},
+    });
+  });
+
+  it('keeps valid values and drops invalid ones', () => {
+    const stored = {
+      appearanceMigrated: true,
+      homeRowHiddenLibraries: {a: ['L1', 3], b: 'nope', c: ['L2']},
+    } as never;
+    expect(migrateAppearance(stored).homeRowHiddenLibraries).toEqual({
+      a: ['L1'],
+      c: ['L2'],
+    });
+    expect(
+      migrateAppearance({
+        appearanceMigrated: true,
+        homeRowHiddenLibraries: ['x'],
+      } as never).homeRowHiddenLibraries,
+    ).toEqual({});
+  });
+});
+
 describe('migrateAppearance', () => {
   it('gives the spec defaults to a fresh install', () => {
     expect(migrateAppearance({})).toMatchObject({

@@ -66,6 +66,7 @@ import {
   JellyfinLibrary,
   JellyfinMediaItem,
 } from '../services/jellyfin';
+import {homeRowHiddenFor} from '../services/storage/homeLibraries';
 import {
   defaultUserPreferences,
   lastUsedServerProfile,
@@ -1049,6 +1050,14 @@ export const RootNavigator = () => {
         hasLiveTv={hasLiveTv}
         preferences={preferences}
         hiddenLibraryIds={preferences.hiddenRailLibraryIds}
+        rowHiddenLibraryIds={
+          serverProfile
+            ? homeRowHiddenFor(
+                preferences,
+                serverCapabilityKey(serverProfile.serverUrl),
+              )
+            : undefined
+        }
         onPlayItem={playItem}
         onOpenItem={openItem}
         onPlayChannel={playChannel}

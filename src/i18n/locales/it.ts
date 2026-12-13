@@ -332,6 +332,9 @@ export const it: Messages = {
   'settings.favoritesRow': 'Preferiti',
   'settings.pinnedCollection': 'Raccolta fissata',
   'settings.libraryRow': 'Libreria',
+  'settings.homeLibrariesGroup': 'Librerie nelle righe Home',
+  'settings.homeLibrariesHint':
+    'Scegli quali librerie alimentano le righe Home',
   'settings.pinCollections': 'Fissa raccolte e playlist',
   'settings.noCollections': 'Nessuna raccolta o playlist trovata.',
   'settings.railLibraries': 'Librerie nella barra',
@@ -400,7 +403,8 @@ export const it: Messages = {
   'settings.subtitleMode': 'Modalità sottotitoli',
   'settings.subtitleAppearance': 'Aspetto dei sottotitoli',
   'settings.textWithShadow': 'Testo con ombra',
-  'settings.nextEpisodeAutoplay': 'Riproduci automaticamente il titolo successivo',
+  'settings.nextEpisodeAutoplay':
+    'Riproduci automaticamente il titolo successivo',
   'settings.countdownValue': 'Conto alla rovescia: {seconds} s',
   'settings.countdownDuration': 'Durata del conto alla rovescia',
   'settings.stillWatching': 'Chiedi se stai ancora guardando',

@@ -332,6 +332,9 @@ export const es: Messages = {
   'settings.favoritesRow': 'Favoritos',
   'settings.pinnedCollection': 'Colección fijada',
   'settings.libraryRow': 'Biblioteca',
+  'settings.homeLibrariesGroup': 'Bibliotecas en las filas de Inicio',
+  'settings.homeLibrariesHint':
+    'Elige qué bibliotecas llenan las filas de Inicio',
   'settings.pinCollections': 'Fijar colecciones y listas',
   'settings.noCollections': 'No se encontraron colecciones ni listas.',
   'settings.railLibraries': 'Bibliotecas de la barra',
@@ -398,7 +401,8 @@ export const es: Messages = {
   'settings.subtitleMode': 'Modo de subtítulos',
   'settings.subtitleAppearance': 'Aspecto de los subtítulos',
   'settings.textWithShadow': 'Texto con sombra',
-  'settings.nextEpisodeAutoplay': 'Reproducir automáticamente el siguiente título',
+  'settings.nextEpisodeAutoplay':
+    'Reproducir automáticamente el siguiente título',
   'settings.countdownValue': 'Cuenta atrás: {seconds} s',
   'settings.countdownDuration': 'Duración de la cuenta atrás',
   'settings.stillWatching': 'Preguntar si sigues viendo',

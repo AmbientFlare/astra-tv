@@ -9,6 +9,7 @@ import {
 } from './appearance';
 
 export * from './appearance';
+export * from './homeLibraries';
 
 export type ServerType = 'jellyfin' | 'emby';
 

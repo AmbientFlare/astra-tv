@@ -62,6 +62,8 @@ interface HomeScreenProps {
   preferences?: UserPreferences;
   /** Libraries hidden in Astra; defaults to the preferences' list. */
   hiddenLibraryIds?: string[];
+  /** Libraries left out of Home's rows; defaults to the preferences' choice. */
+  rowHiddenLibraryIds?: readonly string[];
   onPlayItem?: (
     item: JellyfinMediaItem,
     options?: {mediaSourceId?: string; fromStart?: boolean},
@@ -93,6 +95,7 @@ export const HomeScreen = ({
   hasLiveTv = false,
   preferences = defaultUserPreferences,
   hiddenLibraryIds = preferences.hiddenRailLibraryIds,
+  rowHiddenLibraryIds,
   onPlayItem,
   onPlayChannel,
   onOpenItem,
@@ -118,6 +121,7 @@ export const HomeScreen = ({
     getLocale(),
     hiddenLibraryIds,
     librariesReady,
+    rowHiddenLibraryIds,
   );
   // Keep requests parallel, but mount the focusable rows and hero together.
   // Never cover a screen the viewer is already navigating during a refresh.

@@ -339,6 +339,9 @@ export const de: Messages = {
   'settings.favoritesRow': 'Favoriten',
   'settings.pinnedCollection': 'Angeheftete Sammlung',
   'settings.libraryRow': 'Mediathek',
+  'settings.homeLibrariesGroup': 'Mediatheken in Startseitenzeilen',
+  'settings.homeLibrariesHint':
+    'Wähle, welche Mediatheken die Zeilen der Startseite füllen',
   'settings.pinCollections': 'Sammlungen und Playlists anheften',
   'settings.noCollections': 'Keine Sammlungen oder Playlists gefunden.',
   'settings.railLibraries': 'Mediatheken in der Seitenleiste',
