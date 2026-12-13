@@ -71,6 +71,10 @@ export interface LibraryItems {
   browseScope: {includeItemTypes: string | null; recursive: boolean};
   /** A cross-library view's libraries when some are hidden, else null. */
   scopeParents: string[] | null;
+  /** The grid's page reader and read positions, for a play order to follow. */
+  fetchPage: ReturnType<typeof useLibraryScope>['fetchPage'];
+  cursorsRef: ReturnType<typeof useLibraryScope>['cursorsRef'];
+  nextPageStartRef: React.MutableRefObject<number>;
   loadItems: (mounted?: boolean) => Promise<void>;
   loadNextPage: () => Promise<void>;
   /** The rows above the first one loaded, after a jump. */
@@ -448,6 +452,9 @@ export const useLibraryItems = ({
     filterQuery,
     browseScope,
     scopeParents,
+    fetchPage,
+    cursorsRef,
+    nextPageStartRef,
     loadItems,
     loadNextPage,
     loadPreviousPage,

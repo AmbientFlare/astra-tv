@@ -53,6 +53,14 @@ describe('encodeOptionsModel', () => {
     );
   });
 
+  it('writes the column slots right after the stream line', () => {
+    const lines = encodeOptionsModel(model).split('\n');
+    expect(lines[3]).toBe('W|4');
+    expect(
+      encodeOptionsModel(optionsModel(pausedEpisode, 'tracks')).split('\n')[3],
+    ).toBe('W|4');
+  });
+
   it('round-trips every row, selection, badge and hint', () => {
     const records = decode(encodeOptionsModel(model));
     const rows = records.filter((r) => r[0] === 'R');
@@ -76,11 +84,12 @@ describe('encodeOptionsModel', () => {
     const empty: OptionsModel = {
       title: 'Playback Options',
       streamInfoLine: '',
+      columnSlots: 4,
       columns: [
         {id: 'audio', heading: 'Audio', rows: [], emptyText: 'Default audio'},
       ],
     };
-    expect(decode(encodeOptionsModel(empty))[3]).toEqual([
+    expect(decode(encodeOptionsModel(empty))[4]).toEqual([
       'C',
       'Audio',
       'Default audio',
@@ -92,6 +101,7 @@ describe('encodeOptionsModel', () => {
     const tricky: OptionsModel = {
       title: 'A|B',
       streamInfoLine: 'x\\y',
+      columnSlots: 4,
       columns: [
         {
           id: 'audio',
@@ -111,17 +121,18 @@ describe('encodeOptionsModel', () => {
     };
     const text = encodeOptionsModel(tricky);
     // One record per line: no raw newline survives inside a field.
-    expect(text.split('\n')).toHaveLength(5);
+    expect(text.split('\n')).toHaveLength(6);
     const records = decode(text);
     expect(records[1]).toEqual(['T', 'A|B']);
     expect(records[2]).toEqual(['S', 'x\\y']);
-    expect(records[3]).toEqual([
+    expect(records[3]).toEqual(['W', '4']);
+    expect(records[4]).toEqual([
       'C',
       'Sample | Heading',
       '',
       'line one\nline two',
     ]);
-    expect(records[4]).toEqual([
+    expect(records[5]).toEqual([
       'R',
       '1',
       'Sample Show | Part \\ 2\nsecond',
@@ -156,7 +167,11 @@ describe('optionsViewProps', () => {
       model.columns[model.columns.length - 1].rows.length - 1,
     );
     expect(
-      optionsViewProps(model, open({optionsColumn: -3, optionsRow: -1}), palette),
+      optionsViewProps(
+        model,
+        open({optionsColumn: -3, optionsRow: -1}),
+        palette,
+      ),
     ).toMatchObject({focusColumn: 0, focusRow: 0});
   });
 

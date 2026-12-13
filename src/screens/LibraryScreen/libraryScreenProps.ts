@@ -6,6 +6,7 @@ import type {
   LibraryInitialSort,
   LibraryScope,
 } from './libraryQuery';
+import type {PlayOrder} from './playOrder';
 import type {ShuffleSource} from './shuffleSource';
 
 /** A shuffled run the player follows; see PlayerScreen. */
@@ -15,6 +16,11 @@ export interface ShufflePlayOptions {
   shuffleRepeat?: boolean;
   /** Where more of the order comes from as it runs out. */
   shuffleSource?: ShuffleSource;
+}
+
+/** The films after the one picked, for Next in the player. */
+export interface PlayOrderOptions {
+  playOrder?: PlayOrder;
 }
 
 export interface LibraryScreenProps {
@@ -33,11 +39,11 @@ export interface LibraryScreenProps {
   /** A panel (search, filter or sort) is open; the navigator's Back closes it. */
   menuVisible: boolean;
   onMenuVisibleChange: (visible: boolean) => void;
-  onSelectItem?: (item: JellyfinMediaItem) => void;
+  onSelectItem?: (item: JellyfinMediaItem, playOrder?: PlayOrder) => void;
   /** Play on a focused card: starts it without opening the details page. */
   onPlayItem?: (
     item: JellyfinMediaItem,
-    options?: PlayOptions & ShufflePlayOptions,
+    options?: PlayOptions & ShufflePlayOptions & PlayOrderOptions,
   ) => void;
   /**
    * Offered Play/Pause first. Returns true when something else (music) took

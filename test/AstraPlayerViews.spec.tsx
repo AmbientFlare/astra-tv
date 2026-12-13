@@ -165,12 +165,12 @@ describe('<AstraPlayerButtons>', () => {
 });
 
 describe('<AstraPlayerChapters>', () => {
-  it('sends no focus and no image by default', () => {
+  it('sends no focus and no pictures by default', () => {
     const props = nativeProps(<AstraPlayerChapters chapters={[]} palette="" />);
     expect(props).toMatchObject({
       chapters: '',
       focusIndex: -1,
-      imageUrl: '',
+      pictures: '',
       releaseImages: false,
       palette: '',
       focusable: false,
@@ -186,7 +186,7 @@ describe('<AstraPlayerChapters>', () => {
           {name: 'Part Two; the | sequel', startLabel: '1:02:03'},
         ]}
         focusIndex={1}
-        imageUrl="chapter/1.jpg"
+        pictures={'CP1\n-\nU|chapter/1.jpg'}
         releaseImages
         palette="accent=#4CC9F0FF"
       />,
@@ -194,7 +194,7 @@ describe('<AstraPlayerChapters>', () => {
     expect(props).toMatchObject({
       chapters: '0:00;Opening|1:02:03;Part Two; the / sequel',
       focusIndex: 1,
-      imageUrl: 'chapter/1.jpg',
+      pictures: 'CP1\n-\nU|chapter/1.jpg',
       releaseImages: true,
     });
     expect(props.style).toEqual([undefined, {height: CHAPTERS_HEIGHT}]);

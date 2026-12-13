@@ -47,16 +47,16 @@ std::string clockText(float seconds) {
 struct SeekImageListener
     : apmf::ApmfBase<SeekImageListener, IImageLoadListener> {
   SeekImageListener(AstraSeekBarViewManager* manager, IView* key,
-                    std::string url)
-      : manager_(manager), key_(key), url_(std::move(url)) {}
+                    std::string url, unsigned gen)
+      : manager_(manager), key_(key), url_(std::move(url)), gen_(gen) {}
 
   void onStart(View<IImageLoadRequest>) {}
   void onProgress(View<IImageLoadRequest>, float) {}
   void onSuccess(View<IImageLoadRequest>, View<SeekImage> image) {
-    manager_->onImageLoaded(key_, url_, image);
+    manager_->onImageLoaded(key_, url_, gen_, image);
   }
   void onFailure(View<IImageLoadRequest>, ImageLoadError const&) {
-    manager_->onImageFailed(key_, url_);
+    manager_->onImageFailed(key_, url_, gen_);
   }
   void onCanceled(View<IImageLoadRequest>) {}
   void onPrefetchComplete(View<IImageLoadRequest>) {}
@@ -64,6 +64,7 @@ struct SeekImageListener
   AstraSeekBarViewManager* manager_;
   IView* key_;
   std::string url_;
+  unsigned gen_;
 };
 
 }  // namespace
@@ -480,6 +481,9 @@ void AstraSeekBarViewManager::loadSheet(SeekState& s) {
     }
     if (slot.used < pick->used) pick = &slot;
   }
+  // Dead first: the evicted sheet's answer, a failure from its cancel
+  // included, matches no load and marks nothing failed.
+  pick->gen = 0;
   if (pick->request) pick->request->tryCancel();
   pick->request = nullptr;
   if (auto clearable = pick->view.TryQueryInterface<IImageView3>()) {
@@ -491,16 +495,26 @@ void AstraSeekBarViewManager::loadSheet(SeekState& s) {
   pick->sheetW = s.thumbSheetW;
   pick->sheetH = s.thumbSheetH;
   pick->used = ++s.tick;
+  pick->gen = ++loadGen_;
+  unsigned const gen = pick->gen;
+  std::string const url = pick->url;
   pick->listener =
-      Ptr<SeekImageListener>::Make(this, s.root.get(), pick->url);
-  pick->request =
-      viewModule_->makeImageLoader()->load(pick->url, pick->listener, nullptr);
+      Ptr<SeekImageListener>::Make(this, s.root.get(), url, gen);
+  auto request =
+      viewModule_->makeImageLoader()->load(url, pick->listener, nullptr);
+  // An answer that came back at once has already settled the slot.
+  if (pick->gen == gen && pick->url == url && !pick->loaded) {
+    pick->request = request;
+  }
 }
 
 void AstraSeekBarViewManager::dropSheets(SeekState& s) {
   s.loadTimer.cancel();
   s.wantedUrl.clear();
   for (auto& slot : s.slots) {
+    // Dead first: an answer that comes back during the cancel, failure
+    // included, matches no load and marks nothing failed.
+    slot.gen = 0;
     if (slot.request) slot.request->tryCancel();
     slot.request = nullptr;
     slot.listener = nullptr;
@@ -515,11 +529,12 @@ void AstraSeekBarViewManager::dropSheets(SeekState& s) {
 }
 
 void AstraSeekBarViewManager::onImageLoaded(IView* key, std::string const& url,
+                                            unsigned gen,
                                             View<SeekImage> image) {
   SeekState* s = states_.find(key);
   if (!s || s->parked || s->released) return;
   for (auto& slot : s->slots) {
-    if (slot.url == url && !slot.loaded) {
+    if (slot.gen == gen && slot.url == url && !slot.loaded) {
       slot.view->setImage(image);
       slot.loaded = true;
       slot.request = nullptr;
@@ -530,17 +545,26 @@ void AstraSeekBarViewManager::onImageLoaded(IView* key, std::string const& url,
 }
 
 void AstraSeekBarViewManager::onImageFailed(IView* key,
-                                            std::string const& url) {
+                                            std::string const& url,
+                                            unsigned gen) {
   SeekState* s = states_.find(key);
   if (!s) return;
+  // A load since dropped (cancelled when the bar was released or parked, or
+  // its slot taken by another sheet) is not a failure.
+  bool live = false;
   for (auto& slot : s->slots) {
-    if (slot.url == url) {
-      slot.url.clear();
-      slot.loaded = false;
-      slot.request = nullptr;
-    }
+    if (slot.gen != gen || slot.url != url) continue;
+    slot.gen = 0;
+    slot.url.clear();
+    slot.loaded = false;
+    slot.request = nullptr;
+    live = true;
   }
+  if (!live) return;
   // Remembered, so a failing sheet is not asked for again on every update.
+  if (std::find(s->failed.begin(), s->failed.end(), url) != s->failed.end()) {
+    return;
+  }
   if (s->failed.size() >= kMaxFailed) s->failed.erase(s->failed.begin());
   s->failed.push_back(url);
 }

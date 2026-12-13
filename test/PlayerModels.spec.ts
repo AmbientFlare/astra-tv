@@ -15,6 +15,56 @@ import {
 const col = (s: Parameters<typeof optionsModel>[0], id: string) =>
   optionsModel(s).columns.find((c) => c.id === id)!;
 
+describe('optionsModel panels', () => {
+  it("'tracks' has Audio and Subtitles under the Audio & subtitles title", () => {
+    const m = optionsModel(pausedEpisode, 'tracks');
+    expect(m.title).toBe(t('player.audioSubtitles'));
+    expect(m.columns.map((c) => c.id)).toEqual(['audio', 'subtitles']);
+  });
+  it("'settings' has Sleep timer and Diagnostics under Playback Options", () => {
+    const m = optionsModel(pausedEpisode, 'settings');
+    expect(m.title).toBe(t('player.options'));
+    expect(m.columns.map((c) => c.id)).toEqual(['sleep', 'diagnostics']);
+  });
+  it("'all' (and the default) has all four columns", () => {
+    for (const m of [
+      optionsModel(pausedEpisode, 'all'),
+      optionsModel(pausedEpisode),
+    ]) {
+      expect(m.title).toBe(t('player.options'));
+      expect(m.columns.map((c) => c.id)).toEqual([
+        'audio',
+        'subtitles',
+        'sleep',
+        'diagnostics',
+      ]);
+    }
+  });
+  it('every panel is laid out on four column slots', () => {
+    for (const panel of ['all', 'tracks', 'settings'] as const) {
+      expect(optionsModel(pausedEpisode, panel).columnSlots).toBe(4);
+    }
+  });
+  it('track picks stay open; sleep rows close; diagnostics rows stay open', () => {
+    const m = optionsModel(pausedEpisode, 'all');
+    const closes = (id: string) =>
+      m.columns.find((c) => c.id === id)!.rows.map((r) => r.closes);
+    expect(closes('audio').every((c) => c === false)).toBe(true);
+    expect(closes('subtitles').every((c) => c === false)).toBe(true);
+    expect(closes('sleep').every((c) => c === true)).toBe(true);
+    expect(closes('diagnostics').every((c) => c === false)).toBe(true);
+  });
+  it("'tracks' with no audio tracks still has two columns, the first empty", () => {
+    const m = optionsModel(
+      withState(pausedEpisode, {audioTracks: [], selectedAudioIndex: null}),
+      'tracks',
+    );
+    expect(m.columns.map((c) => c.id)).toEqual(['audio', 'subtitles']);
+    expect(m.columns[0].rows).toEqual([]);
+    expect(m.columns[0].emptyText).toBe(t('player.defaultAudio'));
+  });
+});
+
 describe('optionsModel', () => {
   it("has today's title, stream line and four columns in order", () => {
     const m = optionsModel(pausedEpisode);
@@ -29,11 +79,11 @@ describe('optionsModel', () => {
   });
 
   describe('audio', () => {
-    it('lists the tracks, marks the selected one and closes on a pick', () => {
+    it('lists the tracks, marks the selected one and stays open on a pick', () => {
       const c = col(pausedEpisode, 'audio');
       expect(c.rows.map((r) => [r.label, r.selected, r.closes])).toEqual([
-        ['English 5.1', true, true],
-        ['Spanish 2.0', false, true],
+        ['English 5.1', true, false],
+        ['Spanish 2.0', false, false],
       ]);
       expect(c.rows[1].command).toEqual({type: 'selectAudio', index: 2});
       expect(c.rows[0].badge).toBeUndefined();
@@ -53,7 +103,7 @@ describe('optionsModel', () => {
         label: t('player.off'),
         selected: true,
         command: {type: 'selectSubtitle', index: null},
-        closes: true,
+        closes: false,
       });
       expect(c.rows.map((r) => r.selected)).toEqual([
         true,
@@ -73,7 +123,7 @@ describe('optionsModel', () => {
         tone: 'reload',
       });
       expect(c.rows[3].command).toEqual({type: 'selectSubtitle', index: 5});
-      expect(c.rows[3].closes).toBe(true);
+      expect(c.rows[3].closes).toBe(false);
     });
     it('marks the chosen track and not Off', () => {
       const c = col(
@@ -113,7 +163,7 @@ describe('optionsModel', () => {
         ...SLEEP_TIMER_MINUTES.map((choice) => ({type: 'setSleep', choice})),
         {type: 'setSleep', choice: 'endOfItem'},
       ]);
-      expect(c.rows.every((r) => !r.closes)).toBe(true);
+      expect(c.rows.every((r) => r.closes)).toBe(true);
       expect(c.rows[0].selected).toBe(true);
     });
     it('says end of video for a movie', () => {

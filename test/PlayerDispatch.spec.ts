@@ -1,6 +1,7 @@
 import type {
   ButtonId,
   KeyPhase,
+  OptionsPanel,
   OverlayState,
   PlayerCommand,
   PlayerUiState,
@@ -32,8 +33,11 @@ const peek = at({layer: 'peek'});
 const bar = at({layer: 'controls', focus: 'seekbar'});
 const row = (buttonIndex: number) =>
   at({layer: 'controls', focus: 'buttons', buttonIndex});
-const popup = (optionsColumn = 0, optionsRow = 0) =>
-  at({layer: 'options', optionsColumn, optionsRow});
+const popup = (
+  optionsColumn = 0,
+  optionsRow = 0,
+  optionsPanel: OptionsPanel = 'all',
+) => at({layer: 'options', optionsColumn, optionsRow, optionsPanel});
 const chapters = at({
   layer: 'chapters',
   focus: 'buttons',
@@ -54,9 +58,11 @@ const cmds = (...c: PlayerCommand[]) => c;
 describe('visibleButtons', () => {
   it('lists the full row for an episode with chapters and a next title', () => {
     expect(visibleButtons(ep)).toEqual([
+      'prevChapter',
       'skipBack',
       'playPause',
       'skipForward',
+      'nextChapter',
       'audioSubs',
       'chapters',
       'next',
@@ -511,6 +517,10 @@ describe('dispatchKey: controls, seek bar focused', () => {
     });
     expect(r.commands).toEqual([]);
   });
+  it('Down lands on Play/Pause, by position, with and without chapters', () => {
+    expect(run(bar, ep, 'down').overlay.buttonIndex).toBe(2);
+    expect(run(bar, movieNoChapters, 'down').overlay.buttonIndex).toBe(1);
+  });
   it('Select toggles play', () => {
     expect(run(bar, ep, 'select').commands).toEqual(cmds({type: 'togglePlay'}));
   });
@@ -572,26 +582,23 @@ describe('dispatchKey: controls, buttons focused', () => {
         cmds({type: 'seekStep', direction: 1, phase: 'press'}),
       );
     });
-    it.each(['audioSubs', 'options'] as ButtonId[])(
-      "%s opens the pop-up on the Audio column's selected row",
-      (id) => {
-        const s = withState(ep, {selectedAudioIndex: 2});
-        const b = visibleButtons(s);
-        const r = run(
-          {...row(b.indexOf(id)), optionsColumn: 2, optionsRow: 4},
-          s,
-          'select',
-          'press',
-          b,
-        );
-        expect(r.overlay).toMatchObject({
-          layer: 'options',
-          optionsColumn: 0,
-          optionsRow: 1,
-        });
-        expect(r.commands).toEqual([]);
-      },
-    );
+    it("audioSubs opens the panel on the Audio column's selected row", () => {
+      const s = withState(ep, {selectedAudioIndex: 2});
+      const b = visibleButtons(s);
+      const r = run(
+        {...row(b.indexOf('audioSubs')), optionsColumn: 2, optionsRow: 4},
+        s,
+        'select',
+        'press',
+        b,
+      );
+      expect(r.overlay).toMatchObject({
+        layer: 'options',
+        optionsColumn: 0,
+        optionsRow: 1,
+      });
+      expect(r.commands).toEqual([]);
+    });
     it('chapters opens the row on the current chapter', () => {
       const r = press('chapters');
       expect(r.overlay).toMatchObject({layer: 'chapters', chapterIndex: 3});
@@ -599,12 +606,148 @@ describe('dispatchKey: controls, buttons focused', () => {
       const early = press('chapters', withState(ep, {positionSec: 450}));
       expect(early.overlay.chapterIndex).toBe(1);
     });
+    describe('chapter buttons', () => {
+      const three = (positionSec: number) =>
+        withState(ep, {
+          positionSec,
+          chapters: [
+            {name: 'One', startSec: 0},
+            {name: 'Two', startSec: 600},
+            {name: 'Three', startSec: 1200},
+          ],
+        });
+      it('prevChapter seeks to the previous chapter start', () => {
+        expect(press('prevChapter', three(700)).commands).toEqual(
+          cmds({type: 'seekTo', seconds: 600}),
+        );
+      });
+      it('prevChapter restarts the chapter when only just in', () => {
+        expect(press('prevChapter', three(601)).commands).toEqual(
+          cmds({type: 'seekTo', seconds: 0}),
+        );
+      });
+      it('nextChapter seeks to the next chapter start', () => {
+        expect(press('nextChapter', three(700)).commands).toEqual(
+          cmds({type: 'seekTo', seconds: 1200}),
+        );
+      });
+      it('nextChapter in the last chapter does nothing', () => {
+        const s = three(1250);
+        const b = visibleButtons(s);
+        const o = row(b.indexOf('nextChapter'));
+        const r = run(o, s, 'select', 'press', b);
+        expect(r.commands).toEqual([]);
+        expect(r.overlay).toEqual(o);
+      });
+    });
     it('next plays the next title', () => {
       expect(press('next').commands).toEqual(cmds({type: 'playNext'}));
     });
     it('Select repeats do not press again', () => {
       const r = run(row(1), ep, 'select', 'repeat');
       expect(r.commands).toEqual([]);
+    });
+  });
+});
+
+describe('dispatchKey: the separate panels', () => {
+  it('Select on Audio & subtitles opens the tracks panel', () => {
+    const b = visibleButtons(ep);
+    const r = run(row(b.indexOf('audioSubs')), ep, 'select', 'press', b);
+    expect(r.overlay).toMatchObject({
+      layer: 'options',
+      optionsPanel: 'tracks',
+      optionsColumn: 0,
+      optionsRow: 0,
+    });
+  });
+  it('Select on Options opens the settings panel on the Sleep column', () => {
+    const b = visibleButtons(ep);
+    const r = run(row(b.indexOf('options')), ep, 'select', 'press', b);
+    expect(r.overlay).toMatchObject({
+      layer: 'options',
+      optionsPanel: 'settings',
+      optionsColumn: 0,
+      optionsRow: 0,
+    });
+  });
+  it('Menu from hidden or controls opens the whole pop-up', () => {
+    expect(run(hidden, ep, 'menu').overlay.optionsPanel).toBe('all');
+    expect(run(bar, ep, 'menu').overlay.optionsPanel).toBe('all');
+  });
+  it('the tracks panel lands on the selected audio track', () => {
+    const s = withState(ep, {selectedAudioIndex: 2});
+    const b = visibleButtons(s);
+    const r = run(row(b.indexOf('audioSubs')), s, 'select', 'press', b);
+    expect(r.overlay.optionsRow).toBe(1);
+  });
+  it('the tracks panel with no audio tracks opens without throwing', () => {
+    const s = withState(ep, {audioTracks: [], selectedAudioIndex: null});
+    const b = visibleButtons(s);
+    const r = run(row(b.indexOf('audioSubs')), s, 'select', 'press', b);
+    expect(r.overlay).toMatchObject({
+      layer: 'options',
+      optionsPanel: 'tracks',
+      optionsColumn: 0,
+      optionsRow: 0,
+    });
+    expect(run(r.overlay, s, 'select').commands).toEqual([]);
+    expect(run(r.overlay, s, 'right').overlay.optionsColumn).toBe(1);
+  });
+  it('Left and Right stop at the two columns of the tracks panel', () => {
+    expect(run(popup(1, 0, 'tracks'), ep, 'right').overlay.optionsColumn).toBe(
+      1,
+    );
+    expect(run(popup(0, 0, 'tracks'), ep, 'left').overlay.optionsColumn).toBe(
+      0,
+    );
+  });
+  it('a subtitle pick in the tracks panel keeps layer and row', () => {
+    const o = popup(1, 2, 'tracks');
+    const r = run(o, ep, 'select');
+    expect(r.overlay).toEqual(o);
+    expect(r.commands).toHaveLength(1);
+  });
+  it('Back and Menu close the Menu pop-up to the seek bar', () => {
+    for (const key of ['back', 'menu'] as UiKey[]) {
+      expect(run(popup(0, 0, 'all'), ep, key).overlay).toMatchObject({
+        layer: 'controls',
+        focus: 'seekbar',
+      });
+    }
+  });
+  it('Back and Menu close Audio & Subtitles to its button', () => {
+    const b = visibleButtons(ep);
+    for (const key of ['back', 'menu'] as UiKey[]) {
+      const r = run(popup(1, 2, 'tracks'), ep, key, 'press', b);
+      expect(r.overlay).toMatchObject({
+        layer: 'controls',
+        focus: 'buttons',
+        buttonIndex: b.indexOf('audioSubs'),
+      });
+      expect(r.restartHideTimer).toBe(true);
+    }
+  });
+  it('Back and Menu close Options to its button', () => {
+    for (const s of [ep, movieNoChapters]) {
+      const b = visibleButtons(s);
+      for (const key of ['back', 'menu'] as UiKey[]) {
+        const r = run(popup(0, 1, 'settings'), s, key, 'press', b);
+        expect(r.overlay).toMatchObject({
+          layer: 'controls',
+          focus: 'buttons',
+          buttonIndex: b.indexOf('options'),
+        });
+      }
+    }
+  });
+  it('a button panel opened and closed again lands where it started', () => {
+    const b = visibleButtons(ep);
+    const opened = run(row(b.indexOf('audioSubs')), ep, 'select', 'press', b);
+    expect(run(opened.overlay, ep, 'back', 'press', b).overlay).toMatchObject({
+      layer: 'controls',
+      focus: 'buttons',
+      buttonIndex: b.indexOf('audioSubs'),
     });
   });
 });
@@ -646,23 +789,23 @@ describe('dispatchKey: the Menu pop-up', () => {
     expect(run(popup(0, 0), s, 'select').commands).toEqual([]);
     expect(run(popup(0, 0), s, 'select').overlay).toEqual(popup(0, 0));
   });
-  it('an audio pick sends selectAudio and closes the pop-up', () => {
+  it('an audio pick sends selectAudio and keeps the panel open', () => {
     const r = run(popup(0, 1), ep, 'select');
     expect(r.commands).toEqual(cmds({type: 'selectAudio', index: 2}));
-    expect(r.overlay).toMatchObject({layer: 'hidden', focus: 'seekbar'});
+    expect(r.overlay).toEqual(popup(0, 1));
   });
-  it('subtitle picks, including Off, send selectSubtitle and close', () => {
-    expect(run(popup(1, 0), ep, 'select').commands).toEqual(
-      cmds({type: 'selectSubtitle', index: null}),
-    );
-    const r = run(popup(1, 3), ep, 'select');
+  it('subtitle picks, including Off, send selectSubtitle and stay open', () => {
+    const off = run(popup(1, 0, 'tracks'), ep, 'select');
+    expect(off.commands).toEqual(cmds({type: 'selectSubtitle', index: null}));
+    expect(off.overlay).toEqual(popup(1, 0, 'tracks'));
+    const r = run(popup(1, 3, 'tracks'), ep, 'select');
     expect(r.commands).toEqual(cmds({type: 'selectSubtitle', index: 5}));
-    expect(r.overlay.layer).toBe('hidden');
+    expect(r.overlay).toEqual(popup(1, 3, 'tracks'));
   });
-  it('a sleep pick sends setSleep and keeps the pop-up open', () => {
+  it('a sleep pick sends setSleep and closes the panel', () => {
     const r = run(popup(2, 2), ep, 'select');
     expect(r.commands).toEqual(cmds({type: 'setSleep', choice: 30}));
-    expect(r.overlay).toEqual(popup(2, 2));
+    expect(r.overlay).toMatchObject({layer: 'hidden', focus: 'seekbar'});
     expect(run(popup(2, 5), ep, 'select').commands).toEqual(
       cmds({type: 'setSleep', choice: 'endOfItem'}),
     );

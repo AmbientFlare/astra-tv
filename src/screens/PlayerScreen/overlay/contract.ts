@@ -20,13 +20,17 @@ export type UiKey =
   | 'channel_down'
   | 'other';
 export type ButtonId =
+  | 'prevChapter'
   | 'skipBack'
   | 'playPause'
   | 'skipForward'
+  | 'nextChapter'
   | 'audioSubs'
   | 'chapters'
   | 'next'
   | 'options';
+/** Which columns the options layer shows: both groups, or one of them. */
+export type OptionsPanel = 'all' | 'tracks' | 'settings';
 export type OptionsColumn = 'audio' | 'subtitles' | 'sleep' | 'diagnostics';
 
 export interface TrackOption {
@@ -118,7 +122,9 @@ export interface OverlayState {
   layer: Layer;
   focus: ControlsFocus;
   buttonIndex: number;
-  /** Index into optionsModel(s).columns. */
+  /** Which panel the options layer shows. */
+  optionsPanel: OptionsPanel;
+  /** Index into optionsModel(s, optionsPanel).columns. */
   optionsColumn: number;
   optionsRow: number;
   chapterIndex: number;
@@ -130,6 +136,7 @@ export const initialOverlay = (): OverlayState => ({
   layer: 'hidden',
   focus: 'seekbar',
   buttonIndex: 0,
+  optionsPanel: 'all',
   optionsColumn: 0,
   optionsRow: 0,
   chapterIndex: 0,

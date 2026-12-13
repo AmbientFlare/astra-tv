@@ -160,18 +160,17 @@ export type EndOfPlaybackAction =
   | 'confirm';
 
 /**
- * What to show when a video reaches its end. Movies always finish, unless
- * they are part of a shuffle. An episode -- or any shuffled title -- with a
- * next one counts down while autoplay is on, until
- * `stillWatchingAfterEpisodes` have played in a row; then it asks. 0 never
- * asks. A shuffle goes straight on instead, and asks once it has played
- * unattended for `shuffleStillWatchingAfterMinutes` (0 never).
+ * What to show when a video reaches its end. Any title with a next one -- an
+ * episode, or a film in the order it was picked from -- counts down while
+ * autoplay is on, until `stillWatchingAfterEpisodes` have played in a row;
+ * then it asks. 0 never asks. With autoplay off it asks. A title with no
+ * next one finishes. A shuffle goes straight on instead, and asks once it
+ * has played unattended for `shuffleStillWatchingAfterMinutes` (0 never).
  */
 export const decideEndOfPlayback = ({
   autoplayEnabled,
   consecutiveAutoAdvances,
   hasNextEpisode,
-  itemType,
   shuffled = false,
   stillWatchingAfterEpisodes = DEFAULT_STILL_WATCHING_AFTER,
   shuffleStillWatchingAfterMinutes = DEFAULT_SHUFFLE_STILL_WATCHING_MINUTES,
@@ -180,6 +179,7 @@ export const decideEndOfPlayback = ({
   autoplayEnabled: boolean;
   consecutiveAutoAdvances: number;
   hasNextEpisode: boolean;
+  /** Kept for callers; every title type with a next one is treated alike. */
   itemType: string | undefined;
   /** Playing a shuffled order, whose next title may be any type. */
   shuffled?: boolean;
@@ -188,7 +188,7 @@ export const decideEndOfPlayback = ({
   /** How long titles have played since the viewer last chose one. */
   unattendedMinutes?: number;
 }): EndOfPlaybackAction => {
-  if ((itemType !== 'Episode' && !shuffled) || !hasNextEpisode) {
+  if (!hasNextEpisode) {
     return 'finished';
   }
   // A shuffle is the viewer asking for one title after another, so it goes
