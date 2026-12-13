@@ -1,10 +1,5 @@
 import AsyncStorage from '@amazon-devices/react-native-async-storage__async-storage';
 import {en, MessageKey, Messages} from './locales/en';
-import {de} from './locales/de';
-import {es} from './locales/es';
-import {fr} from './locales/fr';
-import {it} from './locales/it';
-import {pt} from './locales/pt';
 
 export type Locale = 'en' | 'de' | 'es' | 'fr' | 'it' | 'pt';
 export type {MessageKey};
@@ -20,7 +15,20 @@ export const LANGUAGES: ReadonlyArray<{locale: Locale; name: string}> = [
   {locale: 'pt', name: 'Português'},
 ];
 
-const catalogs: Record<Locale, Messages> = {en, de, es, fr, it, pt};
+// Only the language in use is loaded: each table holds some 800 strings, and
+// building all six was work every launch paid for on a slow stick. English is
+// always there, as the fallback for any string a language lacks.
+const loaders: Record<Locale, () => Messages> = {
+  en: () => en,
+  de: () => require('./locales/de').de,
+  es: () => require('./locales/es').es,
+  fr: () => require('./locales/fr').fr,
+  it: () => require('./locales/it').it,
+  pt: () => require('./locales/pt').pt,
+};
+const catalogs: Partial<Record<Locale, Messages>> = {};
+const catalog = (locale: Locale): Messages =>
+  (catalogs[locale] ??= loaders[locale]());
 
 // BCP 47 tags for date and time formatting. Portuguese is Brazilian because
 // Brazil is the only Portuguese-speaking Fire TV market.
@@ -38,7 +46,7 @@ const LANGUAGE_KEY = 'astra.language.v1';
 let currentLocale: Locale = 'en';
 
 export const isLocale = (value: unknown): value is Locale =>
-  typeof value === 'string' && value in catalogs;
+  typeof value === 'string' && value in LOCALE_TAGS;
 
 export const getLocale = (): Locale => currentLocale;
 
@@ -60,7 +68,7 @@ const interpolate = (template: string, params?: MessageParams): string =>
     : template;
 
 export const t = (key: MessageKey, params?: MessageParams): string =>
-  interpolate(catalogs[currentLocale][key] ?? en[key], params);
+  interpolate(catalog(currentLocale)[key] ?? en[key], params);
 
 // Keys that come in `.one` / `.other` pairs, named without the suffix.
 export type PluralKey = {

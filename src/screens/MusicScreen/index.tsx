@@ -31,6 +31,7 @@ import {
   MusicSession,
   Page,
 } from '../../services/jellyfin/music';
+import {sizedImageUrl} from '../../services/jellyfin/imageSize';
 import {
   getMusicViewMode,
   MusicViewMode,
@@ -71,6 +72,9 @@ interface MusicScreenProps {
 // Measured on a real panel: 6 across leaves roughly two tiles of dead space.
 const POSTER_COLUMNS = 8;
 const LIST_COLUMNS = 1;
+/** A tile's art, in dp, as a poster and as a list row. */
+const POSTER_ART = 70;
+const LIST_ART = 32;
 
 export const MusicScreen = ({
   initialTab = 'artists',
@@ -377,7 +381,12 @@ const BrowseTile = ({
     testID={`music-item-${item.id}`}>
     {item.imageUrl ? (
       <Image
-        source={{uri: item.imageUrl}}
+        source={{
+          uri: sizedImageUrl(
+            item.imageUrl,
+            mode === 'poster' ? POSTER_ART : LIST_ART,
+          ),
+        }}
         style={mode === 'poster' ? styles.posterImage : styles.listImage}
       />
     ) : (
@@ -421,19 +430,19 @@ const styles = StyleSheet.create({
   count: {color: colors.text.faint, fontSize: 7.5, marginBottom: 5},
   body: {flexDirection: 'row', flex: 1},
   listContent: {paddingRight: 6},
-  posterTile: {margin: 3, width: 70},
+  posterTile: {margin: 3, width: POSTER_ART},
   listTile: {alignItems: 'center', flexDirection: 'row', margin: 3},
   posterImage: {
     backgroundColor: colors.surface.card,
     borderRadius: 4,
-    height: 70,
-    width: 70,
+    height: POSTER_ART,
+    width: POSTER_ART,
   },
   listImage: {
     backgroundColor: colors.surface.card,
     borderRadius: 3,
-    height: 32,
-    width: 32,
+    height: LIST_ART,
+    width: LIST_ART,
   },
   placeholder: {alignItems: 'center', justifyContent: 'center'},
   placeholderText: {color: colors.text.accent, fontSize: 15, fontWeight: '700'},

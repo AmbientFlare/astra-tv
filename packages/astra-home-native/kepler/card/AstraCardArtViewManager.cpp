@@ -62,8 +62,9 @@ constexpr float kPillPadX = 3.0f;
 constexpr float kPillPadY = 1.5f;
 constexpr float kPillInset = 3.0f;
 constexpr float kPillRadius = 2.0f;
-constexpr float kOutlineWidth = 1.0f;
-constexpr float kOutlineGap = 1.5f;
+// A white ring, clear of the art, marks the focused card (as on cast photos).
+constexpr float kOutlineWidth = 3.0f;
+constexpr float kOutlineGap = 2.0f;
 constexpr float kBlurSigma = 10.0f;
 // Poster-on-blur: the poster sits whole over a blurred, faded copy of itself.
 constexpr float kBackingBlur = 16.0f;
@@ -81,6 +82,7 @@ Color const kClear{0, 0, 0, 0};
 Color const kTrackColor{1, 1, 1, 0.25f};
 Color const kPillColor{0x0B / 255.0f, 0x0D / 255.0f, 0x12 / 255.0f, 0.8f};
 Color const kPillText{1, 1, 1, 1};
+Color const kRingColor{1, 1, 1, 1};
 
 int hexDigit(char c) {
   if (c >= '0' && c <= '9') return c - '0';
@@ -369,7 +371,8 @@ void AstraCardArtViewManager::layout(CardState& s) {
   s.outline->setOffset({-outset, -outset});
   s.outline->setSize({w + outset * 2, h + outset * 2});
   s.outline->setBorderWidth(BorderWidth{ring, ring, ring, ring});
-  s.outline->setBorderColor(BorderColor{accent, accent, accent, accent});
+  s.outline->setBorderColor(
+      BorderColor{kRingColor, kRingColor, kRingColor, kRingColor});
   s.outline->setBorderRadius(radius(kRadius * k + outset));
   s.outline->setBackgroundColor(kClear);
 

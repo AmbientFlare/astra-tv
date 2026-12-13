@@ -6,7 +6,13 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {Animated, StyleSheet, View, useWindowDimensions} from 'react-native';
+import {
+  Animated,
+  AppState,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import {useTVEventHandler} from '@amazon-devices/react-native-kepler';
 import {HERO_HEIGHT, RAIL_COLLAPSED} from '@astra/home-native';
 import {LoadingOrError} from '../../components/LoadingOrError';
@@ -21,7 +27,6 @@ import {
   SAFE_Y,
   ShellContext,
 } from '../../navigation/AppShell';
-import {audioIdleGate} from '../../services/audioIdleGate';
 import type {JellyfinLibrary, JellyfinMediaItem} from '../../services/jellyfin';
 import type {LiveTvChannel} from '../../services/jellyfin/liveTv';
 import {
@@ -36,9 +41,11 @@ import type {CardFocusTarget} from './HomeCard';
 import {HomeHero} from './HomeHero';
 import {homeBack, HomeState} from './homeFocus';
 import {HomeRow, ROW_PAD_BOTTOM, usesStrip} from './HomeRow';
+import {PosterMenuLayer} from '../../components/posterActions/PosterMenuLayer';
 import type {HomeRowModel} from './rows';
 import type {SeeAllTarget} from './rowStrip';
 import {useHomeContent} from './useHomeContent';
+import {usePosterMenu} from './usePosterMenu';
 
 export interface HomeReadyParts {
   heroReady: 'drawn' | 'none';
@@ -55,7 +62,10 @@ interface HomeScreenProps {
   preferences?: UserPreferences;
   /** Libraries hidden in Astra; defaults to the preferences' list. */
   hiddenLibraryIds?: string[];
-  onPlayItem?: (item: JellyfinMediaItem) => void;
+  onPlayItem?: (
+    item: JellyfinMediaItem,
+    options?: {mediaSourceId?: string; fromStart?: boolean},
+  ) => void;
   onOpenItem?: (item: JellyfinMediaItem) => void;
   onPlayChannel?: (channel: LiveTvChannel, channels: LiveTvChannel[]) => void;
   onSeeAll?: (target: SeeAllTarget) => void;
@@ -92,7 +102,7 @@ export const HomeScreen = ({
 }: HomeScreenProps) => {
   const {focusRail, registerContentReturn} = useContext(ShellContext);
   const {
-    rows,
+    rows: loadedRows,
     programs,
     nextUpIds,
     heroItems,
@@ -134,7 +144,7 @@ export const HomeScreen = ({
       timedOut === serverProfile &&
       !settled &&
       !hasHero &&
-      !rows.length,
+      !loadedRows.length,
   );
   const error =
     loadError ??
@@ -200,6 +210,22 @@ export const HomeScreen = ({
   const pending = useRef<(FocusedCard & {column: number}) | null>(null);
   const launched = useRef<ServerProfile | null>(null);
 
+  const posterMenu = usePosterMenu({
+    serverProfile,
+    rows: loadedRows,
+    play: (item, options) => onPlayItem?.(item, options),
+    openItem: (item) => onOpenItem?.(item),
+    focusCard: (rowId, itemId) =>
+      targets.current.get(rowId)?.get(itemId)?.requestTVFocus?.(),
+  });
+  const rows = posterMenu.rows;
+  const {openMenu} = posterMenu;
+  const openPosterMenu = useCallback(
+    (row: HomeRowModel, item: JellyfinMediaItem) =>
+      openMenu(row, item, targets.current.get(row.id)?.get(item.id) ?? null),
+    [openMenu],
+  );
+
   const requestPendingFocus = useCallback(() => {
     const next = pending.current;
     if (!next) {
@@ -248,6 +274,24 @@ export const HomeScreen = ({
     },
     [],
   );
+
+  // Exiting only sends the app to the background, and a relaunch resumes
+  // it; the rows start from their first titles again, as on a fresh launch.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'background') {
+        return;
+      }
+      remembered.current.clear();
+      rowScrolls.current.forEach((scroll) => scroll(0));
+      const current = focused.current;
+      const first = rows.find(({id}) => id === current?.rowId)?.items[0];
+      if (current && first) {
+        focused.current = {rowId: current.rowId, itemId: first.id};
+      }
+    });
+    return () => subscription.remove();
+  }, [rows]);
 
   const scrollToRow = useCallback((index: number) => {
     anchoredRow.current = index;
@@ -478,12 +522,6 @@ export const HomeScreen = ({
       if (target) {
         requestFocus(target);
       }
-    } else if (
-      action === 'menu' &&
-      row.id === 'continue' &&
-      !audioIdleGate.consumeInput()
-    ) {
-      openItem(row.items[col]);
     }
   });
 
@@ -535,6 +573,7 @@ export const HomeScreen = ({
         onCardBlur={handleCardBlur}
         onActivate={activate}
         onOpenItem={openItem}
+        onPosterMenu={openPosterMenu}
         onSeeAll={seeAll}
         onEdgeLeft={edgeLeft}
         registerCard={registerCard}
@@ -632,6 +671,7 @@ export const HomeScreen = ({
           )}
         </View>
       </Animated.View>
+      <PosterMenuLayer accent={accent} {...posterMenu.layer} />
     </View>
   );
 };

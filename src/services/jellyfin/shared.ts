@@ -7,6 +7,7 @@ import {
   getAuthHeaders,
   tokenQuery,
 } from './http';
+import {imagePixels} from './imageSize';
 
 const resolveRuntime = (item: {
   RunTimeTicks?: number;
@@ -30,8 +31,11 @@ const resolveRuntime = (item: {
  * are plain item properties that come back on their own and must NOT be
  * listed here — asking for them by name is what breaks the request.
  */
+/** Cast photos are drawn 52 dp round (CastRow). */
+const CAST_PHOTO = imagePixels(52);
+
 export const itemFields =
-  'Overview,Genres,People,MediaSources,ProviderIds,RecursiveItemCount,ChildCount,MediaStreams,Chapters,PrimaryImageAspectRatio,RemoteTrailers,Tags,DateCreated';
+  'Overview,Genres,People,MediaSources,ProviderIds,RecursiveItemCount,ChildCount,MediaStreams,Chapters,PrimaryImageAspectRatio,RemoteTrailers,Tags,Taglines,DateCreated';
 
 /**
  * An episode with no poster of its own (common for ones a plugin adds before
@@ -120,6 +124,8 @@ export const mapItem = (
     }>;
     ProductionYear?: number;
     PremiereDate?: string;
+    EndDate?: string;
+    Status?: string;
     DateCreated?: string;
     ImageTags?: {
       Banner?: string;
@@ -137,6 +143,7 @@ export const mapItem = (
     Chapters?: Array<{Name?: string; StartPositionTicks?: number}>;
     IsFolder?: boolean;
     LocationType?: string;
+    ProviderIds?: Record<string, string>;
     RunTimeTicks?: number;
     UserData?: {
       IsFavorite?: boolean;
@@ -149,6 +156,7 @@ export const mapItem = (
     Overview?: string;
     Genres?: string[];
     Tags?: string[];
+    Taglines?: string[];
     People?: Array<{Id?: string; Name?: string; Role?: string; Type?: string}>;
     CommunityRating?: number;
     CriticRating?: number;
@@ -172,6 +180,7 @@ export const mapItem = (
   childCount: item.ChildCount ?? null,
   isFolder: item.IsFolder,
   locationType: item.LocationType,
+  providerIds: item.ProviderIds,
   mediaSources: item.MediaSources ?? [],
   mediaType: item.MediaType,
   mediaStreams: item.MediaSources?.[0]?.MediaStreams?.map((stream) => ({
@@ -193,6 +202,8 @@ export const mapItem = (
   })),
   productionYear: item.ProductionYear,
   premiereDate: item.PremiereDate,
+  endDate: item.EndDate,
+  status: item.Status,
   dateCreated: item.DateCreated,
   chapters: item.Chapters?.map((chapter, index) => ({
     name: chapter.Name ?? `Chapter ${index + 1}`,
@@ -250,6 +261,7 @@ export const mapItem = (
   overview: item.Overview ?? null,
   genres: item.Genres ?? [],
   tags: item.Tags,
+  taglines: item.Taglines,
   people: (item.People ?? []).map((person) => ({
     Id: person.Id,
     Name: person.Name ?? 'Unknown',
@@ -258,7 +270,8 @@ export const mapItem = (
     id: person.Id,
     imageUrl: person.Id
       ? buildUrl(baseUrl, `/Items/${person.Id}/Images/Primary`, {
-          fillWidth: 260,
+          fillWidth: CAST_PHOTO,
+          fillHeight: CAST_PHOTO,
           quality: 85,
           ...tokenQuery(accessToken),
         })

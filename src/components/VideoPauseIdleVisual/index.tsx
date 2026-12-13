@@ -3,7 +3,10 @@ import {Animated, Image, StyleSheet, Text, View} from 'react-native';
 import {useTVEventHandler} from '@amazon-devices/react-native-kepler';
 import {AUDIO_IDLE_DELAY_MS} from '../AudioIdleVisual';
 import {t} from '../../i18n';
+import {sizedImageUrl} from '../../services/jellyfin/imageSize';
 import {colors} from '../../theme';
+
+const ART_SIZE = 195;
 
 interface VideoPauseIdleVisualProps {
   artworkUrl?: string;
@@ -97,7 +100,10 @@ export const VideoPauseIdleVisual = ({
       <Animated.View
         style={{transform: [{translateX: driftX}, {translateY: driftY}]}}>
         {artworkUrl ? (
-          <Image source={{uri: artworkUrl}} style={styles.art} />
+          <Image
+            source={{uri: sizedImageUrl(artworkUrl, ART_SIZE)}}
+            style={styles.art}
+          />
         ) : (
           <View style={[styles.art, styles.placeholder]}>
             <Text style={styles.mark}>ASTRA</Text>
@@ -124,7 +130,7 @@ const styles = StyleSheet.create({
     top: 0,
     zIndex: 1200,
   },
-  art: {borderRadius: 9, height: 195, width: 195},
+  art: {borderRadius: 9, height: ART_SIZE, width: ART_SIZE},
   placeholder: {
     alignItems: 'center',
     backgroundColor: colors.surface.sunken,

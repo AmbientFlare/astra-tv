@@ -3,8 +3,8 @@
 // Rail icons from Lucide 0.468.0 (ISC licence; see NOTICES.md),
 // drawn on a 24 x 24 grid with a 2-unit round stroke. Each shape is baked
 // to absolute M, L, C, Q, A and Z commands so the parser stays small.
-// Generated from the lucide-react package; heart, users, library and
-// chevron-down were converted the same way by hand.
+// Generated from the lucide-react package; heart, users, library,
+// layout-grid and chevron-down were converted the same way by hand.
 
 #include <cstring>
 
@@ -34,6 +34,16 @@ inline constexpr RailIconPath kRailIcons[] = {
      "M 19 14 C 20.49 12.54 22 10.79 22 8.5 A 5.5 5.5 0 0 0 16.5 3 "
      "C 14.74 3 13.5 3.5 12 5 C 10.5 3.5 9.26 3 7.5 3 "
      "A 5.5 5.5 0 0 0 2 8.5 C 2 10.8 3.5 12.55 5 14 L 12 21 Z"},
+    // layout-grid: four rounded squares
+    {"genres",
+     "M 4 3 L 9 3 A 1 1 0 0 1 10 4 L 10 9 A 1 1 0 0 1 9 10 L 4 10 "
+     "A 1 1 0 0 1 3 9 L 3 4 A 1 1 0 0 1 4 3 Z "
+     "M 15 3 L 20 3 A 1 1 0 0 1 21 4 L 21 9 A 1 1 0 0 1 20 10 L 15 10 "
+     "A 1 1 0 0 1 14 9 L 14 4 A 1 1 0 0 1 15 3 Z "
+     "M 15 14 L 20 14 A 1 1 0 0 1 21 15 L 21 20 A 1 1 0 0 1 20 21 "
+     "L 15 21 A 1 1 0 0 1 14 20 L 14 15 A 1 1 0 0 1 15 14 Z "
+     "M 4 14 L 9 14 A 1 1 0 0 1 10 15 L 10 20 A 1 1 0 0 1 9 21 L 4 21 "
+     "A 1 1 0 0 1 3 20 L 3 15 A 1 1 0 0 1 4 14 Z"},
     // users
     {"people",
      "M 16 21 L 16 19 A 4 4 0 0 0 12 15 L 6 15 A 4 4 0 0 0 2 19 L 2 21 "

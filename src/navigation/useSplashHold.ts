@@ -4,6 +4,7 @@ import {
   usePreventHideSplashScreen,
 } from '@amazon-devices/react-native-kepler';
 import {trace} from '../services/logging/trace';
+import {markLaunchSettled} from '../services/startup/afterLaunch';
 import {SPLASH_CAP_MS, SplashInputs, shouldHideSplash} from './splashGate';
 
 export type SplashHoldInput = Omit<SplashInputs, 'msSinceHomeMount'> & {
@@ -15,7 +16,8 @@ export type SplashHoldInput = Omit<SplashInputs, 'msSinceHomeMount'> & {
  * Holds the Vega launch splash from app start and lets it go once, when
  * shouldHideSplash says so. The first screen the app lands on decides the
  * rule; later navigation never brings the hold back. Hiding on Home is the
- * fully-drawn moment for the launch KPI.
+ * fully-drawn moment for the launch KPI, and what releases the work held
+ * back until after the launch (services/startup/afterLaunch).
  */
 export const useSplashHold = ({
   homeMountedAt,
@@ -54,6 +56,8 @@ export const useSplashHold = ({
         trace('launch.splashHidden', landing);
       }
       hide();
+      // Work held back for the launch (telemetry, probes) can start now.
+      markLaunchSettled();
       return;
     }
     if (homeMountedAt === null) {

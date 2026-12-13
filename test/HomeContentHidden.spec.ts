@@ -86,6 +86,25 @@ it('makes one request per row with no parent when nothing is hidden', async () =
   expect(jest.mocked(getLatestItemsInLibrary).mock.calls[0][3]).toBe('L4');
 });
 
+it('asks nothing without a parent when the library list failed and one is hidden', async () => {
+  // A failed library list still counts as ready, with no libraries in it.
+  const {result} = renderHook(() =>
+    useHomeContent(profile, settings, [], false, 'en', ['L2'], true),
+  );
+  await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+  expect(lastArg(jest.mocked(getResumeItems).mock.calls)).not.toContain(
+    undefined,
+  );
+  expect(lastArg(jest.mocked(getLatestItems).mock.calls)).not.toContain(
+    undefined,
+  );
+  expect(lastArg(jest.mocked(getNextUp).mock.calls)).not.toContain(undefined);
+  expect(jest.mocked(getItems).mock.calls.map((call) => call[2])).not.toContain(
+    '',
+  );
+});
+
 describe('the Latest Music row', () => {
   const music: JellyfinLibrary = {id: 'M', name: 'Music', type: 'music'};
   const withMusic = [...libraries, music];

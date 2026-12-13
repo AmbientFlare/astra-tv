@@ -140,9 +140,8 @@ describe('runtime readouts', () => {
     const fs = jest.requireActual('fs');
     const path = jest.requireActual('path');
     for (const file of [
-      'src/screens/ItemDetailScreen/index.tsx',
-      'src/screens/EpisodeDetailScreen/index.tsx',
-      'src/components/LibraryInfoPanel/index.tsx',
+      'src/screens/SeriesScreen/EpisodeRow.tsx',
+      'src/screens/SeriesScreen/seriesModel.ts',
     ]) {
       const source: string = fs.readFileSync(
         path.join(__dirname, '..', file),

@@ -10,7 +10,6 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   Animated,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -20,7 +19,7 @@ import {
   TVFocusGuideView,
   useTVEventHandler,
 } from '@amazon-devices/react-native-kepler';
-import {AstraCardArt, cardImageUrl} from '@astra/home-native';
+import {AstraCardArt, AstraPressTarget, cardImageUrl} from '@astra/home-native';
 import {normalizeKeyEvent} from '../../hooks/useRemoteInput';
 import {t} from '../../i18n';
 import {audioIdleGate} from '../../services/audioIdleGate';
@@ -169,22 +168,28 @@ const WideLayer = ({
   );
 };
 
-/** One case on the belt: a frame that opens out at the spot, the poster centred on it. */
+/**
+ * One case on the belt: a frame that opens out at the spot, the poster (or
+ * the See all tile) centred on it. It draws its own poster from plain values,
+ * so a key press that leaves a case where it was does not draw it again.
+ */
 const BeltCell = React.memo(function BeltCell({
   id,
   index,
   position,
   focused,
-  frameColor,
-  children,
+  posterUrl,
+  accent,
+  seeAll,
   wide,
 }: {
   id: string;
   index: number;
   position: Animated.Value;
   focused: boolean;
-  frameColor: string;
-  children: React.ReactNode;
+  posterUrl?: string;
+  accent: string;
+  seeAll?: boolean;
   wide?: React.ReactNode;
 }) {
   const motion = useMemo(() => {
@@ -210,12 +215,25 @@ const BeltCell = React.memo(function BeltCell({
         style={[
           styles.frame,
           {
-            backgroundColor: frameColor,
+            backgroundColor: seeAll ? colors.surface.raised : PLACEHOLDER,
             transform: [{scaleX: motion.frameScale}],
           },
         ]}
       />
-      <View style={styles.poster}>{children}</View>
+      <View style={styles.poster}>
+        {seeAll ? (
+          <SeeAllTile width={NARROW.width} />
+        ) : (
+          <AstraCardArt
+            imageUrl={posterUrl}
+            width={NARROW.width}
+            height={NARROW.height}
+            focused={false}
+            accent={accent}
+            placeholderColor={PLACEHOLDER}
+          />
+        )}
+      </View>
       {wide}
     </Animated.View>
   );
@@ -401,17 +419,10 @@ export const RowStrip = React.memo(function RowStrip({
           index={index}
           position={position}
           focused={focused}
-          frameColor={PLACEHOLDER}
-          wide={wideLayers.get(index)}>
-          <AstraCardArt
-            imageUrl={posterOf(cellItem)}
-            width={NARROW.width}
-            height={height}
-            focused={false}
-            accent={accent}
-            placeholderColor={PLACEHOLDER}
-          />
-        </BeltCell>
+          posterUrl={posterOf(cellItem)}
+          accent={accent}
+          wide={wideLayers.get(index)}
+        />
       ) : (
         <BeltCell
           key="see-all"
@@ -419,9 +430,9 @@ export const RowStrip = React.memo(function RowStrip({
           index={index}
           position={position}
           focused={focused}
-          frameColor={colors.surface.raised}>
-          <SeeAllTile width={NARROW.width} />
-        </BeltCell>
+          accent={accent}
+          seeAll
+        />
       ),
     );
   }
@@ -445,7 +456,11 @@ export const RowStrip = React.memo(function RowStrip({
             {cells}
           </View>
         </View>
-        <Pressable
+        {/* Beside the spot, not in it: the spot clips what it holds. */}
+        {focused ? (
+          <View testID={`row-ring-${row.id}`} style={styles.ring} />
+        ) : null}
+        <AstraPressTarget
           testID={`row-wide-${row.id}`}
           ref={spotRef}
           hasTVPreferredFocus={preferredFocus}
@@ -462,15 +477,13 @@ export const RowStrip = React.memo(function RowStrip({
             onBlur?.();
           }}
           onPress={press}
-          onLongPress={selected ? () => onMenu(selected) : undefined}
-          style={[styles.spot, focused ? styles.spotWide : styles.spotNarrow]}>
-          {focused ? (
-            <View
-              testID={`row-ring-${row.id}`}
-              style={[styles.ring, {borderColor: accent}]}
-            />
-          ) : null}
-        </Pressable>
+          onLongPress={() => {
+            if (selected && !audioIdleGate.consumeInput()) {
+              onMenu(selected);
+            }
+          }}
+          style={[styles.spot, focused ? styles.spotWide : styles.spotNarrow]}
+        />
       </TVFocusGuideView>
       {focused && details ? (
         <View
@@ -484,7 +497,9 @@ export const RowStrip = React.memo(function RowStrip({
 });
 
 /** The native focus ring's gap and width around the raised spot. */
-const RING_OUTSET = 2.5;
+// A white ring, clear of the art, as on cast photos: 3 dp wide, 2 dp out.
+const RING_WIDTH = 3;
+const RING_OUTSET = 2 + RING_WIDTH;
 
 const styles = StyleSheet.create({
   line: {height: NARROW.height},
@@ -518,11 +533,13 @@ const styles = StyleSheet.create({
   spotNarrow: {left: INSET, width: NARROW.width},
   ring: {
     position: 'absolute',
-    left: (-WIDE.width * (BELT_RAISE - 1)) / 2 - RING_OUTSET,
+    left:
+      INSET + BELT_SPOT_X - (WIDE.width * (BELT_RAISE - 1)) / 2 - RING_OUTSET,
     top: (-NARROW.height * (BELT_RAISE - 1)) / 2 - RING_OUTSET,
     width: WIDE.width * BELT_RAISE + RING_OUTSET * 2,
     height: NARROW.height * BELT_RAISE + RING_OUTSET * 2,
-    borderWidth: 1,
+    borderColor: colors.text.primary,
+    borderWidth: RING_WIDTH,
     borderRadius: 4 * BELT_RAISE + RING_OUTSET,
   },
   seeAll: {

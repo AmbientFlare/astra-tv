@@ -55,6 +55,7 @@ jest.mock('../src/services/jellyfin', () => ({
 }));
 
 jest.mock('../src/services/storage', () => ({
+  SHUFFLE_STILL_WATCHING_OPTIONS: [60, 120, 240, 480, 0],
   defaultPlaybackPrefs: {
     hlsSegmentLengthSeconds: 0,
     maxAudioChannels: 6,
@@ -223,6 +224,30 @@ describe('playback diagnostics entry points', () => {
     await waitFor(() =>
       expect(mockUpdateUserPreferences).toHaveBeenCalledWith({
         subtitleMode: 'alwaysOff',
+      }),
+    );
+  });
+
+  it('sets how long a shuffle plays before asking, never included', async () => {
+    mockUpdateUserPreferences.mockClear();
+    const screen = render(<SettingsScreen serverProfile={serverProfile} />);
+
+    fireEvent.press(screen.getByTestId('settings-Playback'));
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('settings-Ask if still watching in shuffle'),
+      ).toBeTruthy(),
+    );
+    fireEvent.press(
+      screen.getByTestId('settings-Ask if still watching in shuffle'),
+    );
+    expect(screen.getByText('After 1 hour')).toBeTruthy();
+    expect(screen.getByText('After 8 hours')).toBeTruthy();
+    fireEvent.press(screen.getByText('Never (keeps playing)'));
+
+    await waitFor(() =>
+      expect(mockUpdateUserPreferences).toHaveBeenCalledWith({
+        shuffleStillWatchingAfterMinutes: 0,
       }),
     );
   });

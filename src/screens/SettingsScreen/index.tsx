@@ -19,6 +19,7 @@ import {
   ServerProfile,
   setDisplayPreferences,
   signOutServerProfile,
+  SHUFFLE_STILL_WATCHING_OPTIONS,
   STILL_WATCHING_OPTIONS,
   updateUserPreferences,
   UserPreferences,
@@ -47,6 +48,7 @@ import {
   fallbackLanguageOptions,
   hlsSegmentLengthOptions,
   labelForSkip,
+  labelForShuffleStillWatching,
   labelForStillWatching,
   labelForSubtitleLook,
   labelForSubtitleMode,
@@ -908,6 +910,14 @@ export const SettingsScreen = ({
               />
             ) : null}
             <MenuRow
+              icon="⇄"
+              title={t('settings.shuffleStillWatching')}
+              subtitle={labelForShuffleStillWatching(
+                preferences.shuffleStillWatchingAfterMinutes,
+              )}
+              onPress={() => push({route: 'shuffleStillWatching'})}
+            />
+            <MenuRow
               icon="»"
               title={t('settings.seekDuration')}
               subtitle={`${playbackPrefs.seekDurationSeconds}s`}
@@ -1122,6 +1132,21 @@ export const SettingsScreen = ({
             selectedValue={preferences.stillWatchingAfterEpisodes}
             onSelect={(stillWatchingAfterEpisodes) =>
               savePreferences({stillWatchingAfterEpisodes})
+            }
+          />
+        );
+      case 'shuffleStillWatching':
+        return (
+          <RadioPage
+            title={t('settings.shuffleStillWatching')}
+            onBack={pop}
+            options={SHUFFLE_STILL_WATCHING_OPTIONS.map((value) => ({
+              label: labelForShuffleStillWatching(value),
+              value,
+            }))}
+            selectedValue={preferences.shuffleStillWatchingAfterMinutes}
+            onSelect={(shuffleStillWatchingAfterMinutes) =>
+              savePreferences({shuffleStillWatchingAfterMinutes})
             }
           />
         );

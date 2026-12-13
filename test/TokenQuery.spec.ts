@@ -170,6 +170,17 @@ describe('token placement on JSON requests', () => {
     expect(requests()[0].url.searchParams.has('Is4K')).toBe(false);
   });
 
+  it('asks for the movies themselves, not the collections they belong to', async () => {
+    // With the account's "group movies into collections" setting on, the
+    // server answers a movie list with collections in place of their movies.
+    await getItemsPage(session.serverUrl, session.accessToken, 'lib', 'user', {
+      includeItemTypes: 'Movie',
+    });
+    expect(requests()[0].url.searchParams.get('CollapseBoxSetItems')).toBe(
+      'false',
+    );
+  });
+
   it('still carries both spellings on artwork URLs, which have no headers', async () => {
     fetchMock.mockImplementationOnce(async () => ({
       ok: true,

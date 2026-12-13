@@ -173,3 +173,44 @@ describe('the "Continue watching?" episode count', () => {
     expect((await getUserPreferences()).stillWatchingAfterEpisodes).toBe(3);
   });
 });
+
+describe('the shuffle "Continue watching?" time', () => {
+  it('defaults to four hours, including for installs that never set it', async () => {
+    await AsyncStorage.removeItem(KEY);
+    expect((await getUserPreferences()).shuffleStillWatchingAfterMinutes).toBe(
+      240,
+    );
+    const older: Partial<typeof defaultUserPreferences> = {
+      ...defaultUserPreferences,
+    };
+    delete older.shuffleStillWatchingAfterMinutes;
+    await AsyncStorage.setItem(KEY, JSON.stringify(older));
+    expect((await getUserPreferences()).shuffleStillWatchingAfterMinutes).toBe(
+      240,
+    );
+  });
+
+  it('round-trips each choice, never included', async () => {
+    for (const shuffleStillWatchingAfterMinutes of [
+      60, 120, 480, 0, 240,
+    ] as const) {
+      await updateUserPreferences({shuffleStillWatchingAfterMinutes});
+      expect(
+        (await getUserPreferences()).shuffleStillWatchingAfterMinutes,
+      ).toBe(shuffleStillWatchingAfterMinutes);
+    }
+  });
+
+  it('falls back to four hours for a value this build does not offer', async () => {
+    await AsyncStorage.setItem(
+      KEY,
+      JSON.stringify({
+        ...defaultUserPreferences,
+        shuffleStillWatchingAfterMinutes: 7,
+      }),
+    );
+    expect((await getUserPreferences()).shuffleStillWatchingAfterMinutes).toBe(
+      240,
+    );
+  });
+});

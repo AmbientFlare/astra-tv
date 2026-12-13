@@ -5,7 +5,15 @@
  * menu itself (the Libraries fold-out).
  */
 export type ShellRoute =
-  | {name: 'home' | 'search' | 'liveTv' | 'profileSwitcher' | 'none'}
+  | {
+      name:
+        | 'home'
+        | 'search'
+        | 'liveTv'
+        | 'genres'
+        | 'profileSwitcher'
+        | 'none';
+    }
   | {name: 'library'; params: {libraryId: string} | {scope: 'favorites'}}
   | {name: 'music'; params: {tab: 'artists' | 'playlists'}}
   | {name: 'settings'; params?: {page: 'tailscale' | 'syncPlay'}};
@@ -14,6 +22,7 @@ const FIXED: Partial<Record<string, ShellRoute>> = {
   home: {name: 'home'},
   search: {name: 'search'},
   favorites: {name: 'library', params: {scope: 'favorites'}},
+  genres: {name: 'genres'},
   liveTv: {name: 'liveTv'},
   music: {name: 'music', params: {tab: 'artists'}},
   watchTogether: {name: 'settings', params: {page: 'syncPlay'}},
@@ -39,8 +48,8 @@ export const railIdForRoute = (
 ): string => {
   switch (route) {
     case 'library':
-      if (params?.scope === 'favorites') {
-        return 'favorites';
+      if (params?.scope === 'favorites' || params?.scope === 'genres') {
+        return params.scope;
       }
       return params?.libraryId ? `lib:${params.libraryId}` : 'home';
     case 'music':
@@ -49,6 +58,7 @@ export const railIdForRoute = (
       return params?.page === 'syncPlay' ? 'watchTogether' : 'settings';
     case 'search':
     case 'liveTv':
+    case 'genres':
       return route;
     default:
       return 'home';

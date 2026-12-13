@@ -123,6 +123,7 @@ jest.mock('../src/services/storage', () => ({
   // An episode in a series reads and writes the per-series track pick.
   readSeriesTrackPick: jest.fn(async () => undefined),
   rememberSeriesTrackPick: jest.fn(async () => undefined),
+  readVersionPick: jest.fn(async () => undefined),
   seriesTrackPickKey: (userId: string, seriesId: string) =>
     `${userId}:${seriesId}`,
 }));
@@ -1626,6 +1627,7 @@ describe('PlayerScreen next episode', () => {
 
   it('counts down once and hands off exactly one episode, whichever end fires', async () => {
     const onPlayNext = jest.fn();
+    const mountedAt = Date.now();
     const view = mountEpisode(onPlayNext);
     await start(view);
     await settle();
@@ -1652,13 +1654,45 @@ describe('PlayerScreen next episode', () => {
     await settle(7000);
     await settle();
     expect(onPlayNext).toHaveBeenCalledTimes(1);
+    // An automatic hand-off passes on when the viewer last chose to play.
     expect(onPlayNext).toHaveBeenCalledWith(
       expect.objectContaining({id: 'ep-2'}),
-      {automatic: true},
+      {automatic: true, unattendedSinceMs: mountedAt},
     );
 
     await settle(30_000);
     expect(onPlayNext).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      view.unmount();
+      await flush();
+    });
+  });
+
+  it('passes on the unattended stretch it was handed', async () => {
+    const onPlayNext = jest.fn();
+    const view = render(
+      <PlayerScreen
+        accessToken="token"
+        item={episode}
+        onPlayNext={onPlayNext}
+        serverUrl="https://server"
+        unattendedSinceMs={12_345}
+        userId="user-1"
+      />,
+    );
+    await start(view);
+    await settle();
+    mockVideos[0].currentTime = 1000;
+    await act(async () => {
+      mockVideos[0].emit('ended');
+      await flush();
+    });
+    await settle(10_000);
+    await settle();
+    expect(onPlayNext).toHaveBeenCalledWith(
+      expect.objectContaining({id: 'ep-2'}),
+      {automatic: true, unattendedSinceMs: 12_345},
+    );
     await act(async () => {
       view.unmount();
       await flush();

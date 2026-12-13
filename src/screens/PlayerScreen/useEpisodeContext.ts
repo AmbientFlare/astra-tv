@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react';
 import {
   getAdjacentEpisodes,
   getEpisodes,
+  getItemDetails,
   getMediaSegments,
   JellyfinMediaItem,
   JellyfinMediaSegment,
@@ -9,12 +10,23 @@ import {
 import {trace} from '../../services/logging/trace';
 import {getUserPreferences, UserPreferences} from '../../services/storage';
 import {resolveNextEpisode} from '../../services/episodePlayback';
+import type {ShuffleSource} from '../LibraryScreen/shuffleSource';
+import {nextInShuffle} from './shuffleNext';
 
 interface EpisodeContextDeps {
   accessToken: string;
   item: JellyfinMediaItem;
   serverUrl: string;
   userId?: string;
+  /**
+   * A shuffled play order. The next episode is the id after this one in it,
+   * and the end of the list has none.
+   */
+  shuffleIds?: string[];
+  /** At the end of the order, a fresh one starts instead of none. */
+  shuffleRepeat?: boolean;
+  /** Where more of a library's order comes from at the end of this one. */
+  shuffleSource?: ShuffleSource;
   /** Called with the saved preferences once they are read. */
   onPreferences: (preferences: UserPreferences) => void;
 }
@@ -29,6 +41,9 @@ export const useEpisodeContext = ({
   item,
   serverUrl,
   userId,
+  shuffleIds,
+  shuffleRepeat,
+  shuffleSource,
   onPreferences,
 }: EpisodeContextDeps) => {
   const [mediaSegments, setMediaSegments] = useState<JellyfinMediaSegment[]>(
@@ -37,6 +52,8 @@ export const useEpisodeContext = ({
   const [nextEpisode, setNextEpisode] = useState<JellyfinMediaItem | null>(
     null,
   );
+  // The shuffle order to carry on with after nextEpisode, when it changed.
+  const [nextShuffleIds, setNextShuffleIds] = useState<string[] | undefined>();
   const onPreferencesRef = useRef(onPreferences);
   onPreferencesRef.current = onPreferences;
 
@@ -76,7 +93,42 @@ export const useEpisodeContext = ({
         console.warn('[Astra] Unable to load media segments:', error);
       });
 
-    if (itemType === 'Episode' && seriesId && userId) {
+    if (shuffleIds && userId) {
+      // Any playable type: a library shuffle holds movies and videos too.
+      nextInShuffle({
+        itemId,
+        order: shuffleIds,
+        repeat: shuffleRepeat,
+        source: shuffleSource,
+      })
+        .then(async (step) => {
+          if (!step) {
+            trace('nextEpisode.shuffle', 'none');
+            return;
+          }
+          const next = await getItemDetails(
+            serverUrl,
+            accessToken,
+            userId,
+            step.nextId,
+          );
+          trace(
+            'nextEpisode.shuffle',
+            `next=${next.id}${step.order ? ' order=new' : ''}`,
+          );
+          if (mounted) {
+            setNextEpisode(next);
+            setNextShuffleIds(step.order);
+          }
+        })
+        .catch((error) => {
+          trace(
+            'nextEpisode',
+            `error ${error instanceof Error ? error.message : String(error)}`,
+          );
+          console.warn('[Astra] Unable to load the next shuffled item:', error);
+        });
+    } else if (itemType === 'Episode' && seriesId && userId) {
       const current = {
         id: itemId,
         indexNumber: item.indexNumber,
@@ -140,5 +192,5 @@ export const useEpisodeContext = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessToken, itemId, itemType, seasonId, seriesId, serverUrl, userId]);
 
-  return {mediaSegments, nextEpisode};
+  return {mediaSegments, nextEpisode, nextShuffleIds};
 };

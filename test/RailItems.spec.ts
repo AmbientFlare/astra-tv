@@ -1,3 +1,5 @@
+import {readFileSync} from 'fs';
+import {join} from 'path';
 import {
   buildRailItems,
   hasVisibleMusic,
@@ -32,6 +34,7 @@ describe('buildRailItems', () => {
       'home',
       'search',
       'favorites',
+      'genres',
       'liveTv',
       'music',
       'watchTogether',
@@ -82,6 +85,24 @@ describe('buildRailItems', () => {
     expect(ids()).not.toContain('playlists');
   });
 
+  it('puts Genres directly under Favorites, with its own icon', () => {
+    for (const over of [{}, {hasLiveTv: false, musicVisible: false}]) {
+      const items = buildRailItems(input(over));
+      const at = items.findIndex((i) => i.id === 'favorites');
+      expect(items[at + 1]).toMatchObject({
+        id: 'genres',
+        label: 'Genres',
+        icon: 'genres',
+        group: 'main',
+      });
+      expect(items[at + 1].parent).toBeUndefined();
+    }
+  });
+
+  it('has one Genres item and no item per genre', () => {
+    expect(ids().filter((id) => id.startsWith('genre'))).toEqual(['genres']);
+  });
+
   it('gives the top items their icons', () => {
     const icon = (id: string) =>
       buildRailItems(input()).find((i) => i.id === id)?.icon;
@@ -92,6 +113,22 @@ describe('buildRailItems', () => {
       icon: 'profile',
       label: 'Viewer',
     });
+  });
+});
+
+describe('rail icons', () => {
+  it('has a native path for every icon the menu uses', () => {
+    const header = readFileSync(
+      join(__dirname, '../packages/astra-home-native/kepler/rail/Icons.h'),
+      'utf8',
+    );
+    const used = buildRailItems(input()).flatMap((i) =>
+      i.icon ? [i.icon] : [],
+    );
+    expect(used).toContain('genres');
+    for (const icon of used) {
+      expect(header).toContain(`{"${icon}",`);
+    }
   });
 });
 

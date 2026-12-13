@@ -1,7 +1,11 @@
 import React, {useContext, useEffect} from 'react';
-import {Text} from 'react-native';
+import {Image, Text} from 'react-native';
 import {act, fireEvent, render} from '@testing-library/react-native';
-import {AppShell, ShellContext} from '../src/navigation/AppShell';
+import {
+  AppShell,
+  ShellContext,
+  useShellBackdrop,
+} from '../src/navigation/AppShell';
 import {railCommands} from '@astra/home-native';
 import type {RailItem} from '../src/navigation/railItems';
 
@@ -32,14 +36,76 @@ const renderShell = (onSelect = jest.fn(), onReturn = jest.fn()) =>
     </AppShell>,
   );
 
+const BackdropPage = ({url}: {url?: string}) => {
+  const taken = useShellBackdrop(url);
+  return <Text>{taken ? 'shell draws it' : 'page draws it'}</Text>;
+};
+
+const renderWithPage = (url?: string) =>
+  render(
+    <AppShell
+      items={items}
+      activeId="lib:1"
+      accent="#7B61FF"
+      profileName="Invented Person"
+      onSelect={jest.fn()}>
+      <BackdropPage url={url} />
+    </AppShell>,
+  );
+
 describe('AppShell', () => {
+  it("draws a page's backdrop across the whole screen, under the rail", () => {
+    const screen = renderWithPage('https://example.invalid/wide.jpg');
+    expect(screen.getByText('shell draws it')).toBeTruthy();
+    const layer = screen.getByTestId('shell-backdrop');
+    const style = Object.assign({}, ...[layer.props.style].flat());
+    expect([style.left, style.top, style.right, style.bottom]).toEqual([
+      0, 0, 0, 0,
+    ]);
+    expect(style.position).toBe('absolute');
+    // Behind the rail and the page, not inside the page's inset box.
+    const root = screen.getByTestId('app-shell');
+    expect(root.props.children[0].props.testID).toBe('shell-backdrop');
+    const uris = screen
+      .UNSAFE_queryAllByType(Image)
+      .map((image) => image.props.source?.uri);
+    expect(uris).toContain('https://example.invalid/wide.jpg');
+  });
+
+  it('draws no backdrop for a page that does not hand one over', () => {
+    const screen = renderShell();
+    expect(screen.queryByTestId('shell-backdrop')).toBeNull();
+  });
+
+  it('drops the backdrop when the page goes', () => {
+    const screen = renderWithPage('https://example.invalid/wide.jpg');
+    screen.rerender(
+      <AppShell
+        items={items}
+        activeId="lib:1"
+        accent="#7B61FF"
+        profileName="Invented Person"
+        onSelect={jest.fn()}>
+        <Text>another page</Text>
+      </AppShell>,
+    );
+    expect(screen.queryByTestId('shell-backdrop')).toBeNull();
+  });
+
+  it('leaves the backdrop to a page shown outside the shell', () => {
+    const screen = render(
+      <BackdropPage url="https://example.invalid/wide.jpg" />,
+    );
+    expect(screen.getByText('page draws it')).toBeTruthy();
+  });
+
   it('draws the rail and no top bar', () => {
     const screen = renderShell();
     expect(screen.getByTestId('native-host')).toBeTruthy();
     expect(screen.queryByTestId('top-bar')).toBeNull();
     expect(screen.queryByTestId('top-tab-home')).toBeNull();
     expect(
-      screen.getByText('content focusRail,registerContentReturn'),
+      screen.getByText('content focusRail,registerContentReturn,setBackdrop'),
     ).toBeTruthy();
   });
 

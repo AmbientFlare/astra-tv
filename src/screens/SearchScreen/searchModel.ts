@@ -7,7 +7,8 @@ export type SearchCategory =
   | 'shows'
   | 'episodes'
   | 'people'
-  | 'channels';
+  | 'channels'
+  | 'other';
 export interface SearchResults {
   term: string;
   rows: Array<{category: SearchCategory; items: unknown[]}>;
@@ -25,6 +26,13 @@ export const groupResults = (
     ['episodes', items.filter((item) => item.type.toLowerCase() === 'episode')],
     ['people', people],
     ['channels', channels],
+    [
+      'other',
+      items.filter(
+        (item) =>
+          !['movie', 'series', 'episode'].includes(item.type.toLowerCase()),
+      ),
+    ],
   ];
   return {
     term,
@@ -63,22 +71,4 @@ export const createSearchRunner = (
       return id === latest ? results : 'stale';
     },
   };
-};
-
-export const CHARACTER_KEYS = [
-  ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
-  ...'0123456789',
-  'space',
-  'backspace',
-  'clear',
-  'keyboard',
-];
-export const applyKey = (query: string, key: string): string => {
-  if (key === 'backspace') return query.slice(0, -1);
-  if (key === 'clear') return '';
-  if (key === 'space') return `${query} `;
-  if (key === 'keyboard') return query;
-  return CHARACTER_KEYS.includes(key.toUpperCase()) && key.length === 1
-    ? query + key.toUpperCase()
-    : query;
 };
