@@ -10,6 +10,7 @@ Last updated: 2026-12-11
 - Live TV uses filtered channel listings for category cards and tuning. The All view keeps recommendations. LiveTvScreen regression tests cover filtering, missing listings and failed requests.
 - Library shuffle now checks for remaining playable titles on an empty first draw. LibraryShuffleSource covers the fallback.
 - Repeat shuffle draws one extra batch and defers the last title. Tests also cover single-title libraries.
+- PlayerAdapter tests cover both Media Controls and remote events, plus pending holds interrupted by menus or prompts.
 
 ## Delayed Astra 1.2 native fragment-parser crash review
 

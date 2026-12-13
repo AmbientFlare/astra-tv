@@ -14,6 +14,7 @@ import {LibraryPanels} from './LibraryPanels';
 import {LibraryPills, type LibraryPanelId} from './LibraryPills';
 import {activeFilterCount, EMPTY_FILTERS} from './libraryQuery';
 import type {LibraryScreenProps} from './libraryScreenProps';
+import {libraryPlayOrder} from './playOrder';
 import {useAlphaIndex} from './useAlphaIndex';
 import {useCardFocus} from './useCardFocus';
 import {useFilterValues} from './useFilterValues';
@@ -114,6 +115,9 @@ export const LibraryScreen = ({
     itemsStartIndex,
     browseScope,
     scopeParents,
+    fetchPage,
+    cursorsRef,
+    nextPageStartRef,
     filterQuery,
     loadItems,
     loadNextPage,
@@ -206,10 +210,32 @@ export const LibraryScreen = ({
     focusAfterJumpRef,
   });
 
+  // The films after a picked one, as the page shows them now: read at press
+  // time, from what is loaded and where the grid has read to.
+  const playOrderFor = (item: JellyfinMediaItem) =>
+    libraryPlayOrder({
+      items,
+      index: items.findIndex(({id}) => id === item.id),
+      sort: applied.sortBy,
+      fetchPage,
+      query: {
+        ...filterQuery,
+        imageType: 'Primary',
+        searchTerm,
+        sortBy: applied.sortBy,
+        sortDescending: applied.sortDescending,
+      },
+      cursors: cursorsRef.current,
+      nextStart: nextPageStartRef.current,
+      totalCount,
+    });
+
   const posterMenu = usePosterMenu({
     serverProfile,
-    play: (item, options) => onPlayItem?.(item, options),
-    openItem: (item) => onSelectItem?.(item),
+    play: (item, options) =>
+      onPlayItem?.(item, {...options, playOrder: playOrderFor(item)}),
+    // Details keeps the order too, as a press on the poster does.
+    openItem: (item) => onSelectItem?.(item, playOrderFor(item)),
     focusCard: () => focusedCardRef.current?.requestTVFocus?.(),
   });
   const {patchItems} = posterMenu;
@@ -224,7 +250,8 @@ export const LibraryScreen = ({
     onBlurCard: () => {
       cardFocusedRef.current = false;
     },
-    onPressCard: (item: JellyfinMediaItem) => onSelectItem?.(item),
+    onPressCard: (item: JellyfinMediaItem) =>
+      onSelectItem?.(item, playOrderFor(item)),
     onMenuCard: (item: JellyfinMediaItem) =>
       posterMenu.openMenu(
         'grid',
@@ -271,7 +298,10 @@ export const LibraryScreen = ({
     // A pop-up over the grid owns the keys the same way a panel does.
     menuVisible: menuVisible || Boolean(openPoster || picker),
     onSelectItem,
-    onPlayItem,
+    // Quick play keeps the order, as the poster menu's Play does.
+    onPlayItem: onPlayItem
+      ? (target) => onPlayItem(target, {playOrder: playOrderFor(target)})
+      : undefined,
     onTransportKey,
     items,
     sortDescending: applied.sortDescending,

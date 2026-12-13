@@ -34,6 +34,8 @@ import {
   type LibraryInitialSort,
   type LibraryScope,
 } from '../screens/LibraryScreen/libraryQuery';
+import {detailPlayOrder, nextPlayerPlayOrder} from './playOrderRoutes';
+import type {PlayOrder} from '../screens/LibraryScreen/playOrder';
 import type {ShuffleSource} from '../screens/LibraryScreen/shuffleSource';
 import {favoritesScope, SeeAllTarget} from '../screens/HomeScreen/rowStrip';
 import {SetupScreen} from '../screens/SetupScreen';
@@ -110,7 +112,12 @@ type RouteEntry =
       initialFilters?: Partial<LibraryFilters>;
     }
   | {route: 'genres'}
-  | {route: 'detail'; item: JellyfinMediaItem}
+  | {
+      route: 'detail';
+      item: JellyfinMediaItem;
+      /** The page this item was picked on; Play carries it to the player. */
+      playOrder?: PlayOrder;
+    }
   | {
       route: 'series';
       seriesId: string;
@@ -141,6 +148,8 @@ type RouteEntry =
       shuffleRepeat?: boolean;
       /** Where more of a library shuffle's order comes from. */
       shuffleSource?: ShuffleSource;
+      /** The films after this one on the page it was picked from. */
+      playOrder?: PlayOrder;
     }
   | {route: 'liveTv'}
   | {route: 'music'; tab?: MusicTab}
@@ -362,6 +371,7 @@ export const RootNavigator = () => {
         shuffleIds?: string[];
         shuffleRepeat?: boolean;
         shuffleSource?: ShuffleSource;
+        playOrder?: PlayOrder;
       },
     ) => {
       const ticks = options?.fromStart ? 0 : item.resumePositionTicks ?? 0;
@@ -375,6 +385,7 @@ export const RootNavigator = () => {
           shuffleIds: options?.shuffleIds,
           shuffleRepeat: options?.shuffleRepeat,
           shuffleSource: options?.shuffleSource,
+          playOrder: options?.playOrder,
         });
         return;
       }
@@ -419,7 +430,7 @@ export const RootNavigator = () => {
   // series — Continue Watching, Next Up, a search result, a view that mixes
   // types — lands on the series screen and looks like the tap did nothing.
   const openItem = useCallback(
-    (item: JellyfinMediaItem) => {
+    (item: JellyfinMediaItem, playOrder?: PlayOrder) => {
       const target = detailRouteForItem(item);
 
       if (target === 'musicAlbum') {
@@ -443,7 +454,7 @@ export const RootNavigator = () => {
         }
       }
 
-      push({route: 'detail', item});
+      push({route: 'detail', item, playOrder});
     },
     [push],
   );
@@ -1159,9 +1170,9 @@ export const RootNavigator = () => {
           setLibraryMenuVisible(false);
           playItem(item, options);
         }}
-        onSelectItem={(item) => {
+        onSelectItem={(item, playOrder) => {
           setLibraryMenuVisible(false);
-          openItem(item);
+          openItem(item, playOrder);
         }}
         serverProfile={serverProfile}
       />,
@@ -1192,7 +1203,18 @@ export const RootNavigator = () => {
         key={current.item.id}
         item={current.item}
         onBack={pop}
-        onPlay={playItem}
+        // The order belongs to the film the page was opened for; a trailer
+        // or extra played from here has none.
+        onPlay={(item, options) =>
+          playItem(item, {
+            ...options,
+            playOrder: detailPlayOrder(
+              current.item.id,
+              item.id,
+              current.playOrder,
+            ),
+          })
+        }
         onSelectItem={openItem}
         onSelectPerson={(personId, personName) =>
           push({route: 'personDetail', personId, personName})
@@ -1327,7 +1349,11 @@ export const RootNavigator = () => {
         shuffleIds={current.shuffleIds}
         shuffleRepeat={current.shuffleRepeat}
         shuffleSource={current.shuffleSource}
-        onPlayNext={(next, {automatic, shuffleIds, unattendedSinceMs}) => {
+        playOrder={current.playOrder}
+        onPlayNext={(
+          next,
+          {automatic, shuffleIds, playOrderIds, unattendedSinceMs},
+        ) => {
           if (syncPlay.isInGroup()) {
             // Every member reaches the end at once; letting each one start
             // the next item would restart it for the group once per member.
@@ -1342,6 +1368,7 @@ export const RootNavigator = () => {
             shuffleIds: shuffleIds ?? current.shuffleIds,
             shuffleRepeat: current.shuffleRepeat,
             shuffleSource: current.shuffleSource,
+            playOrder: nextPlayerPlayOrder(current.playOrder, playOrderIds),
             consecutiveAutoAdvances: nextAutoAdvanceCount(
               autoAdvances,
               automatic,

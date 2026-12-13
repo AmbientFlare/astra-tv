@@ -11,6 +11,12 @@ module.exports = {
             components: [
               'AstraCardArt',
               'AstraStage',
+              'AstraPlayerButtons',
+              'AstraPlayerChapters',
+              'AstraPlayerChrome',
+              'AstraSeekBar',
+              'AstraPlayerOptions',
+              'AstraPlayerPrompt',
               'AstraRail',
               'AstraGuideGrid',
               'AstraPressTarget',

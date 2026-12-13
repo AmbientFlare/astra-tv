@@ -214,9 +214,24 @@ describe('LibraryScreen quick play', () => {
     await pressKey('playpause');
 
     expect(onPlayItem).toHaveBeenCalledTimes(1);
-    expect(onPlayItem).toHaveBeenCalledWith(nextUp);
+    expect(onPlayItem).toHaveBeenCalledWith(nextUp, {playOrder: undefined});
     expect(onSelectItem).not.toHaveBeenCalled();
     expect((getSeriesNextUp as jest.Mock).mock.calls[0][3]).toBe('B');
+  });
+
+  it('keeps the page order when Play starts a film', async () => {
+    const {onPlayItem, screen} = renderLibrary([
+      item('F1', 'Movie'),
+      item('F2', 'Movie'),
+      item('F3', 'Movie'),
+    ]);
+    await settle();
+
+    fireEvent(screen.getByTestId('media-card-F2'), 'focus');
+    await pressKey('play');
+
+    expect(onPlayItem).toHaveBeenCalledTimes(1);
+    expect(onPlayItem.mock.calls[0][1].playOrder.ids).toEqual(['F2', 'F3']);
   });
 
   it('opens an item it cannot play instead of doing nothing', async () => {
