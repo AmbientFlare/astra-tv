@@ -7,7 +7,10 @@ import {LANGUAGES} from '../../i18n';
 import type {Locale} from '../../i18n';
 import type {ServerCapabilities} from '../../services/serverCapabilities';
 import type {DiscoveredServer} from '../../services/jellyfin';
-import type {UserPreferences} from '../../services/storage';
+import type {
+  PlaybackPreferences,
+  UserPreferences,
+} from '../../services/storage';
 import type {AccentColorId} from '../../services/storage/appearance';
 import type {LaunchFlow} from '../../services/onboarding';
 import {audioLanguageOptions} from '../SettingsScreen/options';
@@ -127,6 +130,8 @@ export interface OnboardingState {
 
 export interface OnboardingCurrent {
   prefs: UserPreferences;
+  /** The store Settings reads the audio language from. */
+  playback: PlaybackPreferences;
   capabilities: ServerCapabilities;
   systemLocale: Locale;
   hiddenLibraries: string[];
@@ -218,7 +223,7 @@ export const initialState = (
     subtitleSize: prefs.subtitleSize,
     subtitleColor: prefs.subtitleColor,
     subtitleAppearance: prefs.subtitleAppearance,
-    audioLanguage: prefs.preferredAudioLanguage,
+    audioLanguage: current.playback.preferredAudioLanguage,
     accentColor: prefs.accentColor,
     nextEpisodeAutoplay: prefs.nextEpisodeAutoplay,
     skipIntroCredits: prefs.skipIntroCredits,

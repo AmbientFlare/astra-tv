@@ -2,18 +2,28 @@ import {
   dispatchOnboardingKey,
   advance,
 } from '../src/screens/Onboarding/dispatch';
-import {initialState, pagesFor} from '../src/screens/Onboarding/flow';
+import {
+  audioLanguageValues,
+  focusForPage,
+  initialState,
+  pagesFor,
+} from '../src/screens/Onboarding/flow';
 import type {OnboardingState} from '../src/screens/Onboarding/flow';
-import {defaultUserPreferences} from '../src/services/storage';
+import {
+  defaultPlaybackPrefs,
+  defaultUserPreferences,
+} from '../src/services/storage';
 import {defaultServerCapabilities} from '../src/services/serverCapabilities/defaults';
 
 const start = (
   flow: Parameters<typeof initialState>[0],
   caps: Partial<typeof defaultServerCapabilities> = {},
   prefs: Partial<typeof defaultUserPreferences> = {},
+  playback: Partial<typeof defaultPlaybackPrefs> = {},
 ): OnboardingState =>
   initialState(flow, {
     prefs: {...defaultUserPreferences, ...prefs},
+    playback: {...defaultPlaybackPrefs, ...playback},
     capabilities: {...defaultServerCapabilities, ...caps},
     systemLocale: 'en',
     hiddenLibraries: [],
@@ -79,6 +89,21 @@ describe('initialState', () => {
     expect(s.maxAudioChannels).toBe(6);
     expect(s.subtitleColor).toBe('yellow');
     expect(s.accentColor).toBe('amber');
+  });
+});
+
+describe('audio language upgrade', () => {
+  it('opens on the stored playback language and Select keeps it', () => {
+    const s = {
+      ...start('questions', {}, {}, {preferredAudioLanguage: 'ja'}),
+      page: 'audioLanguage' as const,
+    };
+    const focused = {...s, focus: focusForPage(s, 'audioLanguage')};
+    expect(audioLanguageValues()[focused.focus]).toBe('ja');
+    expect(focused.audioLanguage).toBe('ja');
+    expect(dispatchOnboardingKey(focused, 'select').state.audioLanguage).toBe(
+      'ja',
+    );
   });
 });
 
