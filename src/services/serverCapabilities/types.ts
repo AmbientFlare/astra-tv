@@ -42,6 +42,11 @@ export interface ServerCapabilities {
   lastTranscodeProbeAtMs: number;
   interviewCompleted: boolean;
   /**
+   * Whether the video card, sound and libraries pages have been answered for
+   * this server. Records stored before the field existed read as false.
+   */
+  serverSetupDone: boolean;
+  /**
    * Set when detection contradicts what the user said, cleared once the notice
    * has been shown. Someone whose GPU dropped out of its container wants to
    * know, so this is worth one interruption -- but only one.

@@ -16,6 +16,7 @@ export const defaultServerCapabilities: ServerCapabilities = {
   maxAudioChannelsSource: 'default',
   lastTranscodeProbeAtMs: 0,
   interviewCompleted: false,
+  serverSetupDone: false,
   pendingCapabilityNotice: false,
   updatedAtMs: 0,
 };
