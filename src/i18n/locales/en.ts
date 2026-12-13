@@ -931,6 +931,12 @@ export const en = {
   'onboarding.done': 'Done',
   'onboarding.doneTitle': 'You’re all set',
   'onboarding.doneBody': 'You can change any of this later in Settings.',
+  'onboarding.videoCardMeasured':
+    'Astra found that {name} can’t convert video.',
+  'onboarding.videoCardMeasuredWorks':
+    'Astra found that {name} can convert video.',
+  'onboarding.tailnetSignInFirst':
+    'This server is on your tailnet. Sign this TV in to Tailscale first.',
   // @@END
 } as const;
 

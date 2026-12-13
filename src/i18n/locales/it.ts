@@ -951,4 +951,10 @@ export const it: Messages = {
   'onboarding.done': 'Fatto',
   'onboarding.doneTitle': 'Tutto pronto',
   'onboarding.doneBody': 'Puoi cambiare tutto più tardi nelle Impostazioni.',
+  'onboarding.videoCardMeasured':
+    'Astra ha rilevato che {name} non può convertire i video.',
+  'onboarding.videoCardMeasuredWorks':
+    'Astra ha rilevato che {name} può convertire i video.',
+  'onboarding.tailnetSignInFirst':
+    'Questo server è sulla tua tailnet. Collega prima questa TV a Tailscale.',
 };
