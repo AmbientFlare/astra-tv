@@ -1,6 +1,22 @@
 # Implementation Status
 
-Last updated: 2026-12-12
+Last updated: 2026-12-13
+
+## Card artwork edges
+
+- On the Fire TV Stick 4K Select, cold-start Genres captures showed a 40 px
+  strip of the card background in place of artwork. Changing the shadow
+  radius from 10 to 6 dp and its vertical offset from 4 to 2 dp reduced
+  the missing width to 24 px. This reproduced even on unfocused cards.
+- Build 2026121205 puts the shadow on the existing focus outline behind
+  the artwork. The outline fades with focus. The image size, crop and
+  rounded corners are unchanged.
+- The original five-frame sequence had 14 affected tiles across 125 checks.
+  Two fresh launches of the fix showed no strips in 250 checks. Eight
+  horizontal and six vertical library captures were also clear. The first
+  row stayed intact across six Home captures as the hero changed. The ARMv7
+  package built and all 2,272 Jest tests passed. See section 5 of the
+  [device checklist](device-test-checklist-vega-2026.md) for the TV check.
 
 ## Astra 2.0 Settings
 
