@@ -179,6 +179,74 @@ describe('the hero and the rows', () => {
     return {screen, back: () => back?.()};
   };
 
+  it('reveals the hero and ordered rows together after the last request', async () => {
+    let finishHero!: (items: ReturnType<typeof film>[]) => void;
+    let finishLatest!: (items: ReturnType<typeof film>[]) => void;
+    jest.mocked(getRandomTitles).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishHero = resolve;
+        }),
+    );
+    jest.mocked(getLatestItems).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishLatest = resolve;
+        }),
+    );
+    const onReady = jest.fn();
+    const {screen} = renderHome([], {onReady});
+    await waitFor(() => expect(finishHero).toBeDefined());
+    expect(screen.getByTestId('home-initial-loading')).toBeTruthy();
+    expect(screen.queryByTestId('home-rows')).toBeNull();
+    await act(async () => finishHero([film('hero')]));
+    expect(screen.queryByTestId('home-hero')).toBeNull();
+    expect(onReady).not.toHaveBeenCalled();
+    expect(focusRequests).toEqual([]);
+    await act(async () => finishLatest([film('latest')]));
+    expect(screen.getByTestId('home-hero')).toBeTruthy();
+    expect(screen.getByTestId('row-wide-continue')).toBeTruthy();
+    expect(screen.queryByTestId('home-initial-loading')).toBeNull();
+    await waitFor(() => expect(lastFocus()).toBe('home-hero-more-info'));
+  });
+
+  it('reveals available rows when the hero stalls', async () => {
+    jest.useFakeTimers();
+    try {
+      jest
+        .mocked(getRandomTitles)
+        .mockImplementationOnce(() => new Promise(() => {}));
+      const {screen} = renderHome([]);
+      await act(async () => {});
+      expect(screen.getByTestId('home-initial-loading')).toBeTruthy();
+      await act(async () => {
+        jest.advanceTimersByTime(8000);
+      });
+      expect(screen.getByTestId('row-wide-continue')).toBeTruthy();
+      expect(screen.queryByTestId('home-initial-loading')).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('offers retry if no content arrives before the deadline', async () => {
+    jest.useFakeTimers();
+    try {
+      jest
+        .mocked(getResumeItems)
+        .mockImplementationOnce(() => new Promise(() => {}));
+      const {screen} = renderHome([], {}, []);
+      await act(async () => {
+        jest.advanceTimersByTime(8000);
+      });
+      fireEvent.press(screen.getByTestId('home-libraries-retry'));
+      await act(async () => {});
+      expect(screen.getByTestId('row-wide-continue')).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('launches on the More Info pill and opens the shown title on Select', async () => {
     const onOpenItem = jest.fn();
     const {screen} = renderHome([film('h1'), film('h2')], {onOpenItem});

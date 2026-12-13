@@ -138,6 +138,35 @@ describe('createShuffleSource', () => {
     );
   });
 
+  it('sweeps the library when the first random batch is empty', async () => {
+    const library = movies(3);
+    const ask = jest.fn<ReturnType<ShuffleAsk>, Parameters<ShuffleAsk>>(
+      async (_parentId, options) =>
+        options.random
+          ? {items: [], totalRecordCount: library.length}
+          : {
+              items: library.slice(
+                options.startIndex ?? 0,
+                (options.startIndex ?? 0) + options.limit,
+              ),
+              totalRecordCount: library.length,
+            },
+    );
+    const source = createShuffleSource({
+      pools: [
+        {kind: 'titles', parentId: 'lib', query: {includeItemTypes: 'Movie'}},
+      ],
+      ask,
+      rand: seeded(),
+    });
+
+    expect([...(await source.next())].sort()).toEqual(['m0', 'm1', 'm2']);
+    expect(ask.mock.calls.map(([, options]) => options.random)).toEqual([
+      true,
+      false,
+    ]);
+  });
+
   it('keeps one copy of a title pulled in from another server', async () => {
     const ask = fakeServer({
       lib: [

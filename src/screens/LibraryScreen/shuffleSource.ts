@@ -244,7 +244,7 @@ export const createShuffleSource = ({
           }),
         ),
       );
-      if (fresh.length === 0 && played.length > 0) {
+      if (fresh.length === 0) {
         fresh = unplayed(await sweep());
       }
       played = played.concat(fresh);

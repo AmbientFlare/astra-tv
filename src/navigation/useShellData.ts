@@ -51,6 +51,7 @@ export const useShellServerData = (
   return {
     libraries: currentLibraries?.libraries ?? EMPTY_LIBRARIES,
     librariesReady: currentLibraries !== null,
+    liveTvReady: liveTvResult?.profile === profile,
     hasLiveTv: liveTvResult?.profile === profile && liveTvResult.available,
   };
 };

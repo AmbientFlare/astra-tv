@@ -298,10 +298,8 @@ export const RootNavigator = () => {
   }, []);
   const exitBackPressState = useRef({count: 0, lastPressedAt: 0});
   const current = stack[stack.length - 1] ?? {route: 'home'};
-  const {libraries, librariesReady, hasLiveTv} = useShellServerData(
-    serverProfile,
-    screenKey,
-  );
+  const {libraries, librariesReady, liveTvReady, hasLiveTv} =
+    useShellServerData(serverProfile, screenKey);
   const profileName = serverProfile?.username || serverProfile?.name || '';
   const locale = getLocale();
   const railItems = useMemo(
@@ -1047,6 +1045,7 @@ export const RootNavigator = () => {
         serverProfile={serverProfile}
         libraries={libraries}
         librariesReady={librariesReady}
+        liveTvReady={liveTvReady}
         hasLiveTv={hasLiveTv}
         preferences={preferences}
         hiddenLibraryIds={preferences.hiddenRailLibraryIds}

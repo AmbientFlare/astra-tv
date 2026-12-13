@@ -232,6 +232,38 @@ describe('Media Controls and the key copy of one press', () => {
     expect(calls.filter((c) => c.startsWith('seekToSeconds'))).toHaveLength(1);
     adapter.dispose();
   });
+
+  it('blocks both transport paths while picking a chapter', () => {
+    const {adapter, calls} = setup();
+    adapter.overlay = {...adapter.overlay, layer: 'chapters'};
+    adapter.onKey(down('fast_forward'));
+    adapter.mediaControlsTransport(1);
+    expect(calls).toEqual([]);
+    adapter.dispose();
+  });
+
+  it('Media Controls honors chapters and seek capability', () => {
+    const {adapter, calls} = setup();
+    adapter.mediaControlsTransport(1);
+    expect(calls).toEqual(['cancelSeek', 'seekToSeconds:900']);
+    adapter.dispose();
+    const blocked = setup(playing, {canSeek: () => false});
+    blocked.adapter.mediaControlsTransport(1);
+    expect(blocked.calls).toEqual([]);
+    blocked.adapter.dispose();
+  });
+
+  it('ignores Media Controls transport while options or a prompt is open', () => {
+    const options = setup();
+    options.adapter.onKey(down('menu'));
+    options.adapter.mediaControlsTransport(1);
+    expect(options.calls).toEqual([]);
+    options.adapter.dispose();
+    const prompt = setup(withState(playing, {prompt: {kind: 'exitConfirm'}}));
+    prompt.adapter.mediaControlsTransport(1);
+    expect(prompt.calls).toEqual([]);
+    prompt.adapter.dispose();
+  });
 });
 
 describe('holding Fast forward', () => {
@@ -285,6 +317,39 @@ describe('holding Fast forward', () => {
     );
     adapter.onKey(down('skip_forward'));
     advance(3500);
+    expect(calls).not.toContain('playNext');
+    adapter.dispose();
+  });
+
+  it('cancels a pending hold when options open', () => {
+    const {adapter, calls, advance} = setup();
+    adapter.onKey(down('skip_forward'));
+    advance(800);
+    adapter.onKey(down('menu'));
+    advance(3000);
+    expect(calls).not.toContain('playNext');
+    adapter.dispose();
+  });
+
+  it('cancels a pending hold when a prompt appears', () => {
+    let state: PlayerUiState = playing;
+    const {surface, calls} = makeSurface();
+    let clock = 1000;
+    const adapter = new OverlayAdapter({
+      surface: () => surface,
+      buildState: () => state,
+      onChange: () => undefined,
+      now: () => clock,
+    });
+    const advance = (ms: number) => {
+      clock += ms;
+      jest.advanceTimersByTime(ms);
+    };
+    adapter.onKey(down('skip_forward'));
+    advance(800);
+    state = withState(playing, {prompt: {kind: 'exitConfirm'}});
+    adapter.onKey(down('select'));
+    advance(3000);
     expect(calls).not.toContain('playNext');
     adapter.dispose();
   });
