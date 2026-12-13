@@ -95,6 +95,7 @@ const sortByMap: Record<JellyfinSortBy, string> = {
   name: 'SortName',
   rating: 'CommunityRating',
   releaseDate: 'PremiereDate',
+  random: 'Random',
 };
 
 export const getItems = async (
@@ -168,6 +169,8 @@ export const getItemsPage = async (
       ImageTypeLimit: 1,
       EnableImageTypes: `${options.imageType ?? 'Primary'},Backdrop`,
       Filters: options.filters?.join(','),
+      Is4K: options.is4K,
+      NameLessThan: options.nameLessThan,
       GenreIds: options.genreIds?.length
         ? options.genreIds.join(',')
         : undefined,

@@ -1,3 +1,4 @@
+import {accentHex, appliedAccent} from '../src/theme/accent';
 import {colors} from '../src/theme';
 import {
   appliedTheme,
@@ -26,12 +27,12 @@ describe('themes', () => {
     expect(colors.surface.screen).toBe('#000000');
     expect(appliedTheme()).toBe('black');
     applyTheme('ember');
+    // Themes change backgrounds only; the accent is the viewer's own.
     expect(colors.fill.accent).toBe(colors.border.focus);
-    // A value Black changed and Ember does not goes back to the default.
-    expect(colors.fill.accent).not.toBe('#4cc9f0');
+    expect(colors.fill.accent).toBe(accentHex(appliedAccent()));
     applyTheme('midnight');
     expect(colors.surface.screen).toBe(original);
-    expect(colors.fill.accent).toBe('#4cc9f0');
+    expect(colors.fill.accent).toBe(accentHex(appliedAccent()));
   });
 
   it('applies the saved theme at start', async () => {

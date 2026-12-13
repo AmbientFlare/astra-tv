@@ -60,6 +60,12 @@ export interface JellyfinMediaItem {
   indexNumber?: number;
   isFavorite?: boolean;
   isPlayed?: boolean;
+  /** When the viewer last played it, ISO 8601. */
+  lastPlayedDate?: string;
+  /** The clearlogo: the item's own, or its series' for an episode. */
+  logoUrl?: string;
+  /** The series fanart for an episode, used when its own art is masked. */
+  seriesBackdropUrl?: string;
   unplayedItemCount?: number;
   /** Unwatched episodes in this episode's season, itself included. Next Up only. */
   seasonUnplayedCount?: number;
@@ -98,8 +104,13 @@ export interface JellyfinMediaSource {
   MediaStreams?: Array<{
     Channels?: number;
     Codec?: string;
+    DisplayTitle?: string;
     Height?: number;
+    Profile?: string;
+    Title?: string;
     Type?: string;
+    VideoRangeType?: string;
+    Width?: number;
   }>;
   Size?: number;
 }
@@ -113,6 +124,8 @@ export interface JellyfinMediaStream {
   index?: number;
   isDefault?: boolean;
   language?: string;
+  /** Codec profile, such as `DTS-HD MA` or `Dolby TrueHD + Dolby Atmos`. */
+  profile?: string;
   title?: string;
   type?: string;
   videoRangeType?: string;
@@ -218,7 +231,12 @@ export interface JellyfinStreamInfo {
   url: string;
 }
 
-export type JellyfinSortBy = 'name' | 'dateAdded' | 'releaseDate' | 'rating';
+export type JellyfinSortBy =
+  | 'name'
+  | 'dateAdded'
+  | 'releaseDate'
+  | 'rating'
+  | 'random';
 export type JellyfinImageType = 'Primary' | 'Thumb' | 'Banner';
 
 export interface GetItemsOptions {
@@ -239,6 +257,10 @@ export interface GetItemsOptions {
   /** Paging. Omitted means the whole collection in one response. */
   startIndex?: number;
   limit?: number;
+  /** Ask Jellyfin for 4K media. HDR itself is not exposed by this endpoint. */
+  is4K?: boolean;
+  /** Exclusive sort-name bound, used to count items before an A–Z bucket. */
+  nameLessThan?: string;
 }
 
 export interface JellyfinGenre {

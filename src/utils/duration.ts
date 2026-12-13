@@ -59,6 +59,17 @@ export const formatTotalRuntime = (ticks?: number): string => {
     : t('duration.hours', {count: hours});
 };
 
+/** Runtime for a stage or info strip: `2h 14m`, `47m`. Empty when unknown. */
+export const formatRuntimeShort = (ticks?: number): string => {
+  const minutes = Math.round(ticksToSeconds(ticks) / 60);
+  if (!minutes) {
+    return '';
+  }
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return hours ? (rest ? `${hours}h ${rest}m` : `${hours}h`) : `${rest}m`;
+};
+
 /** Seconds -> `3:24`, for live playback position where ticks are not involved. */
 export const formatSeconds = (seconds: number): string => {
   if (!Number.isFinite(seconds) || seconds < 0) {

@@ -12,7 +12,7 @@ export const getResumeItems = (
     IncludeItemTypes: 'Movie,Episode',
     Fields: itemFields,
     ImageTypeLimit: 1,
-    EnableImageTypes: 'Primary,Backdrop',
+    EnableImageTypes: 'Primary,Backdrop,Logo,Thumb',
     Limit: 24,
   });
 
@@ -34,7 +34,7 @@ export const getNextUp = async (
       UserId: userId,
       Fields: itemFields,
       ImageTypeLimit: 1,
-      EnableImageTypes: 'Primary,Backdrop',
+      EnableImageTypes: 'Primary,Backdrop,Logo,Thumb',
       Limit: 24,
     },
   );

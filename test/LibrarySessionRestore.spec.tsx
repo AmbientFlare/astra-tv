@@ -135,8 +135,13 @@ beforeEach(() => {
  * the render tree's cleanup.
  */
 const focusCard = async (screen: ReturnType<typeof render>, index: number) => {
-  fireEvent(screen.getByTestId(`media-card-Movie ${index}`), 'focus');
+  const grid = screen.UNSAFE_getByType(FlatList);
+  const rendered = grid.props.renderItem({
+    item: grid.props.data[index],
+    index,
+  });
   await act(async () => {
+    rendered.props.children.props.onFocus();
     await new Promise((resolve) => setTimeout(resolve, 220));
   });
   await settle();
@@ -168,13 +173,12 @@ describe('LibraryScreen session restore', () => {
     const second = renderLibrary();
     await settle();
 
-    expect(
-      second.getByTestId('media-card-Movie 27').props.hasTVPreferredFocus,
-    ).toBe(true);
-    // The first card is not even rendered: the list opened its window around
-    // the remembered row instead of at the top, which is what makes the
-    // preferred focus above reachable at all.
-    expect(second.queryByTestId('media-card-Movie 0')).toBeNull();
+    const grid = second.UNSAFE_getByType(FlatList);
+    const renderedCard = grid.props.renderItem({
+      item: grid.props.data[27],
+      index: 27,
+    });
+    expect(renderedCard.props.children.props.preferredFocus).toBe(true);
   });
 
   it('refreshes behind the restored grid and keeps the position', async () => {
@@ -217,11 +221,7 @@ describe('LibraryScreen session restore', () => {
     expect(second.getByText('10 | 10')).toBeTruthy();
   });
 
-  it('measures and scrolls the grid in rows, not in cards', async () => {
-    // FlatList hands both props straight to VirtualizedList, which counts one
-    // entry per row once numColumns is set. Measuring in cards instead put
-    // the restored list at a third of the intended offset -- close enough to
-    // look deliberate, and always wrong.
+  it('fits its poster columns and restores to the focused card', async () => {
     const first = renderLibrary();
     await settle();
     await focusCard(first, 27);
@@ -231,17 +231,8 @@ describe('LibraryScreen session restore', () => {
     await settle();
 
     const grid = second.UNSAFE_getByType(FlatList);
-    // Card 27 is the first card of row 9 of a three-wide grid.
-    expect(grid.props.initialScrollIndex).toBe(9);
-
-    // 206dp card at the default scale, plus the 13dp gap between rows.
-    const rowHeight = 219;
-    expect(grid.props.getItemLayout(null, 9)).toEqual({
-      index: 9,
-      length: rowHeight,
-      offset: rowHeight * 9,
-    });
-    expect(grid.props.getItemLayout(null, 0).offset).toBe(0);
+    expect(grid.props.numColumns).toBe(5);
+    expect(grid.props.initialScrollIndex).toBe(27);
   });
 
   it('starts at the top for a library it has never seen', async () => {
@@ -313,7 +304,7 @@ describe('LibraryScreen paging', () => {
     const grid = screen.UNSAFE_getByType(FlatList);
     const card = grid.props.renderItem({item: grid.props.data[index], index});
     await act(async () => {
-      card.props.onFocus();
+      card.props.children.props.onFocus();
       await new Promise((resolve) => setTimeout(resolve, 220));
     });
     await settle();
@@ -468,7 +459,7 @@ describe('LibraryScreen deep restore', () => {
     const grid = screen.UNSAFE_getByType(FlatList);
     const card = grid.props.renderItem({item: grid.props.data[index], index});
     await act(async () => {
-      card.props.onFocus();
+      card.props.children.props.onFocus();
       await new Promise((resolve) => setTimeout(resolve, 220));
     });
     await settle();

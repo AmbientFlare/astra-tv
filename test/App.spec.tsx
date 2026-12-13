@@ -13,7 +13,9 @@ import {
   isQuickConnectEnabled,
 } from '../src/services/jellyfin';
 import {
+  defaultUserPreferences,
   getLastUsedServerProfile,
+  getUserPreferences,
   incrementLaunchCount,
   readAppState,
   readServerProfiles,
@@ -223,6 +225,8 @@ jest.mock('../src/services/storage', () => ({
     version: 1,
   },
   defaultUserPreferences: {
+    ...jest.requireActual('../src/services/storage/appearance')
+      .DEFAULT_APPEARANCE,
     accountSortBy: 'lastUsed',
     autoSignIn: 'mostRecent',
     focusedBackdropEnabled: true,
@@ -247,6 +251,8 @@ jest.mock('../src/services/storage', () => ({
   })),
   getLastUsedServerProfile: jest.fn(async () => null),
   getUserPreferences: jest.fn(async () => ({
+    ...jest.requireActual('../src/services/storage/appearance')
+      .DEFAULT_APPEARANCE,
     accountSortBy: 'lastUsed',
     autoSignIn: 'mostRecent',
     focusedBackdropEnabled: true,
@@ -806,7 +812,19 @@ describe('App', () => {
     const screen = render(<App />);
     await waitFor(() => expect(screen.getByTestId('home-screen')).toBeTruthy());
 
-    fireEvent.press(screen.getByTestId('home-nav-other'));
+    await waitFor(() => {
+      expect(
+        screen.getAllByTestId('native-host').find(({props}) => props.items)
+          ?.props.items,
+      ).toContain('lib:view-1');
+    });
+    fireEvent(
+      screen.getAllByTestId('native-host').find(({props}) => props.items)!,
+      'onSelect',
+      {
+        nativeEvent: {id: 'lib:view-1'},
+      },
+    );
     await waitFor(() =>
       expect(screen.getByTestId('library-screen')).toBeTruthy(),
     );
@@ -832,5 +850,76 @@ describe('App', () => {
     expect(screen.getByTestId('home-screen')).toBeTruthy();
     expect(screen.queryByTestId('exit-confirmation')).toBeNull();
     expect(mockKeplerExitApp).not.toHaveBeenCalled();
+  });
+
+  describe('primary navigation', () => {
+    const serverProfile = {
+      accessToken: 'test-token',
+      id: 'test-server',
+      lastUsed: 1,
+      name: 'Test Server',
+      serverType: 'jellyfin' as const,
+      serverUrl: 'https://example.com',
+      userId: 'test-user',
+    };
+    const libraries = [{id: 'view-1', name: 'Sample Library', type: 'movies'}];
+
+    beforeEach(() => {
+      jest.mocked(readServerProfiles).mockResolvedValueOnce([serverProfile]);
+      jest
+        .mocked(getLastUsedServerProfile)
+        .mockResolvedValueOnce(serverProfile);
+      jest.mocked(getLibraries).mockResolvedValue(libraries);
+      jest.mocked(getItems).mockResolvedValue([]);
+    });
+
+    it('opens a library from the rail and returns Home on Back', async () => {
+      const screen = render(<App />);
+      const getRail = () =>
+        screen
+          .getAllByTestId('native-host')
+          .find(({props}) => typeof props.items === 'string')!;
+      await waitFor(() =>
+        expect(getRail().props.items).toContain('lib:view-1'),
+      );
+      const rail = getRail();
+      fireEvent(rail, 'onSelect', {nativeEvent: {id: 'lib:view-1'}});
+      expect(await screen.findByTestId('library-screen')).toBeTruthy();
+      expect(getRail().props.activeId).toBe('lib:view-1');
+
+      await act(async () => {
+        mockHardwareBackPressHandler?.();
+      });
+      expect(screen.getByTestId('home-screen')).toBeTruthy();
+      expect(getRail().props.activeId).toBe('home');
+    });
+
+    it('opens the saved library on launch in top-bar mode', async () => {
+      jest.mocked(getUserPreferences).mockResolvedValueOnce({
+        ...defaultUserPreferences,
+        navigationLayout: 'top_bar',
+        startupScreen: 'view-1',
+      });
+      const screen = render(<App />);
+      expect(await screen.findByTestId('library-screen')).toBeTruthy();
+      expect(screen.getByTestId('top-tab-lib:view-1')).toBeTruthy();
+    });
+
+    it.each([['removed'], ['view-1']])(
+      'opens Home when saved library %s is unavailable in the rail',
+      async (startupScreen) => {
+        jest.mocked(getUserPreferences).mockResolvedValueOnce({
+          ...defaultUserPreferences,
+          startupScreen,
+          hiddenRailLibraryIds: ['view-1'],
+        });
+        const screen = render(<App />);
+        expect(await screen.findByTestId('home-screen')).toBeTruthy();
+        expect(
+          screen.getAllByTestId('native-host').find(({props}) => props.items)
+            ?.props.items,
+        ).not.toContain('lib:view-1');
+      },
+    );
   });
 });

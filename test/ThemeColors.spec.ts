@@ -6,6 +6,7 @@ const SOURCE = path.join(__dirname, '../src');
 // The viewer picks subtitle colours, and a QR code has to stay black on
 // white, so neither follows the theme.
 const EXEMPT = [
+  'theme/accent.ts',
   'theme/colors.ts',
   'theme/themes.ts',
   'components/QrCode/index.tsx',
