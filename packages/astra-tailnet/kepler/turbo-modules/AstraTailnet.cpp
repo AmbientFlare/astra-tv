@@ -17,7 +17,10 @@ void AstraTailnet::aggregateMethods(
     methodAggregator.addMethod("setTarget", 1, &AstraTailnet::setTarget);
     methodAggregator.addMethod("hasRoute", 1, &AstraTailnet::hasRoute);
     methodAggregator.addMethod("signOut", 1, &AstraTailnet::signOut);
-    methodAggregator.addMethod("findServers", 2, &AstraTailnet::findServers);
+    methodAggregator.addMethod(
+        "startServerSearch", 2, &AstraTailnet::startServerSearch);
+    methodAggregator.addMethod(
+        "serverSearchResult", 0, &AstraTailnet::serverSearchResult);
     methodAggregator.addMethod("stop", 0, &AstraTailnet::stop);
 }
 
@@ -57,18 +60,19 @@ int32_t AstraTailnet::signOut(std::string stateDir) {
     return astra_tailnet_sign_out(stateDir.c_str());
 }
 
-// Blocks for up to timeoutMs while every tailnet device is asked. "" when the
-// tunnel is not running.
-std::string AstraTailnet::findServers(int32_t port, int32_t timeoutMs) {
+int32_t AstraTailnet::startServerSearch(int32_t port, int32_t timeoutMs) {
     if (port <= 0 || port > 65535 || timeoutMs < 0) {
-        return "";
+        return -1;
     }
+    return astra_tailnet_start_server_search(static_cast<uint16_t>(port),
+                                             static_cast<uint32_t>(timeoutMs));
+}
+
+// "" while the search is running, or if none was started.
+std::string AstraTailnet::serverSearchResult() {
     std::string buf(64 * 1024, '\0');
-    int32_t n = astra_tailnet_find_servers(static_cast<uint16_t>(port),
-                                           static_cast<uint32_t>(timeoutMs),
-                                           buf.data(),
-                                           buf.size());
-    if (n < 0) {
+    int32_t n = astra_tailnet_server_search_result(buf.data(), buf.size());
+    if (n <= 0) {
         return "";
     }
     buf.resize(static_cast<size_t>(n));

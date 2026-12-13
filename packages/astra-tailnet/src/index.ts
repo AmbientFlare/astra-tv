@@ -13,7 +13,8 @@ interface AstraTailnetModule extends KeplerTurboModule {
   setTarget: (server: string) => number;
   hasRoute: (host: string) => number;
   signOut: (stateDir: string) => number;
-  findServers: (port: number, timeoutMs: number) => string;
+  startServerSearch: (port: number, timeoutMs: number) => number;
+  serverSearchResult: () => string;
   stop: () => boolean;
 }
 
@@ -122,14 +123,26 @@ export const signOut = (stateDir: string): number => {
 };
 
 /**
- * Ask every device on the tailnet for a Jellyfin server on `port`, waiting at
- * most `timeoutMs`. Returns JSON, `[{"address":"http://ip:port","id":"…",
- * "name":"…"}]`, or '' when the tunnel is not running (or this build has no
- * tunnel). Blocks the calling thread until the search ends.
+ * Start asking every device on the tailnet for a Jellyfin server on `port`, in
+ * the background, for at most `timeoutMs`. Returns 0 when started, -1 when the
+ * tunnel is not running (or this build has no tunnel), -2 if a search is
+ * already running.
  */
-export const findServers = (port: number, timeoutMs: number): string => {
+export const startServerSearch = (port: number, timeoutMs: number): number => {
   try {
-    return nativeModule?.findServers(port, timeoutMs) ?? '';
+    return nativeModule?.startServerSearch(port, timeoutMs) ?? -1;
+  } catch {
+    return -1;
+  }
+};
+
+/**
+ * The last search's result as JSON, `[{"address":"http://ip:port","id":"…",
+ * "name":"…"}]`, or '' while it is still running (or none was started).
+ */
+export const serverSearchResult = (): string => {
+  try {
+    return nativeModule?.serverSearchResult() ?? '';
   } catch {
     return '';
   }

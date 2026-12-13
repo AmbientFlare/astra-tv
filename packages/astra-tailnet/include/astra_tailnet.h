@@ -31,14 +31,15 @@ int32_t astra_tailnet_set_target(const char* server);
 // not running.
 int32_t astra_tailnet_has_route(const char* host);
 
-// Ask every tailnet device for a Jellyfin server on `port`, all at once, for at
-// most timeout_ms. Writes JSON into buf: [{"address":"http://ip:port","id":"...",
-// "name":"..."}]. Returns its length, -1 when the tunnel is not running, -2 if
-// buf is too small.
-int32_t astra_tailnet_find_servers(uint16_t port,
-                                   uint32_t timeout_ms,
-                                   char* buf,
-                                   size_t len);
+// Start asking every tailnet device for a Jellyfin server on `port`, all at
+// once, for at most timeout_ms, in the background. Returns at once: 0 started,
+// -1 when the tunnel is not running, -2 if a search is already running.
+int32_t astra_tailnet_start_server_search(uint16_t port, uint32_t timeout_ms);
+
+// The last search's JSON: [{"address":"http://ip:port","id":"...","name":"..."}].
+// Returns its length once finished, 0 while still running (writes nothing),
+// -1 if no search was started, -2 if buf is too small.
+int32_t astra_tailnet_server_search_result(char* buf, size_t len);
 
 // Stop and delete the saved identity in state_dir, so the next start asks for
 // a new sign-in. Returns 0, or -1 if it could not be deleted.

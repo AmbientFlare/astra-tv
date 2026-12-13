@@ -15,7 +15,8 @@ a loopback port.
 | `status()` | JSON status: state, sign-in link, tailnet address, traffic counters |
 | `setTarget(server)` | Send new loopback connections to `ip:port` or `name:port` |
 | `hasRoute(host)` | Whether a tailnet device has a subnet route to an address, or has that name |
-| `findServers(port, timeoutMs)` | Ask every tailnet device for a Jellyfin server on `port`; JSON list of `{address, id, name}` |
+| `startServerSearch(port, timeoutMs)` | Start asking every tailnet device for a Jellyfin server on `port`, in the background; returns at once |
+| `serverSearchResult()` | The search's JSON list of `{address, id, name}`, or `''` while it is still running |
 | `signOut(stateDir)` | Stop and forget this TV's tailnet identity |
 | `stop()` | Leave the tailnet, keeping the identity |
 
@@ -27,7 +28,7 @@ The native code comes from a Rust crate that is kept privately and is not
 in this repository. It is built on
 [tailscale-rs](https://github.com/tailscale/tailscale-rs) (BSD-3-Clause) with
 a small local patch. Among other changes, the patch adds a query that lists
-every peer on the tailnet, which `findServers` uses. Licences for everything
+every peer on the tailnet, which the server search uses. Licences for everything
 linked into the module are in `THIRD_PARTY_LICENSES.md`.
 
 Maintainers rebuild with the private build script. It cross-builds the Rust

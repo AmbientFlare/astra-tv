@@ -409,11 +409,44 @@ export const signOutTailnet = async (): Promise<boolean> => {
 
 // Jellyfin's default HTTP port, where a search on the tailnet looks.
 const JELLYFIN_PORT = 8096;
+// How often a running search is checked, and how long past its own time
+// limit it is waited for.
+const SEARCH_POLL_MS = 250;
+const SEARCH_GRACE_MS = 1000;
+
+const parseFound = (raw: string): DiscoveredServer[] => {
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed)) {
+    return [];
+  }
+  return parsed.flatMap((item: unknown): DiscoveredServer[] => {
+    if (typeof item !== 'object' || item === null) {
+      return [];
+    }
+    const {address, id, name} = item as Record<string, unknown>;
+    if (typeof address !== 'string' || !address) {
+      return [];
+    }
+    if (typeof id !== 'string' || !id) {
+      return [];
+    }
+    return [
+      {
+        id,
+        name: typeof name === 'string' && name ? name : address,
+        address,
+        via: 'tailnet',
+      },
+    ];
+  });
+};
 
 /**
  * Jellyfin servers on the viewer's other tailnet devices, found by asking
- * each one on Jellyfin's default port. Empty when the tunnel is not running,
- * or if anything goes wrong.
+ * each one on Jellyfin's default port. The tunnel searches in the background
+ * and is checked every 250 ms, so the app stays responsive. Empty when the
+ * tunnel is not running, the search does not finish in time, or anything goes
+ * wrong.
  */
 export const findTailnetServers = async (
   timeoutMs = 4000,
@@ -422,34 +455,37 @@ export const findTailnetServers = async (
     return [];
   }
   try {
-    const raw = native.findServers(JELLYFIN_PORT, timeoutMs);
-    const parsed: unknown = raw ? JSON.parse(raw) : [];
-    if (!Array.isArray(parsed)) {
+    const started = native.startServerSearch(JELLYFIN_PORT, timeoutMs);
+    // -2: a search is already running; its result answers this call too.
+    if (started !== 0 && started !== -2) {
       return [];
     }
-    return parsed.flatMap((item: unknown): DiscoveredServer[] => {
-      if (typeof item !== 'object' || item === null) {
-        return [];
-      }
-      const {address, id, name} = item as Record<string, unknown>;
-      if (typeof address !== 'string' || !address) {
-        return [];
-      }
-      if (typeof id !== 'string' || !id) {
-        return [];
-      }
-      return [
-        {
-          id,
-          name: typeof name === 'string' && name ? name : address,
-          address,
-          via: 'tailnet',
-        },
-      ];
-    });
   } catch {
     return [];
   }
+  const polls = Math.ceil((timeoutMs + SEARCH_GRACE_MS) / SEARCH_POLL_MS);
+  return new Promise((resolve) => {
+    let tries = 0;
+    const poll = () => {
+      tries += 1;
+      try {
+        const raw = native.serverSearchResult();
+        if (raw) {
+          resolve(parseFound(raw));
+          return;
+        }
+      } catch {
+        resolve([]);
+        return;
+      }
+      if (tries >= polls) {
+        resolve([]);
+        return;
+      }
+      setTimeout(poll, SEARCH_POLL_MS);
+    };
+    setTimeout(poll, SEARCH_POLL_MS);
+  });
 };
 
 /**
