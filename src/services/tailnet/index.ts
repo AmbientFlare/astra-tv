@@ -1,6 +1,7 @@
 import AsyncStorage from '@amazon-devices/react-native-async-storage__async-storage';
 import * as native from '@astra/tailnet';
 import type {TailnetStatus} from '@astra/tailnet';
+import type {DiscoveredServer} from '../jellyfin/types';
 
 export type {TailnetStatus};
 
@@ -404,4 +405,67 @@ export const signOutTailnet = async (): Promise<boolean> => {
     startNative();
   }
   return ok;
+};
+
+// Jellyfin's default HTTP port, where a search on the tailnet looks.
+const JELLYFIN_PORT = 8096;
+
+/**
+ * Jellyfin servers on the viewer's other tailnet devices, found by asking
+ * each one on Jellyfin's default port. Empty when the tunnel is not running,
+ * or if anything goes wrong.
+ */
+export const findTailnetServers = async (
+  timeoutMs = 4000,
+): Promise<DiscoveredServer[]> => {
+  if (native.status()?.state !== 2) {
+    return [];
+  }
+  try {
+    const raw = native.findServers(JELLYFIN_PORT, timeoutMs);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    return parsed.flatMap((item: unknown): DiscoveredServer[] => {
+      if (typeof item !== 'object' || item === null) {
+        return [];
+      }
+      const {address, id, name} = item as Record<string, unknown>;
+      if (typeof address !== 'string' || !address) {
+        return [];
+      }
+      if (typeof id !== 'string' || !id) {
+        return [];
+      }
+      return [
+        {
+          id,
+          name: typeof name === 'string' && name ? name : address,
+          address,
+          via: 'tailnet',
+        },
+      ];
+    });
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * One list of found servers: local ones first, then tailnet ones. A server
+ * found both ways (same id) is listed once, by its local address.
+ */
+export const mergeDiscovered = (
+  lan: DiscoveredServer[],
+  tailnet: DiscoveredServer[],
+): DiscoveredServer[] => {
+  const seen = new Set<string>();
+  return [...lan, ...tailnet].filter((server) => {
+    if (seen.has(server.id)) {
+      return false;
+    }
+    seen.add(server.id);
+    return true;
+  });
 };

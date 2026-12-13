@@ -13,6 +13,7 @@ interface AstraTailnetModule extends KeplerTurboModule {
   setTarget: (server: string) => number;
   hasRoute: (host: string) => number;
   signOut: (stateDir: string) => number;
+  findServers: (port: number, timeoutMs: number) => string;
   stop: () => boolean;
 }
 
@@ -117,5 +118,19 @@ export const signOut = (stateDir: string): number => {
     return nativeModule?.signOut(stateDir) ?? -1;
   } catch {
     return -1;
+  }
+};
+
+/**
+ * Ask every device on the tailnet for a Jellyfin server on `port`, waiting at
+ * most `timeoutMs`. Returns JSON, `[{"address":"http://ip:port","id":"…",
+ * "name":"…"}]`, or '' when the tunnel is not running (or this build has no
+ * tunnel). Blocks the calling thread until the search ends.
+ */
+export const findServers = (port: number, timeoutMs: number): string => {
+  try {
+    return nativeModule?.findServers(port, timeoutMs) ?? '';
+  } catch {
+    return '';
   }
 };

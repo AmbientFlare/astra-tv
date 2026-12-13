@@ -333,6 +333,8 @@ export interface DiscoveredServer {
   id: string;
   name: string;
   address: string;
+  /** Found on the local network, or on a device on the viewer's tailnet. */
+  via?: 'lan' | 'tailnet';
 }
 
 export interface DiscoveryOptions {
