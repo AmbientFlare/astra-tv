@@ -579,16 +579,18 @@ void AstraOnboardingViewManager::drawPage(OnboardingViewState& s,
   if (!L.hero && !L.data.step.empty())
     star(c, painter_, {(kLeft + 7) * k, 48 * k}, 8 * k, ring);
   if (L.hero) {
-    if (L.page == "done") {
-      // A tick that grows in as the page arrives.
-      float const t = s.layers[s.current].get() == &L ? s.pageT : 1;
-      float const grow = 1 - (1 - t) * (1 - t);
-      painter_.fillCircle(c, {480 * k, 170 * k}, 34 * k * grow, accent);
-      if (grow > .5f)
-        painter_.icon(c, "check", {480 * k, 170 * k}, 36 * k * grow,
-                      p.get("textOnAccent"));
-    } else {
-      star(c, painter_, {480 * k, 150 * k}, 40 * k, ring);
+    // The done page's tick grows in as the page arrives. It is drawn at one
+    // size under a canvas scale, so the painter caches a single path rather
+    // than one per frame of the animation.
+    float const t = s.layers[s.current].get() == &L ? s.pageT : 1;
+    float const grow = 1 - (1 - t) * (1 - t);
+    painter_.fillCircle(c, {480 * k, 170 * k}, 34 * k * grow, accent);
+    if (grow > .5f) {
+      c->save();
+      c->translate(Point{480 * k, 170 * k});
+      c->scale(k * grow, k * grow);
+      painter_.icon(c, "check", {0, 0}, 36, p.get("textOnAccent"));
+      c->restore();
     }
   }
 
