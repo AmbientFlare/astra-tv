@@ -53,7 +53,6 @@ export const fr: Messages = {
   'settings.statusUnknown': 'État : {value}',
   'common.back': 'Retour',
   'common.cancel': 'Annuler',
-  'setup.headerSubtitle': 'Connectez votre serveur multimédia',
   'setup.discoveryFailed': 'La recherche de serveurs a échoué.',
   'setup.unreachable': 'Impossible de joindre le serveur.',
   'setup.signInFailed': 'Impossible de se connecter.',
@@ -61,17 +60,9 @@ export const fr: Messages = {
   'setup.quickConnectExpired':
     'Quick Connect a expiré ou a perdu le contact avec le serveur.',
   'setup.quickConnectFailed': 'La connexion Quick Connect a échoué.',
-  'setup.serverTypeTitle': 'À quoi vous connectez-vous ?',
-  'setup.serverTypeSubtitle':
-    'Choisissez le serveur multimédia auquel Astra doit se connecter.',
-  'setup.embyComingSoonLabel': 'Emby, bientôt disponible',
-  'setup.comingSoon': 'Bientôt',
-  'setup.pressSelect': 'Appuyez sur Sélectionner',
   'setup.findServerTitle': 'Trouver votre serveur',
   'setup.scanningForServers': 'Recherche de serveurs...',
-  'setup.foundOnNetwork': 'Trouvés sur votre réseau',
   'setup.noServersFound': 'Aucun serveur local trouvé.',
-  'setup.scanning': 'Recherche',
   'setup.scanAgain': 'Relancer la recherche',
   'setup.serverAddress': 'Adresse du serveur',
   'setup.serverUrl': 'URL du serveur',
@@ -97,15 +88,12 @@ export const fr: Messages = {
   'setup.codeStep2':
     '2. Ouvrez le menu utilisateur et choisissez Quick Connect.',
   'setup.codeStep3': '3. Saisissez ce code et validez la connexion.',
-  'setup.yourCode': 'Votre code',
   'setup.signingInEllipsis': 'Connexion...',
   'setup.waitingApproval': 'En attente de validation...',
   'setup.signIn': 'Se connecter',
   'setup.signingIn': 'Connexion',
   'setup.enterAccountOn': 'Saisissez votre compte sur {name}.',
-  'setup.theServer': 'le serveur',
   'setup.username': 'Nom d’utilisateur',
-  'setup.usernamePlaceholder': 'Nom d’utilisateur du serveur',
   'setup.password': 'Mot de passe',
   'errors.enterServerAddress': 'Saisissez une adresse de serveur.',
   'errors.transcodeNotPermitted':
@@ -219,29 +207,18 @@ export const fr: Messages = {
     'Toujours pas de connexion. Réessayez dans un instant.',
   'connection.checking': 'Vérification…',
   'capabilities.hardwareLabel': 'Oui, il a une carte graphique',
-  'capabilities.hardwareDetail':
-    'Un GPU dédié se charge de la conversion. Meilleurs résultats en 4K et HDR.',
   'capabilities.cpuLabel': 'Non, processeur uniquement',
-  'capabilities.cpuDetail':
-    'Gère la plupart des vidéos 1080p. Astra ne lui demandera pas de convertir la 4K HDR, mais réessaiera de temps en temps au cas où il en serait capable.',
   'capabilities.unknownLabel': 'Je ne sais pas',
-  'capabilities.unknownDetail':
-    'Aucun problème, même pour le serveur de quelqu’un d’autre. Astra le découvre lors de vos premières lectures et s’en souvient.',
   'capabilities.surroundLabel': 'Son surround',
   'capabilities.surroundDetail':
     '5.1 ou plus, via un ampli ou une barre de son. Astra demande jusqu’à six canaux.',
   'capabilities.stereoLabel': 'Stéréo',
   'capabilities.stereoDetail':
     'Haut-parleurs de la TV ou système deux canaux. Les pistes surround sont mixées en stéréo.',
-  'capabilities.videoTitle': 'Votre serveur peut-il convertir la vidéo ?',
-  'capabilities.videoBody':
-    'Certaines vidéos doivent être converties avant que cet appareil puisse les lire. La façon dont {name} s’en charge détermine ce qu’Astra lui demande.',
   'capabilities.audioTitle': 'Comment votre son est-il installé ?',
   'capabilities.audioBody':
     'Cela détermine combien de canaux audio Astra demande.',
   'capabilities.stepOf': 'Étape {step} sur {total}',
-  'capabilities.footnote':
-    'Vous pourrez modifier ces choix dans les Paramètres ; ils sont enregistrés séparément pour chaque serveur.',
   'settings.unlimited': 'Illimité',
   'settings.capabilityUnable':
     'Astra a demandé à ce serveur de réencoder un titre exigeant et rien n’en est sorti, il a donc cessé de le demander. Choisissez une réponse ici pour qu’il réessaie.',
@@ -472,9 +449,6 @@ export const fr: Messages = {
     "Les serveurs de votre tailnet ne fonctionnent plus tant que ce téléviseur ne s'est pas reconnecté. Vous pouvez supprimer l'ancien appareil {name} dans la console d'administration Tailscale.",
   'setup.tailscaleButton': 'Se connecter avec Tailscale',
   'setup.tailscaleTitle': 'Se connecter avec Tailscale',
-  'setup.tailscaleSubtitle':
-    "Pour un serveur que vous joignez par Tailscale. Connectez ce téléviseur à votre tailnet, puis saisissez l'adresse ou le nom Tailscale du serveur.",
-  'setup.tailscaleContinue': 'Continuer',
   'settings.about': 'À propos',
   'about.build': 'Build : {build}',
   'about.buildDate': 'Date du build : {date}',
