@@ -21,7 +21,7 @@
 - Text entry uses `TVTextInput` (system keyboard). No pop-up dialogs anywhere in the flow.
 - The Tailnet Rust source stays in `~/projects/astra-tailnet` (never in the public repo). Rebuild with `~/projects/astra-tailnet/build-module.sh`; `check-drift.sh` must exit 0 afterwards.
 - A failed storage read is never treated as a fresh install (existing bootstrap rule in `src/navigation/index.tsx`).
-- Splash ships as 1920×1080: JPEG ~460 KB for the native view, PNG frame for the system splash zip. Source: `the owner-supplied 4K image` (3840×2160; owner's `owner-supplied image`).
+- Splash ships as 1920×1080: JPEG ~460 KB for the native view, PNG frame for the system splash zip. Source: an owner-supplied image, 3840×2160.
 
 ## Review Focus
 
@@ -224,6 +224,6 @@
 - [ ] **Step 1:** `npx jest` (all suites) and `npx tsc --noEmit` — PASS; record counts.
 - [ ] **Step 2:** Lint the changed files with the React Native plugin directory as in `docs/IMPLEMENTATION_STATUS.md`; no new errors.
 - [ ] **Step 3:** Native library build, then the Release app build (Global Constraints); confirm the package contains `assets/raw/SplashScreenImages.zip` and `splash_1080.jpg`, and all view names match the factory.
-- [ ] **Step 4:** Optional quick install on the Fire TV test stick (`vega device install-app -p build/armv7-release/astra_armv7.vpkg -d <device>`) to see the splash and first pages render; restore the stick to the previous build only if the owner asks.
+- [ ] **Step 4:** Optional quick install on a Fire TV test stick (`vega device install-app -p build/armv7-release/astra_armv7.vpkg -d <device>`) to see the splash and first pages render; restore the stick to the previous build only if the owner asks.
 - [ ] **Step 5:** Add an "Astra 2.0 onboarding" section to `docs/IMPLEMENTATION_STATUS.md` (what changed, checks run, what's left for stabilization).
 - [ ] **Step 6:** Push `feat/onboarding-v2` and open a PR into `integration/2.0` titled "Astra 2.0 onboarding", body summarising the flow, upgrade behaviour, the Tailnet module change, and checks run.

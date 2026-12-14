@@ -285,7 +285,7 @@ accent choices later. Settings itself isn't switched over in this PR.
   tailnet peer merging, and answers writing to the right stores.
 - TypeScript, existing test suite, native ARMv7 library build, Release
   package build, view names matching the factory.
-- A quick install on the Fire TV test stick to confirm it launches and the splash
+- A quick install on a Fire TV test stick to confirm it launches and the splash
   and first pages render is welcome but not required; full device testing is
   stabilization.
 
@@ -299,6 +299,5 @@ accent choices later. Settings itself isn't switched over in this PR.
 - Which tailscale-rs call lists peers and its export shape.
 - Removing the old Setup, LanguagePicker and ServerCapabilities screens (all
   their routes move to the native pages in this PR).
-- The splash source image is copied into the repo from the owner's file
-  (`owner-supplied image`); a
-  copy is in the session scratchpad as `splash-v3.png`.
+- The splash source image is copied into the repo from an owner-supplied
+  image.

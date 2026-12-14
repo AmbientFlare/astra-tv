@@ -32,9 +32,11 @@ and the three `reportPlayback*` functions, plus `streamInfo.url`,
 indices. Shaka and the w3cmedia layer are transport-agnostic.
 
 `ServerType = 'jellyfin' | 'emby'` **already exists** at
-`src/services/storage/index.ts:3` and is persisted on `ServerProfile`. The setup
-wizard already asks for it on step one. Nothing branches on it today except
-Quick Connect gating at `src/screens/SetupScreen/index.tsx:144`.
+`src/services/storage/index.ts:3` and is persisted on `ServerProfile`. The old
+setup wizard asked for it on step one and gated Quick Connect on it; its
+replacement, `src/screens/Onboarding`, saves every profile as `'jellyfin'`
+(`effects.ts`, `saveProfile`) and checks Quick Connect on the server itself
+(`connectServer`). Nothing branches on it today.
 
 ### Known coupling leaks (documented, not blocking for Emby)
 
@@ -227,10 +229,11 @@ the estimate is irrelevant because the feature changes shape or dies.
    `label`.
 
 3. ~~The setup wizard already offers "emby" and speaks Jellyfin dialect to it.~~
-   **Not a bug — corrected 2026-07-27.** Emby is rendered `disabled` with a
-   "coming soon" label (`src/screens/SetupScreen/index.tsx`, `isComingSoon`),
-   and `test/App.spec.tsx:247` asserts it stays disabled. No user can select it,
-   so no broken profiles exist and no migration is needed.
+   **Not a bug — corrected 2026-07-27.** Emby was rendered `disabled` with a
+   "coming soon" label in the old setup wizard. Its replacement,
+   `src/screens/Onboarding`, has no server-type choice and saves every profile
+   as `serverType: 'jellyfin'` (`effects.ts`, `saveProfile`). No user can
+   select Emby, so no broken profiles exist and no migration is needed.
 
    Implication for the work: shipping Emby is partly a matter of flipping
    `isComingSoon` off — but do not flip it until the Premiere transcoding
