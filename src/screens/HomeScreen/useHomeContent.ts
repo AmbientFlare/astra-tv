@@ -70,8 +70,9 @@ export const useHomeContent = (
   const scope = useMemo(() => {
     // The combined and generated rows also skip the libraries left out of
     // Home's rows; Continue watching and Favorites do not.
-    const rowHidden = [...new Set([...rowHiddenIds, ...hiddenIds])];
+    const rowHidden = [...new Set([...hiddenIds, ...rowHiddenIds])];
     return {
+      rowHidden,
       all: scopeParentIds(libraries, hiddenIds),
       movies: scopeParentIds(libraries, rowHidden, ['movies', '']),
       shows: scopeParentIds(libraries, rowHidden, ['tvshows', '']),
@@ -96,10 +97,11 @@ export const useHomeContent = (
     scope.music,
     hasMusic,
   ]);
-  // The hero waits for the library list: it picks only from visible movie
-  // and show libraries.
+  // The hero follows both library visibility controls. Including both sets
+  // in the key also discards a cached selection when either setting changes.
+  const heroHiddenIds = scope.rowHidden;
   const heroKey = JSON.stringify(
-    heroLibraries(libraries, hiddenIds).map(({id}) => id),
+    heroLibraries(libraries, heroHiddenIds).map(({id}) => id),
   );
   const [revision, setRevision] = useState(0);
   const [hero, setHero] = useState<HeroEntry | undefined>(() => {
@@ -112,7 +114,7 @@ export const useHomeContent = (
     }
     let active = true;
     const entry = heroEntry(profile, heroKey, () =>
-      loadHeroCandidates(profile, libraries, hiddenIds),
+      loadHeroCandidates(profile, libraries, heroHiddenIds),
     );
     if (entry.items) {
       setHero(entry);
@@ -126,7 +128,7 @@ export const useHomeContent = (
     return () => {
       active = false;
     };
-    // heroKey covers the libraries and hidden ids the hero picks from.
+    // heroKey covers both exclusion sets and the libraries the hero picks from.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile, heroKey, librariesReady, revision]);
   const heroShown =

@@ -107,10 +107,39 @@ describe('rowHiddenIds', () => {
     ).toEqual(['L1', 'L2', 'L3', 'L4']);
   });
 
-  it('leaves hero candidates to the rail-hidden ids only', async () => {
+  it('excludes Home-hidden and rail-hidden libraries from hero candidates', async () => {
     const {result} = run(['L1', 'L2'], ['L3']);
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(loadHeroCandidates).toHaveBeenCalledWith(profile, libraries, ['L3']);
+    expect(loadHeroCandidates).toHaveBeenCalledWith(profile, libraries, [
+      'L3',
+      'L1',
+      'L2',
+    ]);
+  });
+
+  it('reloads hero candidates when the Home library exclusions change', async () => {
+    const {result, rerender} = renderHook(
+      ({hidden}: {hidden: string[]}) =>
+        useHomeContent(
+          profile,
+          settings,
+          libraries,
+          false,
+          'en',
+          [],
+          true,
+          hidden,
+        ),
+      {initialProps: {hidden: []}},
+    );
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(loadHeroCandidates).toHaveBeenCalledTimes(1);
+
+    rerender({hidden: ['L1']});
+    await waitFor(() => expect(loadHeroCandidates).toHaveBeenCalledTimes(2));
+    expect(loadHeroCandidates).toHaveBeenLastCalledWith(profile, libraries, [
+      'L1',
+    ]);
   });
 });
 
