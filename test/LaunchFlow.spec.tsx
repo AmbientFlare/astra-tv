@@ -58,13 +58,14 @@ jest.mock('../src/screens/Onboarding', () => {
 });
 
 // Home reports itself ready when the test says so.
-const mockHome: {props: any} = {props: null};
+const mockHome: {props: any; servers: string[]} = {props: null, servers: []};
 jest.mock('../src/screens/HomeScreen', () => {
   const MockReact = require('react');
   const {View} = require('react-native');
   return {
     HomeScreen: (props: any) => {
       mockHome.props = props;
+      mockHome.servers.push(props.serverProfile?.id);
       return MockReact.createElement(View, {testID: 'home-screen'});
     },
   };
@@ -194,6 +195,7 @@ beforeEach(async () => {
   mockOnboarding.props = null;
   mockOnboarding.mounts = 0;
   mockHome.props = null;
+  mockHome.servers = [];
   mockLibrary.props = null;
   jest.mocked(getLibraries).mockResolvedValue([]);
   backHandlers = [];
@@ -525,6 +527,36 @@ describe('adding a server', () => {
     await act(async () => mockOnboarding.props.onFinished());
     await waitFor(() => expect(screen.getByTestId('home-screen')).toBeTruthy());
     expect(mockHome.props.serverProfile.id).toBe('cabin');
+  });
+
+  it('never shows Home for a newly picked server before its questions', async () => {
+    const current = profile('den', 9);
+    await seed({profiles: [current], onboarded: true});
+    const screen = render(<RootNavigator />);
+    await waitFor(() => expect(screen.getByTestId('home-screen')).toBeTruthy());
+    const rail = screen
+      .getAllByTestId('native-host')
+      .find(({props}) => typeof props.items === 'string')!;
+    fireEvent(rail, 'onSelect', {nativeEvent: {id: 'settings'}});
+    await waitFor(() =>
+      expect(screen.getByTestId('settings-screen')).toBeTruthy(),
+    );
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('mock-add-server'));
+    });
+    await waitFor(() => expect(mockOnboarding.props?.flow).toBe('pickServer'));
+
+    // A server nobody answered for: its questions come before its Home.
+    const added = profile('nas', 50);
+    await upsertServerProfile(added);
+    await act(async () => mockOnboarding.props.onConnected(added));
+    await act(async () => mockOnboarding.props.onFinished());
+    await waitFor(() =>
+      expect(mockOnboarding.props?.flow).toBe('serverQuestions'),
+    );
+    expect(mockOnboarding.props.profile.id).toBe('nas');
+    await pass(50);
+    expect(mockHome.servers).not.toContain('nas');
   });
 });
 

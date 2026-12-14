@@ -800,6 +800,13 @@ export const RootNavigator = () => {
   const serverId = serverProfile
     ? serverCapabilityKey(serverProfile.serverUrl)
     : '';
+  // Another server's answers never stand in for this one's while they load:
+  // Home would show before a server that is not set up asks its questions.
+  const [capabilitiesFor, setCapabilitiesFor] = useState(serverId);
+  if (capabilitiesFor !== serverId) {
+    setCapabilitiesFor(serverId);
+    setCapabilities(null);
+  }
 
   useEffect(() => {
     let mounted = true;
@@ -1294,6 +1301,12 @@ export const RootNavigator = () => {
   }
 
   if (current.route === 'home') {
+    if (serverId && capabilities === null) {
+      // This server's record decides whether Home or its questions show.
+      return withExitPrompt(
+        <View style={styles.loading} testID="navigation-loading" />,
+      );
+    }
     if (startupLibrary) {
       return withExitPrompt(
         <View style={styles.loading} testID="navigation-startup-library">
