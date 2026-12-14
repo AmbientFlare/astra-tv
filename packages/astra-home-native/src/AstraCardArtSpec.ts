@@ -3,7 +3,25 @@
 // kepler/card/AstraCardArtViewManager.cpp.
 // @ts-ignore: the helper ships without a typed module path
 import register from '@amazon-devices/react-native-kepler/Libraries/Utilities/registerGeneratedViewConfig';
-import type {HostComponent, ViewProps} from 'react-native';
+import type {
+  HostComponent,
+  NativeSyntheticEvent,
+  ViewProps,
+} from 'react-native';
+
+export interface AstraCardMetrics {
+  loadAttempts: number;
+  loadSuccesses: number;
+  loadFailures: number;
+  staleCallbacks: number;
+  cancelAttempts: number;
+  activeCards: number;
+  parkedCards: number;
+  focusChanges: number;
+  mounts: number;
+  unmounts: number;
+  evictions: number;
+}
 
 export interface AstraCardArtNativeProps extends ViewProps {
   imageUrl?: string;
@@ -22,6 +40,8 @@ export interface AstraCardArtNativeProps extends ViewProps {
   fillUrl?: string;
   /** Darkens the art, for the sliver beside the selection. */
   dim?: boolean;
+  diagnosticsEnabled?: boolean;
+  onCardMetrics?: (event: NativeSyntheticEvent<AstraCardMetrics>) => void;
 }
 
 const NAME = 'AstraCardArt';
@@ -29,6 +49,7 @@ const NAME = 'AstraCardArt';
 register(NAME, {
   uiViewClassName: NAME,
   bubblingEventTypes: {},
+  directEventTypes: {topCardMetrics: {registrationName: 'onCardMetrics'}},
   validAttributes: {
     imageUrl: true,
     dpWidth: true,
@@ -42,6 +63,7 @@ register(NAME, {
     fit: true,
     fillUrl: true,
     dim: true,
+    diagnosticsEnabled: true,
   },
 });
 

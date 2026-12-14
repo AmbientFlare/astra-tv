@@ -25,6 +25,8 @@
     "shaka.load.error",
     "shaka.variants",
     "http.failure",
+    "card.summary",
+    "handoff.start",
     "handoff.navigate",
     "handoff.released",
     "stream.prefetched",
@@ -38,7 +40,19 @@
     "decoder.ready"
   ],
   "numbers": [
+    "loadAttempts",
+    "loadSuccesses",
+    "loadFailures",
+    "staleCallbacks",
+    "cancelAttempts",
+    "activeCards",
+    "parkedCards",
+    "focusChanges",
+    "mounts",
+    "unmounts",
+    "evictions",
     "elapsedMs",
+
     "status",
     "attempt",
     "result",

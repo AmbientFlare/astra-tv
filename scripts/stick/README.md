@@ -247,3 +247,16 @@ fifths. Counts include events, so error signals may describe the same failure.
 A median increase over 15% with five samples on each side is a review prompt.
 Growth thresholds are 8 MiB for PSS, private dirty or JS external memory and
 two threads. These checks cannot establish a leak or statistical significance.
+
+In an isolated instrumented build, Home cards opt into a native manager
+snapshot at most once every two seconds during image activity or eviction.
+The analyzer retains the last snapshot for the latest app process. Mount
+and unmount counts describe reactivation and parking. Active and parked
+counts are gauges. A cancellation attempt includes releasing a completed
+request handle. An eviction removes a parked view from the manager. None
+of these counters measures texture bytes or proves GPU memory was freed.
+The snapshot can lag the last interaction when activity stops.
+
+The handoff_start_to_playing_ms measurement begins before the previous
+decoder is released. The older handoff_to_playing_ms measurement starts
+at navigation. Waiting events can occur during startup and seeking.

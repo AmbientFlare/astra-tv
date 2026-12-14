@@ -46,6 +46,34 @@ class AnalysisTest(unittest.TestCase):
         self.assertEqual(report['metrics']['mount_to_home_ms']['median'],800)
         self.assertEqual(report['metrics']['startup_to_playing_ms']['n'],1)
 
+    def test_handoff_start_and_navigate_have_separate_timings(self):
+        report = self.report([{'ts':n,'ev':ev} for n,ev in [
+            (100,'handoff.start'), (120,'handoff.navigate'),
+            (130,'session.start'), (190,'playback.playing')]])
+        self.assertEqual(report['metrics']['handoff_start_to_playing_ms']['median'],90)
+        self.assertEqual(report['metrics']['handoff_to_playing_ms']['median'],70)
+
+    def test_card_summary_keeps_final_cumulative_snapshot_per_app_start(self):
+        fields = ('loadAttempts', 'loadSuccesses', 'loadFailures', 'staleCallbacks',
+                  'cancelAttempts', 'activeCards', 'parkedCards', 'focusChanges',
+                  'mounts', 'unmounts', 'evictions')
+        first = {key: 100 for key in fields}
+        final = {key: 2 for key in fields}
+        report = self.report([
+            {'ts': 1, 'ev': 'app.start'},
+            {'ts': 2, 'ev': 'card.summary', 'd': first},
+            {'ts': 3, 'ev': 'app.start'},
+            {'ts': 4, 'ev': 'card.summary', 'd': final},
+            {'ts': 5, 'ev': 'playback.waiting'},
+            {'ts': 6, 'ev': 'playback.stalled'},
+        ])
+        restarted = self.report([{'ts': 1, 'ev': 'card.summary', 'd': first},
+                                 {'ts': 2, 'ev': 'app.start'}])
+        self.assertNotIn('card_summary', restarted)
+        self.assertEqual(report['card_summary'], final)
+        self.assertEqual(report['counts']['playback.waiting'], 1)
+        self.assertEqual(report['counts']['playback.stalled'], 1)
+
     def test_capture_bounds(self):
         s = analyze.Series()
         for i in range(analyze.CAPACITY+200):
