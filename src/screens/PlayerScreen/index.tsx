@@ -1872,6 +1872,7 @@ export const PlayerScreen = ({
       preferredMaxBitrate,
       serverKey,
       serverUrl,
+      storedVideoTranscode,
       transcodeProbeArmed,
       userId,
     ],
