@@ -253,13 +253,14 @@ export const useLibraryItems = ({
         // the library shrank and the remembered tail is gone with it.
         const results =
           keepsRememberedTail && page.items.length === limit
-            ? page.items.concat(
-                remembered
-                  .slice(page.items.length)
-                  .filter(
-                    (item) => !page.items.some((fresh) => fresh.id === item.id),
-                  ),
-              )
+            ? (() => {
+                const freshIds = new Set(page.items.map((item) => item.id));
+                return page.items.concat(
+                  remembered
+                    .slice(page.items.length)
+                    .filter((item) => !freshIds.has(item.id)),
+                );
+              })()
             : page.items;
 
         if (mounted && generation === loadGenerationRef.current) {

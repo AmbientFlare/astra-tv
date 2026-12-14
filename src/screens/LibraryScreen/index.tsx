@@ -67,7 +67,13 @@ export const LibraryScreen = ({
     view,
     setView,
     applied,
-  } = useLibraryQueryState({libraryId, scope, initialSort, initialFilters});
+  } = useLibraryQueryState({
+    libraryId,
+    scope,
+    initialSort,
+    initialFilters,
+    serverProfile,
+  });
 
   const search = useLibrarySearch(restored?.searchTerm ?? '');
   const searchTerm = search.term;

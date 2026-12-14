@@ -1,8 +1,15 @@
 import {useEffect} from 'react';
 import type {JellyfinMediaItem, JellyfinSortBy} from '../../services/jellyfin';
+import type {ServerProfile} from '../../services/storage';
 import {onMemoryTrim} from '../../services/memoryTrim';
 import {DETAIL_PREFETCH_RADIUS} from './useLibraryDetails';
-import type {LibraryFilters, LibraryView, ScopeCursors} from './libraryQuery';
+import {
+  sessionKey,
+  type LibraryFilters,
+  type LibraryScope,
+  type LibraryView,
+  type ScopeCursors,
+} from './libraryQuery';
 
 /**
  * What a library grid looked like when it was last left. The navigation stack
@@ -36,6 +43,19 @@ export interface LibrarySession {
 
 /** Keyed by library id. A handful of libraries at most. */
 export const librarySessions = new Map<string, LibrarySession>();
+
+/** Profile scoped key; access tokens are deliberately never retained here. */
+export const profileSessionKey = (
+  profile: Pick<ServerProfile, 'id' | 'serverUrl' | 'userId'>,
+  libraryId?: string,
+  scope?: LibraryScope,
+): string =>
+  JSON.stringify([
+    profile.id,
+    profile.serverUrl,
+    profile.userId,
+    sessionKey(libraryId, scope),
+  ]);
 
 /** Enough for every library on a server, and a bound in case it is not. */
 export const LIBRARY_SESSION_LIMIT = 12;
