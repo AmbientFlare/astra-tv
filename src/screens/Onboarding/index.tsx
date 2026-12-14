@@ -165,7 +165,12 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
       stopPage.current?.();
       stopPage.current = null;
       busy.current = false;
-      setDirection(next.history.length >= prev.history.length ? 1 : -1);
+      // Back pops to the last page left; anything else slides forward (a
+      // finished sign-in shortens the history while moving on).
+      const backward =
+        next.history.length < prev.history.length &&
+        prev.history[prev.history.length - 1] === next.page;
+      setDirection(backward ? -1 : 1);
       patchExtra({busy: undefined, error: undefined, searching: false});
       if (!WARNING_PAGES.includes(next.page)) patchExtra({warning: undefined});
       if (next.page !== 'tailscaleSignIn') connectAfterJoin.current = null;

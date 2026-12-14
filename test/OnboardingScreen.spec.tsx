@@ -782,6 +782,38 @@ describe('OnboardingScreen', () => {
     expect(props(screen).page).toBe('signInMethod');
   });
 
+  it('goes back past a finished sign-in from the first question', async () => {
+    jest.useFakeTimers();
+    jest
+      .mocked(initiateQuickConnect)
+      .mockResolvedValue({code: '123456', secret: 'secret-4'});
+    jest.mocked(pollQuickConnect).mockResolvedValue(true);
+    jest.mocked(authenticateWithQuickConnect).mockResolvedValue({
+      accessToken: 'token-q',
+      userId: 'user-1',
+      username: 'viewer',
+    } as never);
+    const {screen} = renderFlow('pickServer');
+    await onPage(screen, 'server');
+    await waitFor(() => expect(records(screen)[1][1]).toBe('Den Server'));
+    await press(screen, 'select');
+    await onPage(screen, 'signInMethod');
+    await press(screen, 'select');
+    await onPage(screen, 'quickConnect');
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(3000);
+    });
+    await onPage(screen, 'videoCard');
+    expect(props(screen).direction).toBe(1);
+    await back();
+    // The sign-in choice, not the finished Quick Connect page with a new code.
+    await onPage(screen, 'signInMethod');
+    expect(props(screen).direction).toBe(-1);
+    expect(initiateQuickConnect).toHaveBeenCalledTimes(1);
+    await back();
+    await onPage(screen, 'server');
+  });
+
   it('asks to exit on Back from the first page', async () => {
     const {screen, onExit} = renderFlow('pickServer');
     await onPage(screen, 'server');

@@ -64,6 +64,13 @@ export interface OnboardingResult {
 }
 
 const ROW_PAGES: OnboardingPage[] = ['subtitleLook', 'watching'];
+// Pages of a sign-in that is over once it succeeds: Back skips them.
+const SIGN_IN_PAGES: OnboardingPage[] = [
+  'tailscaleSignIn',
+  'address',
+  'quickConnect',
+  'password',
+];
 const SERVER_QUESTION_PAGES: OnboardingPage[] = [
   'videoCard',
   'sound',
@@ -177,7 +184,14 @@ export const advance = (
   ) {
     return {state: s, effect: {kind: 'finish'}};
   }
-  return enter(s, next);
+  const result = enter(s, next);
+  if (from !== 'password') return result;
+  // Signed in: Back from the first question returns to the sign-in choice
+  // (or the server page), never to a finished sign-in that would start again.
+  const history = result.state.history.filter(
+    (p) => !SIGN_IN_PAGES.includes(p),
+  );
+  return {...result, state: {...result.state, history}};
 };
 
 const wrap = (n: number, len: number) => (len <= 0 ? 0 : (n + len) % len);

@@ -213,6 +213,32 @@ describe('dispatchOnboardingKey', () => {
     });
   });
 
+  it('drops the sign-in pages from history once signed in', () => {
+    const s = {
+      ...start('fresh'),
+      page: 'password' as const,
+      history: [
+        'language' as const,
+        'tailscale' as const,
+        'tailscaleSignIn' as const,
+        'server' as const,
+        'address' as const,
+        'signInMethod' as const,
+      ],
+    };
+    const r = advance(s);
+    expect(r.state.page).toBe('videoCard');
+    expect(r.state.history).toEqual([
+      'language',
+      'tailscale',
+      'server',
+      'signInMethod',
+    ]);
+    expect(dispatchOnboardingKey(r.state, 'back').state.page).toBe(
+      'signInMethod',
+    );
+  });
+
   it('detours to Tailscale sign-in from any flow and Back returns', () => {
     const s = {
       ...start('pickServer'),
