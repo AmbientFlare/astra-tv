@@ -35,6 +35,7 @@ interface HomeCardProps {
   imageScale?: number;
   /** Text size of the title and subtitle, where a screen needs them larger. */
   captionSize?: number;
+  captionGap?: number;
   shape: CardShape;
   accent: string;
   progress?: number;
@@ -58,6 +59,7 @@ export const HomeCard = React.memo(function HomeCardView({
   imageUrl,
   imageScale = 1,
   captionSize,
+  captionGap,
   shape,
   accent,
   progress,
@@ -119,7 +121,11 @@ export const HomeCard = React.memo(function HomeCardView({
       />
       <Text
         numberOfLines={1}
-        style={[styles.title, captionSize ? {fontSize: captionSize} : null]}>
+        style={[
+          styles.title,
+          captionSize ? {fontSize: captionSize} : null,
+          captionGap !== undefined ? {marginTop: captionGap} : null,
+        ]}>
         {title}
       </Text>
       {subtitle ? (

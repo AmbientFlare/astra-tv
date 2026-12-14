@@ -91,6 +91,22 @@ describe('library grid redraws', () => {
     mockCardBuilds = 0;
   });
 
+  it('reserves room for the expanded native poster and its outline', () => {
+    render(
+      <Grid
+        focusedIndex={0}
+        onFocusCard={jest.fn()}
+        onPressCard={jest.fn()}
+        onMenuCard={jest.fn()}
+      />,
+    );
+    const card = mockLatestProps.get('item-4')!;
+    const height = Math.round(150 * card.imageScale);
+    const bottom = (height / 2 + 5) * 1.06 - height / 2;
+    expect(card.captionGap).toBeGreaterThanOrEqual(bottom + 2);
+    expect(mockLatestProps.get('item-0')?.captionGap).toBe(card.captionGap);
+  });
+
   it('draws nothing again when focus moves', () => {
     const screen = render(
       <Grid

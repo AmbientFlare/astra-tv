@@ -177,6 +177,11 @@ export const LibraryGrid = React.memo(function LibraryGridView({
     (width - GRID_PAD * 2 - GRID_GAP * (columns - 1)) / columns,
   );
   const imageScale = cardWidth / CARD_SIZES[shape].width;
+  // AstraCardArt grows 6% about its center and carries a 2 dp gap plus
+  // a 3 dp outline. Reserve the full extent even on unfocused cells so
+  // moving focus never changes a recycled row's height.
+  const artHeight = Math.round(CARD_SIZES[shape].height * imageScale);
+  const captionGap = Math.ceil(artHeight * 0.03 + 5 * 1.06) + 2;
 
   /**
    * Clamped so a library that lost items while the user was away still hands
@@ -234,6 +239,7 @@ export const LibraryGrid = React.memo(function LibraryGridView({
                   id={item.id}
                   accent={colors.fill.accent}
                   captionSize={CAPTION_SIZE}
+                  captionGap={captionGap}
                   focusRef={cards.refFor(index)}
                   imageScale={imageScale}
                   onBlur={onBlurCard}
