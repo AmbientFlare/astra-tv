@@ -1,6 +1,6 @@
 import {SwitchMark} from './widgets';
 import React, {useCallback, useEffect, useState} from 'react';
-import {Text} from 'react-native';
+import {Text, View} from 'react-native';
 import {useTVEventHandler} from '@amazon-devices/react-native-kepler';
 import {getItems} from '../../services/jellyfin';
 import type {JellyfinLibrary, JellyfinMediaItem} from '../../services/jellyfin';
@@ -170,8 +170,10 @@ export const HomeRowsPage = ({
           style={styles.menuRow}
           testID={`home-row-${row.id}`}>
           <SwitchMark value={row.visible} />
-          <Text style={styles.rowText}>{labelFor(row.id)}</Text>
-          <Text style={styles.rowValue}>{t('settings.moveHint')}</Text>
+          <View style={styles.rowCopy}>
+            <Text style={styles.rowText}>{labelFor(row.id)}</Text>
+            <Text style={styles.rowValue}>{t('settings.moveHint')}</Text>
+          </View>
         </FocusableItem>
       ))}
       {libraries.length > 0 ? (
