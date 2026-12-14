@@ -56,23 +56,29 @@ export const useHomeContent = (
   locale: string,
   hiddenIds: readonly string[] = NO_HIDDEN,
   librariesReady = true,
+  rowHiddenIds: readonly string[] = NO_HIDDEN,
 ) => {
   // With libraries hidden, nothing loads until the library list is known:
   // an unscoped request would show the hidden ones' titles for a moment.
-  const scopeReady = hiddenIds.length === 0 || librariesReady;
+  const scopeReady =
+    (hiddenIds.length === 0 && rowHiddenIds.length === 0) || librariesReady;
   const hiddenKey = hiddenIds.join(',');
-  const scope = useMemo(
-    () => ({
+  const rowHiddenKey = rowHiddenIds.join(',');
+  const scope = useMemo(() => {
+    // The combined and generated rows also skip the libraries left out of
+    // Home's rows; Continue watching and Favorites do not.
+    const rowHidden = [...new Set([...rowHiddenIds, ...hiddenIds])];
+    return {
       all: scopeParentIds(libraries, hiddenIds),
-      movies: scopeParentIds(libraries, hiddenIds, ['movies', '']),
-      shows: scopeParentIds(libraries, hiddenIds, ['tvshows', '']),
-      music: scopeParentIds(libraries, hiddenIds, ['music']),
-      visible: visibleLibraries(libraries, hiddenIds),
-    }),
-    // hiddenKey stands in for the array, which may be rebuilt each render.
+      movies: scopeParentIds(libraries, rowHidden, ['movies', '']),
+      shows: scopeParentIds(libraries, rowHidden, ['tvshows', '']),
+      music: scopeParentIds(libraries, rowHidden, ['music']),
+      visible: visibleLibraries(libraries, rowHidden),
+    };
+    // hiddenKey and rowHiddenKey stand in for the arrays, which may be
+    // rebuilt each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [libraries, hiddenKey],
-  );
+  }, [libraries, hiddenKey, rowHiddenKey]);
   // Albums are asked for only while a music library is there to show.
   const hasMusic = scope.visible.some(
     ({type}) => type?.toLowerCase() === 'music',

@@ -25,6 +25,7 @@ describe('native view event names', () => {
       ['onSelect', 'onExit', 'onExpandedChange', 'onFoldChange'],
     ],
     ['AstraStageSpec', ['onFullyDrawn']],
+    ['AstraSplashSpec', ['onShown', 'onHidden']],
     [
       'AstraGuideGridSpec',
       ['onFocusProgram', 'onSelectProgram', 'onNeedRange', 'onExit'],

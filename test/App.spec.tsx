@@ -8,13 +8,7 @@ import {onMemoryTrim} from '../src/services/memoryTrim';
 import {closeLeftoverSession} from '../src/services/playbackSession/openSession';
 import {startDiagnostics} from '../src/services/startup/diagnostics';
 import {checkAstraProReceipt} from '../src/services/iap';
-import {
-  getItems,
-  getItemsPage,
-  getLibraries,
-  initiateQuickConnect,
-  isQuickConnectEnabled,
-} from '../src/services/jellyfin';
+import {getItems, getItemsPage, getLibraries} from '../src/services/jellyfin';
 import {
   defaultUserPreferences,
   getLastUsedServerProfile,
@@ -24,12 +18,8 @@ import {
   readServerProfiles,
   writeAppState,
 } from '../src/services/storage';
-import {
-  getLocale,
-  readStoredLocale,
-  setActiveLocale,
-  storeLocale,
-} from '../src/i18n';
+import {getLocale, readStoredLocale} from '../src/i18n';
+import {readOnboardingDone} from '../src/services/onboarding';
 
 const mockKeplerExitApp = jest.fn();
 let mockHardwareBackPressHandler: (() => boolean | void) | undefined;
@@ -73,8 +63,12 @@ jest.mock('@amazon-devices/react-native-kepler', () => {
   };
 });
 
-// English already chosen, so these tests start at setup; the first-run
-// language picker has its own test below.
+// English already chosen and onboarding already done, so these tests start at
+// the server page; a first run has its own test below.
+jest.mock('../src/services/onboarding', () => ({
+  ...jest.requireActual('../src/services/onboarding'),
+  readOnboardingDone: jest.fn(async () => true),
+}));
 jest.mock('../src/i18n', () => ({
   ...jest.requireActual('../src/i18n'),
   readStoredLocale: jest.fn(async () => 'en'),
@@ -377,8 +371,8 @@ jest.mock('../src/services/storage', () => ({
   writePlaybackPreferences: jest.fn(async () => undefined),
 }));
 
-// These tests are about navigation, so the first-run capability questions are
-// answered here. The wizard itself is covered in ServerCapabilities.spec.
+// These tests are about navigation, so the server questions are answered here.
+// Onboarding itself is covered in OnboardingScreen.spec and LaunchFlow.spec.
 // Crash reports and stats are on by default; keep the test app from posting
 // to the real endpoint.
 jest.mock('../src/services/telemetry/crashReports', () => ({
@@ -393,6 +387,7 @@ jest.mock('../src/services/serverCapabilities', () => ({
     maxAudioChannels: 6,
     maxAudioChannelsSource: 'stated',
     pendingCapabilityNotice: false,
+    serverSetupDone: true,
     updatedAtMs: 1,
     videoTranscode: 'hardware',
     videoTranscodeSource: 'stated',
@@ -403,6 +398,7 @@ jest.mock('../src/services/serverCapabilities', () => ({
     maxAudioChannels: 6,
     maxAudioChannelsSource: 'stated',
     pendingCapabilityNotice: false,
+    serverSetupDone: true,
     updatedAtMs: 1,
     videoTranscode: 'hardware',
     videoTranscodeSource: 'stated',
@@ -446,7 +442,7 @@ describe('App', () => {
   it('matches snapshot', async () => {
     const screen = render(<App />);
     await waitFor(() =>
-      expect(screen.getByTestId('setup-screen')).toBeTruthy(),
+      expect(screen.getByTestId('onboarding-screen')).toBeTruthy(),
     );
     expect(screen).toMatchSnapshot();
   });
@@ -472,7 +468,7 @@ describe('App', () => {
     try {
       const screen = render(<App />);
       await waitFor(() =>
-        expect(screen.getByTestId('setup-screen')).toBeTruthy(),
+        expect(screen.getByTestId('onboarding-screen')).toBeTruthy(),
       );
 
       listeners.change.forEach((callback) => callback('background'));
@@ -497,21 +493,21 @@ describe('App', () => {
     await waitFor(() =>
       expect(screen.getByTestId('navigation-load-failed')).toBeTruthy(),
     );
-    // Never guessed "fresh install": Setup must not appear over stored
+    // Never guessed "fresh install": onboarding must not appear over stored
     // sign-ins just because one read failed.
-    expect(screen.queryByTestId('setup-screen')).toBeNull();
+    expect(screen.queryByTestId('onboarding-screen')).toBeNull();
 
     fireEvent.press(screen.getByTestId('navigation-retry'));
     await waitFor(() =>
-      expect(screen.getByTestId('setup-screen')).toBeTruthy(),
+      expect(screen.getByTestId('onboarding-screen')).toBeTruthy(),
     );
     expect(readServerProfiles).toHaveBeenCalledTimes(2);
   });
 
-  it('launches setup when no server profile exists', async () => {
+  it('opens the server page when no server profile exists', async () => {
     const screen = render(<App />);
     await waitFor(() =>
-      expect(screen.getByTestId('setup-screen')).toBeTruthy(),
+      expect(screen.getByTestId('onboarding-screen')).toBeTruthy(),
     );
     expect(readServerProfiles).toHaveBeenCalledTimes(1);
   });
@@ -530,7 +526,7 @@ describe('App', () => {
     expect(getUserPreferences).toHaveBeenCalled();
     await act(async () => release([]));
     await waitFor(() =>
-      expect(screen.getByTestId('setup-screen')).toBeTruthy(),
+      expect(screen.getByTestId('onboarding-screen')).toBeTruthy(),
     );
   });
 
@@ -573,31 +569,16 @@ describe('App', () => {
     expect(startDiagnostics).toHaveBeenCalledTimes(1);
   });
 
-  it('asks for a language on first run and then shows setup in it', async () => {
-    let stored: string | null = null;
-    (readStoredLocale as jest.Mock).mockImplementation(async () => stored);
-    (storeLocale as jest.Mock).mockImplementation(async (locale: string) => {
-      stored = locale;
-    });
+  it('starts a first run at the beginning of onboarding', async () => {
+    (readOnboardingDone as jest.Mock).mockResolvedValueOnce(false);
     const screen = render(<App />);
     await waitFor(() =>
-      expect(screen.getByTestId('language-picker')).toBeTruthy(),
+      expect(
+        screen
+          .getAllByTestId('native-host')
+          .find(({props}) => props.page !== undefined)?.props.page,
+      ).toBe('language'),
     );
-    expect(screen.getByText('Deutsch')).toBeTruthy();
-
-    // The choice is stored before the navigator remounts in the new language.
-    await act(async () => {
-      fireEvent.press(screen.getByTestId('language-de'));
-    });
-
-    await waitFor(() =>
-      expect(screen.getByTestId('setup-screen')).toBeTruthy(),
-    );
-    expect(storeLocale).toHaveBeenCalledWith('de');
-    expect(getLocale()).toBe('de');
-    expect(screen.getByText('Verbinde deinen Medienserver')).toBeTruthy();
-    (readStoredLocale as jest.Mock).mockImplementation(async () => 'en');
-    setActiveLocale('en');
   });
 
   it('keeps English for existing users who never chose a language', async () => {
@@ -607,9 +588,9 @@ describe('App', () => {
     ]);
     const screen = render(<App />);
     await waitFor(() =>
-      expect(screen.getByTestId('setup-screen')).toBeTruthy(),
+      expect(screen.getByTestId('onboarding-screen')).toBeTruthy(),
     );
-    expect(screen.queryByTestId('language-picker')).toBeNull();
+    expect(getLocale()).toBe('en');
   });
 
   it('never interrupts startup with a support prompt', async () => {
@@ -618,96 +599,12 @@ describe('App', () => {
 
     const screen = render(<App />);
     await waitFor(() =>
-      expect(screen.getByTestId('setup-screen')).toBeTruthy(),
+      expect(screen.getByTestId('onboarding-screen')).toBeTruthy(),
     );
 
     expect(screen.queryByTestId('support-screen')).toBeNull();
     expect(incrementLaunchCount).not.toHaveBeenCalled();
     expect(checkAstraProReceipt).not.toHaveBeenCalled();
-  });
-
-  it('shows Emby as a disabled coming-soon option', async () => {
-    const screen = render(<App />);
-    await waitFor(() =>
-      expect(screen.getByTestId('setup-server-type-emby')).toBeTruthy(),
-    );
-
-    expect(screen.getByTestId('setup-server-type-emby').props.disabled).toBe(
-      true,
-    );
-    expect(screen.getByText('Coming soon')).toBeTruthy();
-  });
-
-  const advanceToPasswordStep = async (screen: ReturnType<typeof render>) => {
-    await waitFor(() =>
-      expect(screen.getByTestId('setup-server-type-jellyfin')).toBeTruthy(),
-    );
-    fireEvent.press(screen.getByTestId('setup-server-type-jellyfin'));
-    await waitFor(() =>
-      expect(screen.getByTestId('setup-server-url-input')).toBeTruthy(),
-    );
-    fireEvent.press(screen.getByTestId('setup-connect-button'));
-    await waitFor(() =>
-      expect(screen.getByTestId('setup-username-input')).toBeTruthy(),
-    );
-  };
-
-  it('walks the setup wizard to the password sign-in fields', async () => {
-    const screen = render(<App />);
-    await advanceToPasswordStep(screen);
-    expect(screen.getByTestId('setup-username-input')).toBeTruthy();
-    expect(screen.getByTestId('setup-password-input')).toBeTruthy();
-    expect(screen.getByTestId('setup-signin-button')).toBeTruthy();
-  });
-
-  it('offers Quick Connect and displays the server-issued code', async () => {
-    (isQuickConnectEnabled as jest.Mock).mockResolvedValueOnce(true);
-    const screen = render(<App />);
-
-    await waitFor(() =>
-      expect(screen.getByTestId('setup-server-type-jellyfin')).toBeTruthy(),
-    );
-    fireEvent.press(screen.getByTestId('setup-server-type-jellyfin'));
-    await waitFor(() =>
-      expect(screen.getByTestId('setup-server-url-input')).toBeTruthy(),
-    );
-    fireEvent.press(screen.getByTestId('setup-connect-button'));
-    await waitFor(() =>
-      expect(screen.getByTestId('setup-method-code')).toBeTruthy(),
-    );
-    fireEvent.press(screen.getByTestId('setup-method-code'));
-    await waitFor(() =>
-      expect(screen.getByTestId('setup-quickconnect-code').props.children).toBe(
-        '123456',
-      ),
-    );
-
-    expect(initiateQuickConnect).toHaveBeenCalledTimes(1);
-  });
-
-  it('enables the TV soft keyboard for setup input fields', async () => {
-    const screen = render(<App />);
-    await waitFor(() =>
-      expect(screen.getByTestId('setup-server-type-jellyfin')).toBeTruthy(),
-    );
-    fireEvent.press(screen.getByTestId('setup-server-type-jellyfin'));
-    await waitFor(() =>
-      expect(screen.getByTestId('setup-server-url-input')).toBeTruthy(),
-    );
-
-    expect(screen.getByTestId('setup-server-url-input').props).toMatchObject({
-      showSoftInputOnFocus: true,
-    });
-    fireEvent.press(screen.getByTestId('setup-connect-button'));
-    await waitFor(() =>
-      expect(screen.getByTestId('setup-username-input')).toBeTruthy(),
-    );
-    expect(screen.getByTestId('setup-username-input').props).toMatchObject({
-      showSoftInputOnFocus: true,
-    });
-    expect(screen.getByTestId('setup-password-input').props).toMatchObject({
-      showSoftInputOnFocus: true,
-    });
   });
 
   it('enables the TV soft keyboard for search input', () => {

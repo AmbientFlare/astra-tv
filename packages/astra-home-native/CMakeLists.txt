@@ -24,6 +24,8 @@ kepler_add_library(${LIB_NAME} SHARED
   kepler/ViewManagerFactory.cpp
   kepler/card/AstraCardArtViewManager.cpp
   kepler/guide/AstraGuideGridViewManager.cpp
+  kepler/onboarding/AstraOnboardingViewManager.cpp
+  kepler/onboarding/ChoicePanel.cpp
   kepler/pace/AstraKeyPaceViewManager.cpp
   kepler/press/AstraPressTargetViewManager.cpp
   kepler/rail/AstraRailViewManager.cpp
@@ -32,6 +34,7 @@ kepler_add_library(${LIB_NAME} SHARED
   kepler/player/AstraPlayerChromeViewManager.cpp
   kepler/player/AstraPlayerOptionsViewManager.cpp
   kepler/settings/AstraSettingsViewManager.cpp
+  kepler/splash/AstraSplashViewManager.cpp
   kepler/player/AstraPlayerPromptViewManager.cpp
   kepler/player/AstraSeekBarViewManager.cpp
   kepler/player/PlayerDraw.cpp

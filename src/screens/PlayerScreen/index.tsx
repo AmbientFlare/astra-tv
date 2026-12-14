@@ -76,6 +76,8 @@ import {
   shouldTranscodeForDecoder,
   shouldWarnAboutDecoderRisk,
   decoderRiskWarning,
+  shouldWarnServerConverting,
+  serverConvertingWarning,
   MAX_PLAYBACK_RECOVERIES,
   shouldRetryFailedRecovery,
 } from '../../services/playbackHealth';
@@ -248,6 +250,8 @@ interface PlayerScreenProps {
   /** The films after this one on the page it was picked from. */
   playOrder?: PlayOrder;
   serverUrl: string;
+  /** Stable saved server identity; serverUrl may be Tailscale's loopback route. */
+  capabilityKey?: string;
   userId?: string;
 }
 
@@ -267,6 +271,7 @@ export const PlayerScreen = ({
   shuffleSource,
   playOrder,
   serverUrl,
+  capabilityKey,
   subtitleStreamIndex,
   userId,
 }: PlayerScreenProps) => {
@@ -466,6 +471,17 @@ export const PlayerScreen = ({
     const timer = setTimeout(() => setDecoderRiskWarned(false), 12000);
     return () => clearTimeout(timer);
   }, [decoderRiskWarned]);
+  // Shown when the viewer said the server has no video card yet Jellyfin
+  // converts the video on its processor anyway. The decoder-risk text wins
+  // when both apply.
+  const [serverConvertingWarned, setServerConvertingWarned] = useState(false);
+  useEffect(() => {
+    if (!serverConvertingWarned) {
+      return;
+    }
+    const timer = setTimeout(() => setServerConvertingWarned(false), 12000);
+    return () => clearTimeout(timer);
+  }, [serverConvertingWarned]);
   const forcedDecoderTranscode = useRef(false);
   // A heavy title (see assessDecoderRisk) going out untouched because the
   // server cannot re-encode it. The largest media load the device ever takes,
@@ -473,9 +489,13 @@ export const PlayerScreen = ({
   const heavyPassthrough = useRef(false);
   const decodedFramesThisSession = useRef(0);
   const forcedTranscodeReadyAtMs = useRef<number | null>(null);
-  const serverKey = serverCapabilityKey(serverUrl);
-  const {capabilityRead, decoderTranscodeUnusable, transcodeProbeArmed} =
-    useServerTranscodeCapability(serverKey);
+  const serverKey = capabilityKey || serverCapabilityKey(serverUrl);
+  const {
+    capabilityRead,
+    decoderTranscodeUnusable,
+    storedVideoTranscode,
+    transcodeProbeArmed,
+  } = useServerTranscodeCapability(serverKey);
   const transcodeSuccessRecorded = useRef(false);
   // The refs the player's other files work on, as one stable object.
   const playerRefs = useRef<PlayerRefs>({
@@ -1788,6 +1808,9 @@ export const PlayerScreen = ({
       );
       streamInfo.current = stream;
       setCurrentStream(stream);
+      setServerConvertingWarned(
+        shouldWarnServerConverting(storedVideoTranscode.current, stream),
+      );
       // PlaySessionId is the join key between this log, the Jellyfin server
       // log and FFmpeg.Transcode-*.log. Set it before the decision event so
       // every event on this session carries it.
@@ -1852,6 +1875,7 @@ export const PlayerScreen = ({
       preferredMaxBitrate,
       serverKey,
       serverUrl,
+      storedVideoTranscode,
       transcodeProbeArmed,
       userId,
     ],
@@ -2851,9 +2875,13 @@ export const PlayerScreen = ({
         size={subtitleSize}
         color={subtitleColor}
       />
-      {decoderRiskWarned ? (
+      {decoderRiskWarned || serverConvertingWarned ? (
         <View style={styles.decoderWarning}>
-          <Text style={styles.decoderWarningText}>{decoderRiskWarning()}</Text>
+          <Text style={styles.decoderWarningText}>
+            {decoderRiskWarned
+              ? decoderRiskWarning()
+              : serverConvertingWarning()}
+          </Text>
         </View>
       ) : null}
       {isLive && (controlsVisible || isStarting) && !startupError ? (

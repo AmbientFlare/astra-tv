@@ -3,8 +3,17 @@ import {
   useHideSplashScreenCallback,
   usePreventHideSplashScreen,
 } from '@amazon-devices/react-native-kepler';
-import {SPLASH_CAP_MS} from '../src/navigation/splashGate';
-import {SplashHoldInput, useSplashHold} from '../src/navigation/useSplashHold';
+import {
+  BOOTSTRAP_CAP_MS,
+  FRESH_SPLASH_MS,
+  SPLASH_CAP_MS,
+} from '../src/navigation/splashGate';
+import {
+  SPLASH_FADE_MS,
+  SYSTEM_SPLASH_FALLBACK_MS,
+  SplashHoldInput,
+  useSplashHold,
+} from '../src/navigation/useSplashHold';
 import {getTraces} from '../src/services/logging/trace';
 import {markLaunchSettled} from '../src/services/startup/afterLaunch';
 
@@ -28,6 +37,7 @@ const waiting: SplashHoldInput = {
   menuReady: false,
   heroReady: 'pending',
   rowsReady: false,
+  libraryReady: false,
   homeMountedAt: null,
 };
 
@@ -36,32 +46,37 @@ const hold = (input: SplashHoldInput) =>
     initialProps: input,
   });
 
-it('keeps the splash up from the start', () => {
-  hold(waiting);
+const atHome = (): SplashHoldInput => ({
+  ...waiting,
+  landing: 'home',
+  homeMountedAt: Date.now(),
+});
+
+it('keeps the system splash up from the start, under the native one', () => {
+  const {result} = hold(waiting);
   expect(usePreventHideSplashScreen).toHaveBeenCalled();
   expect(hide).not.toHaveBeenCalled();
+  expect(result.current.shown).toBe(true);
+  expect(result.current.mounted).toBe(true);
 });
 
-it('hides once when the menu, the hero and the first rows are all ready', () => {
-  const {rerender} = hold(waiting);
-  const mounted = {
-    ...waiting,
-    landing: 'home' as const,
-    homeMountedAt: Date.now(),
-  };
-  rerender(mounted);
-  rerender({...mounted, menuReady: true, rowsReady: true});
-  expect(hide).not.toHaveBeenCalled();
-  rerender({...mounted, menuReady: true, rowsReady: true, heroReady: 'drawn'});
+it('lets the system splash go once the native picture is on screen', () => {
+  const {result} = hold(waiting);
+  act(() => result.current.onShown());
   expect(hide).toHaveBeenCalledTimes(1);
-  expect(getTraces().map(({label}) => label)).toContain('home.fullyDrawn');
+  // The native splash still covers the app.
+  expect(result.current.shown).toBe(true);
+  act(() => result.current.onShown());
+  act(() => {
+    jest.advanceTimersByTime(SYSTEM_SPLASH_FALLBACK_MS);
+  });
+  expect(hide).toHaveBeenCalledTimes(1);
 });
 
-it('hides 3 s after Home mounts when nothing is ready', () => {
-  const {rerender} = hold(waiting);
-  rerender({...waiting, landing: 'home', homeMountedAt: Date.now()});
+it('lets the system splash go after 2 s when the picture never reports', () => {
+  hold(waiting);
   act(() => {
-    jest.advanceTimersByTime(SPLASH_CAP_MS - 1);
+    jest.advanceTimersByTime(SYSTEM_SPLASH_FALLBACK_MS - 1);
   });
   expect(hide).not.toHaveBeenCalled();
   act(() => {
@@ -70,46 +85,133 @@ it('hides 3 s after Home mounts when nothing is ready', () => {
   expect(hide).toHaveBeenCalledTimes(1);
 });
 
-it('hides at once when the app opens on setup', () => {
-  const {rerender} = hold(waiting);
-  rerender({...waiting, landing: 'other'});
-  expect(hide).toHaveBeenCalledTimes(1);
+it('fades once when the menu, the hero and the first rows are all ready', () => {
+  const {rerender, result} = hold(waiting);
+  const mounted = atHome();
+  rerender(mounted);
+  rerender({...mounted, menuReady: true, rowsReady: true});
+  expect(result.current.shown).toBe(true);
+  expect(markLaunchSettled).not.toHaveBeenCalled();
+  rerender({...mounted, menuReady: true, rowsReady: true, heroReady: 'drawn'});
+  expect(result.current.shown).toBe(false);
+  expect(getTraces().map(({label}) => label)).toContain('home.fullyDrawn');
+  // The work held back for the launch starts at the same moment.
+  expect(markLaunchSettled).toHaveBeenCalledTimes(1);
 });
 
-it('never hides twice', () => {
-  const {rerender} = hold({...waiting, landing: 'other'});
-  rerender({...waiting, landing: 'home', homeMountedAt: Date.now()});
+it('fades 3 s after Home mounts when nothing is ready', () => {
+  const {rerender, result} = hold(waiting);
+  rerender(atHome());
+  act(() => {
+    jest.advanceTimersByTime(SPLASH_CAP_MS - 1);
+  });
+  expect(result.current.shown).toBe(true);
+  act(() => {
+    jest.advanceTimersByTime(1);
+  });
+  expect(result.current.shown).toBe(false);
+});
+
+it('fades at once, and lets the system splash go, when the app opens elsewhere', () => {
+  const {rerender, result} = hold(waiting);
+  expect(markLaunchSettled).not.toHaveBeenCalled();
+  rerender({...waiting, landing: 'other'});
+  expect(result.current.shown).toBe(false);
+  expect(hide).toHaveBeenCalledTimes(1);
+  expect(markLaunchSettled).toHaveBeenCalledTimes(1);
+});
+
+it('holds a fresh install for 1.5 s once that is known', () => {
+  const {rerender, result} = hold(waiting);
+  act(() => {
+    jest.advanceTimersByTime(5000);
+  });
+  rerender({...waiting, landing: 'fresh'});
+  act(() => {
+    jest.advanceTimersByTime(FRESH_SPLASH_MS - 1);
+  });
+  expect(result.current.shown).toBe(true);
+  act(() => {
+    jest.advanceTimersByTime(1);
+  });
+  expect(result.current.shown).toBe(false);
+});
+
+it('never comes back once it has faded', () => {
+  const {rerender, result} = hold({...waiting, landing: 'other'});
+  rerender(atHome());
   rerender({
-    ...waiting,
-    landing: 'home',
+    ...atHome(),
     menuReady: true,
     rowsReady: true,
     heroReady: 'none',
-    homeMountedAt: Date.now(),
   });
   act(() => {
-    jest.advanceTimersByTime(SPLASH_CAP_MS * 2);
+    jest.advanceTimersByTime(BOOTSTRAP_CAP_MS);
   });
+  expect(result.current.shown).toBe(false);
   expect(hide).toHaveBeenCalledTimes(1);
-});
-
-it('lets the deferred launch work start once Home has drawn', () => {
-  const {rerender} = hold(waiting);
-  const mounted = {
-    ...waiting,
-    landing: 'home' as const,
-    homeMountedAt: Date.now(),
-  };
-  rerender(mounted);
-  rerender({...mounted, menuReady: true, rowsReady: true});
-  expect(markLaunchSettled).not.toHaveBeenCalled();
-  rerender({...mounted, menuReady: true, rowsReady: true, heroReady: 'drawn'});
   expect(markLaunchSettled).toHaveBeenCalledTimes(1);
 });
 
-it('lets the deferred launch work start when the app opens elsewhere', () => {
-  const {rerender} = hold(waiting);
-  expect(markLaunchSettled).not.toHaveBeenCalled();
+it('steps aside after 15 s when the launch never finds out where it lands', () => {
+  const {result} = hold(waiting);
+  act(() => {
+    jest.advanceTimersByTime(BOOTSTRAP_CAP_MS - 1);
+  });
+  expect(result.current.shown).toBe(true);
+  expect(result.current.timedOut).toBe(false);
+  act(() => {
+    jest.advanceTimersByTime(1);
+  });
+  expect(BOOTSTRAP_CAP_MS).toBe(15000);
+  expect(result.current.shown).toBe(false);
+  expect(result.current.timedOut).toBe(true);
+  expect(markLaunchSettled).toHaveBeenCalledTimes(1);
+});
+
+it('is unmounted after the fade, even when onHidden never arrives', () => {
+  const {rerender, result} = hold(waiting);
   rerender({...waiting, landing: 'other'});
-  expect(markLaunchSettled).toHaveBeenCalledTimes(1);
+  act(() => {
+    jest.advanceTimersByTime(SPLASH_FADE_MS);
+  });
+  // Still fading.
+  expect(result.current.mounted).toBe(true);
+  act(() => {
+    jest.advanceTimersByTime(200);
+  });
+  expect(result.current.mounted).toBe(false);
+});
+
+it('is unmounted as soon as the native fade reports it ended', () => {
+  const {rerender, result} = hold(waiting);
+  rerender({...waiting, landing: 'other'});
+  act(() => result.current.onHidden());
+  expect(result.current.mounted).toBe(false);
+});
+
+it('holds a startup library until it reports it has drawn', () => {
+  const {rerender, result} = hold(waiting);
+  rerender({...waiting, landing: 'library'});
+  act(() => {
+    jest.advanceTimersByTime(SPLASH_CAP_MS - 1);
+  });
+  expect(result.current.shown).toBe(true);
+  rerender({...waiting, landing: 'library', libraryReady: true});
+  expect(result.current.shown).toBe(false);
+  expect(getTraces().map(({label}) => label)).toContain('launch.splashHidden');
+});
+
+it('lets a startup library go 3 s after it lands when it never reports', () => {
+  const {rerender, result} = hold(waiting);
+  rerender({...waiting, landing: 'library'});
+  act(() => {
+    jest.advanceTimersByTime(SPLASH_CAP_MS - 1);
+  });
+  expect(result.current.shown).toBe(true);
+  act(() => {
+    jest.advanceTimersByTime(1);
+  });
+  expect(result.current.shown).toBe(false);
 });

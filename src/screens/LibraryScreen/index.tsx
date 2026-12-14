@@ -52,6 +52,7 @@ export const LibraryScreen = ({
   onSelectItem,
   onPlayItem,
   onTransportKey,
+  onReady,
   serverProfile,
 }: LibraryScreenProps) => {
   const {
@@ -325,6 +326,18 @@ export const LibraryScreen = ({
     jumpToLetter,
     mountedRef,
   });
+
+  // Effects run after the commit, so the first page (or its error) is
+  // already on screen when this reports.
+  const readyReported = useRef(false);
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
+  useEffect(() => {
+    if (!isLoading && !readyReported.current) {
+      readyReported.current = true;
+      onReadyRef.current?.();
+    }
+  }, [isLoading]);
 
   const narrowed =
     Boolean(searchTerm) || activeFilterCount(applied.filters) > 0;

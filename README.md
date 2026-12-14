@@ -100,7 +100,7 @@ and the port:
 
 | Where the server is | What to type |
 | --- | --- |
-| On your home network | `http://192.168.1.50:8096`, using your server's own IP address |
+| On your home network | `http://<server-ip>:8096`, using your server's own IP address |
 | On the internet, behind a domain | `https://jellyfin.example.com` |
 
 Tip: copy the address your phone or laptop uses to open Jellyfin in a

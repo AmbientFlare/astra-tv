@@ -5,6 +5,7 @@ import {
   ServerProfile,
 } from '../src/services/storage';
 import {readStoredLocale} from '../src/i18n';
+import {readOnboardingDone} from '../src/services/onboarding';
 import {
   startLaunchReads,
   takeLaunchReads,
@@ -14,6 +15,10 @@ jest.mock('../src/services/storage', () => ({
   ...jest.requireActual('../src/services/storage'),
   getUserPreferences: jest.fn(),
   readServerProfiles: jest.fn(),
+}));
+jest.mock('../src/services/onboarding', () => ({
+  ...jest.requireActual('../src/services/onboarding'),
+  readOnboardingDone: jest.fn(),
 }));
 jest.mock('../src/i18n', () => ({
   ...jest.requireActual('../src/i18n'),
@@ -45,6 +50,7 @@ const pending = <T>() => {
 beforeEach(() => {
   jest.mocked(readServerProfiles).mockReset().mockResolvedValue(SAVED);
   jest.mocked(readStoredLocale).mockReset().mockResolvedValue('en');
+  jest.mocked(readOnboardingDone).mockReset().mockResolvedValue(true);
   jest
     .mocked(getUserPreferences)
     .mockReset()
@@ -54,7 +60,7 @@ beforeEach(() => {
   jest.clearAllMocks();
 });
 
-it('asks for the servers, the language and the settings together', () => {
+it('asks for the servers, the language, the settings and onboarding together', () => {
   const profiles = pending<ServerProfile[]>();
   jest.mocked(readServerProfiles).mockReturnValueOnce(profiles.promise);
   startLaunchReads();
@@ -62,6 +68,7 @@ it('asks for the servers, the language and the settings together', () => {
   expect(readServerProfiles).toHaveBeenCalledTimes(1);
   expect(readStoredLocale).toHaveBeenCalledTimes(1);
   expect(getUserPreferences).toHaveBeenCalledTimes(1);
+  expect(readOnboardingDone).toHaveBeenCalledTimes(1);
   profiles.resolve(SAVED);
 });
 
@@ -71,7 +78,9 @@ it('hands the started reads over without reading again', async () => {
   await expect(reads.profiles).resolves.toBe(SAVED);
   await expect(reads.storedLocale).resolves.toBe('en');
   await expect(reads.preferences).resolves.toBe(preferences);
+  await expect(reads.onboardingDone).resolves.toBe(true);
   expect(readServerProfiles).toHaveBeenCalledTimes(1);
+  expect(readOnboardingDone).toHaveBeenCalledTimes(1);
   expect(readStoredLocale).toHaveBeenCalledTimes(1);
   expect(getUserPreferences).toHaveBeenCalledTimes(1);
 });
@@ -92,11 +101,16 @@ it('reads again when an early read failed', async () => {
   jest
     .mocked(getUserPreferences)
     .mockRejectedValueOnce(new Error('storage busy'));
+  jest
+    .mocked(readOnboardingDone)
+    .mockRejectedValueOnce(new Error('storage busy'));
   startLaunchReads();
   const reads = takeLaunchReads();
   await expect(reads.profiles).resolves.toBe(SAVED);
   await expect(reads.preferences).resolves.toBe(preferences);
+  await expect(reads.onboardingDone).resolves.toBe(true);
   expect(readServerProfiles).toHaveBeenCalledTimes(2);
+  expect(readOnboardingDone).toHaveBeenCalledTimes(2);
 });
 
 it('picks the most recently used signed-in profile', () => {

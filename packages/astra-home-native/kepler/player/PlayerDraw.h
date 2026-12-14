@@ -60,6 +60,9 @@
 //     textOnAccent, headingAccent, streamInfo, badgeInstantSurface,
 //     badgeInstantText, badgeReloadSurface, badgeReloadText, scrimDim,
 //     scrimBackdrop, cardOutline.
+//   AstraOnboarding (besides the keys above)
+//     screen           the page colour under the accent wash
+//     textError        a failed step's message
 
 #include <array>
 #include <cstdint>
