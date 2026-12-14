@@ -1,3 +1,4 @@
+import {cardMetrics} from '../../services/telemetry/cardMetrics';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {AstraCardArt, cardImageUrl} from '@astra/home-native';
@@ -117,6 +118,7 @@ const LayerContent = ({
         ]}
         testID="poster-menu-card">
         <AstraCardArt
+          {...cardMetrics}
           width={width}
           height={height}
           focused
