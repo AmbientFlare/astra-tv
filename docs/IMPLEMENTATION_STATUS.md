@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-13
 
-See the [Astra 2.0 architecture issue register](ASTRA_2_ARCHITECTURE.md) for the combined review of PRs #101–105 and pending hardware checks.
+See the [Astra 2.0 architecture issue register](ASTRA_2_ARCHITECTURE.md) for merges #101–113, verified fixes, partial recovery and pending hardware checks. Historical checkpoint results below refer to their original revisions.
 
 ## Card artwork edges
 
