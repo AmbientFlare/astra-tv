@@ -256,62 +256,75 @@ void AstraCardArtViewManager::updateProps(View<IView> view,
 
   bool focusChanged = false;
   bool blurChanged = false;
-  std::string url = s->imageUrl;
-  std::string fill = s->fillUrl;
+  bool imageChanged = false;
+  bool fillChanged = false;
+  bool layoutChanged = false;
+  bool scaleChanged = false;
   bool poster = s->posterOnBlur;
   for (auto const& key : props->getAllKeys()) {
     // A prop JS stopped sending arrives as null: back to its default.
     bool const unset = props->isNull(key) || props->isUndefined(key);
     if (key == "imageUrl") {
-      url = unset ? "" : std::string(props->getString(key));
+      auto url = unset ? std::string() : std::string(props->getString(key));
+      imageChanged = url != s->imageUrl;
+      if (imageChanged) s->imageUrl = std::move(url);
     } else if (key == "dpWidth") {
-      s->dpWidth = unset ? 0 : props->getDouble(key);
+      auto const width = unset ? 0 : props->getDouble(key);
+      scaleChanged = width != s->dpWidth;
+      s->dpWidth = width;
     } else if (key == "focused") {
       bool const next = !unset && props->getBool(key);
       focusChanged = next != s->focused;
       s->focused = next;
     } else if (key == "accent") {
+      layoutChanged = true;
       s->accent = unset ? "#7B61FF" : std::string(props->getString(key));
     } else if (key == "progress") {
+      layoutChanged = true;
       s->progress = unset ? -1 : props->getDouble(key);
     } else if (key == "cornerPill") {
+      layoutChanged = true;
       s->cornerPill = unset ? "" : std::string(props->getString(key));
     } else if (key == "countPill") {
+      layoutChanged = true;
       s->countPill = unset ? "" : std::string(props->getString(key));
     } else if (key == "blurred") {
       bool const next = !unset && props->getBool(key);
       blurChanged = next != s->blurred;
       s->blurred = next;
     } else if (key == "placeholderColor") {
+      layoutChanged = true;
       s->placeholder =
           unset ? "#1A1D24" : std::string(props->getString(key));
     } else if (key == "fit") {
       poster = !unset && std::string(props->getString(key)) == kPosterOnBlur;
     } else if (key == "fillUrl") {
-      fill = unset ? "" : std::string(props->getString(key));
+      auto url = unset ? std::string() : std::string(props->getString(key));
+      fillChanged = url != s->fillUrl;
+      if (fillChanged) s->fillUrl = std::move(url);
     } else if (key == "dim") {
+      layoutChanged = true;
       s->dim = !unset && props->getBool(key);
     }
   }
 
-  bool const backingChanged = poster != s->posterOnBlur || fill != s->fillUrl;
+  bool const backingChanged = poster != s->posterOnBlur || fillChanged;
   if (poster != s->posterOnBlur) {
     s->posterOnBlur = poster;
     s->image->setFit(poster ? Fit::CONTAIN : Fit::COVER);
   }
   if (backingChanged) {
-    s->fillUrl = fill;
     loadBacking(*s);
     blurChanged = true;
   }
 
-  if (url != s->imageUrl) {
-    s->imageUrl = url;
-    loadImage(*s);
-  }
-  layout(*s);
-  if (blurChanged) applyBlur(*s);
-  if (focusChanged) animateFocus(*s);
+  if (imageChanged) loadImage(*s);
+  // Image loaders own visibility. Focus changes only the transform and
+  // outline opacity, never the geometry or the two text layouts.
+  if (layoutChanged || scaleChanged) layout(*s);
+  if (blurChanged || scaleChanged) applyBlur(*s);
+  if (scaleChanged && s->size.width > 0) applyShadow(*s);
+  if (focusChanged && !s->parked) animateFocus(*s);
 }
 
 void AstraCardArtViewManager::updateLayout(View<IView> view,
@@ -480,7 +493,7 @@ void AstraCardArtViewManager::animateFocus(CardState& s) {
 
 void AstraCardArtViewManager::onFocusFrame(IView* key, float t) {
   CardState* s = find(key);
-  if (!s) return;
+  if (!s || s->parked) return;
   s->focusT = std::min(1.0f, std::max(0.0f, t));
   applyFocus(*s);
 }
@@ -592,6 +605,8 @@ void AstraCardArtViewManager::onMounted(IView* key) {
   CardState* s = find(key);
   if (!s || !s->parked) return;
   s->parked = false;
+  s->focusT = s->focused ? 1.0f : 0.0f;
+  applyFocus(*s);
   parked_.erase(std::remove(parked_.begin(), parked_.end(), key),
                 parked_.end());
   loadImage(*s);
@@ -615,7 +630,14 @@ void AstraCardArtViewManager::park(IView* key) {
   if (auto clearable = s->backing.TryQueryInterface<IImageView3>()) {
     clearable->clearImage();
   }
+  if (s->animatorSubscription) s->animatorSubscription->unsubscribe();
   if (s->animator) s->animator->cancel();
+  s->animatorSubscription = nullptr;
+  s->animatorListener = nullptr;
+  s->animator = nullptr;
+  // A recycled card must never resume halfway through a focus transition.
+  s->focusT = s->focused ? 1.0f : 0.0f;
+  applyFocus(*s);
   parked_.push_back(key);
   sweepParked();
 }

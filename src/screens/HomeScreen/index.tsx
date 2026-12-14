@@ -180,7 +180,7 @@ export const HomeScreen = ({
     modeRef.current = next;
     setModeState(next);
   }, []);
-  const shift = useRef(new Animated.Value(0)).current;
+  const [shift] = useState(() => new Animated.Value(0));
   useEffect(() => {
     Animated.timing(shift, {
       toValue: hasHero && mode === 'rows' ? rowsShift : 0,

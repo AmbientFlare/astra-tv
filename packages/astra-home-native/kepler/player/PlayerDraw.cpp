@@ -451,16 +451,21 @@ Ptr<IPath> Painter::arc(float radiusPx, float sweep) const {
   return builder->build();
 }
 
-Ptr<IPath> Painter::iconPath(char const* id, float sizePx) const {
+Painter::Icon const* Painter::iconPath(char const* id, float sizePx) const {
   char key[64];
   std::snprintf(key, sizeof(key), "%s@%d", id,
                 static_cast<int>(sizePx * 10));
   auto const found = icons_.find(key);
-  if (found != icons_.end()) return found->second;
+  if (found != icons_.end()) return &found->second;
 
   char const* p = nullptr;
+  bool filled = false;
   for (auto const& icon : kIcons) {
-    if (std::strcmp(icon.id, id) == 0) p = icon.path;
+    if (std::strcmp(icon.id, id) == 0) {
+      p = icon.path;
+      filled = icon.filled;
+      break;
+    }
   }
   if (!p) p = railIconPath(id);
   if (!p) return nullptr;
@@ -518,23 +523,17 @@ Ptr<IPath> Painter::iconPath(char const* id, float sizePx) const {
       break;  // not something the table writes
     }
   }
-  auto const path = builder->build();
-  icons_[key] = path;
-  return path;
+  return &icons_.emplace(key, Icon{builder->build(), filled}).first->second;
 }
 
 void Painter::icon(View<ICanvas> canvas, char const* id, Point center,
                    float sizePx, Color color) const {
-  auto const path = iconPath(id, sizePx);
-  if (!path) return;
-  bool filled = false;
-  for (auto const& icon : kIcons) {
-    if (std::strcmp(icon.id, id) == 0) filled = icon.filled;
-  }
+  auto const* icon = iconPath(id, sizePx);
+  if (!icon || !icon->path) return;
   canvas->save();
   canvas->translate(center);
-  if (filled) canvas->drawPath(path, fill(color));
-  canvas->drawPath(path, stroke(color, 2.0f * sizePx / 24.0f));
+  if (icon->filled) canvas->drawPath(icon->path, fill(color));
+  canvas->drawPath(icon->path, stroke(color, 2.0f * sizePx / 24.0f));
   canvas->restore();
 }
 

@@ -376,13 +376,15 @@ void AstraStageViewManager::updateProps(View<IView> view,
   StageState* s = find(view.get());
   if (!s) return;
 
-  std::string const oldBackdrop = s->backdropUrl;
-  std::string const oldLogo = s->logoUrl;
-  std::string const oldPrefetch = s->prefetchUrls;
-  std::string const oldNotice = s->noticeId;
-  std::string const oldNoticeImage = s->noticeImageUrl;
-  std::string const oldFill = s->fillUrl;
-  std::string const oldArtKind = s->artKind;
+  bool imagesChanged = false;
+  bool logoChanged = false;
+  bool noticeChanged = false;
+  bool noticeImageChanged = false;
+  auto update = [](std::string& current, std::string next) {
+    if (current == next) return false;
+    current = std::move(next);
+    return true;
+  };
 
   for (auto const& key : props->getAllKeys()) {
     // A prop JS stopped sending arrives as null: back to its default.
@@ -395,7 +397,7 @@ void AstraStageViewManager::updateProps(View<IView> view,
     } else if (key == "title") {
       s->titleText = str("");
     } else if (key == "logoUrl") {
-      s->logoUrl = str("");
+      logoChanged |= update(s->logoUrl, str(""));
     } else if (key == "stripLine") {
       s->stripLine = str("");
     } else if (key == "badges") {
@@ -403,25 +405,25 @@ void AstraStageViewManager::updateProps(View<IView> view,
     } else if (key == "synopsis") {
       s->synopsisText = str("");
     } else if (key == "backdropUrl") {
-      s->backdropUrl = str("");
+      imagesChanged |= update(s->backdropUrl, str(""));
     } else if (key == "prefetchUrls") {
-      s->prefetchUrls = str("");
+      imagesChanged |= update(s->prefetchUrls, str(""));
     } else if (key == "variant") {
-      s->variant = str("strip");
+      imagesChanged |= update(s->variant, str("strip"));
     } else if (key == "accent") {
       s->accent = str("#7B61FF");
     } else if (key == "noticeId") {
-      s->noticeId = str("");
+      noticeChanged |= update(s->noticeId, str(""));
     } else if (key == "noticeTitle") {
       s->noticeTitleText = str("");
     } else if (key == "noticeBody") {
       s->noticeBodyText = str("");
     } else if (key == "noticeImageUrl") {
-      s->noticeImageUrl = str("");
+      noticeImageChanged |= update(s->noticeImageUrl, str(""));
     } else if (key == "artKind") {
-      s->artKind = str("");
+      imagesChanged |= update(s->artKind, str(""));
     } else if (key == "fillUrl") {
-      s->fillUrl = str("");
+      imagesChanged |= update(s->fillUrl, str(""));
     } else if (key == "factsLine") {
       s->factsLine = str("");
     } else if (key == "pageCount") {
@@ -435,7 +437,7 @@ void AstraStageViewManager::updateProps(View<IView> view,
 
   // A different logo is never drawn against the wrong item: until the new
   // one arrives the title stands in.
-  if (s->logoUrl != oldLogo) {
+  if (logoChanged) {
     s->logoAspect = 0;
     s->logoShownUrl.clear();
     if (s->logoRequest) s->logoRequest->tryCancel();
@@ -444,17 +446,12 @@ void AstraStageViewManager::updateProps(View<IView> view,
       clearable->clearImage();
     }
   }
-  if (s->noticeImageUrl != oldNoticeImage) loadNoticeImage(*s);
-  if (s->noticeId != oldNotice) fadeNotice(*s, !s->noticeId.empty());
+  if (noticeImageChanged) loadNoticeImage(*s);
+  if (noticeChanged) fadeNotice(*s, !s->noticeId.empty());
 
   layout(*s);
 
-  bool const imagesChanged = s->backdropUrl != oldBackdrop ||
-                             s->logoUrl != oldLogo ||
-                             s->prefetchUrls != oldPrefetch ||
-                             s->fillUrl != oldFill ||
-                             s->artKind != oldArtKind;
-  if (imagesChanged) scheduleLoads(*s);
+  if (imagesChanged || logoChanged) scheduleLoads(*s);
   // Nothing to draw behind this item: the stage is complete already.
   if (s->backdropUrl.empty() || !showsBackdrop(*s)) sendFullyDrawn(*s);
 }
@@ -855,6 +852,14 @@ void AstraStageViewManager::loadLogo(StageState& s) {
 void AstraStageViewManager::loadFill(StageState& s) {
   std::string const want =
       isHero(s) && s.artKind == kPosterOnBlur ? s.fillUrl : "";
+  // Moving to a cover (or an already loaded fill) still invalidates any
+  // in-flight request for the previous poster.
+  if (s.fillLoadingUrl != want && s.fillRequest) {
+    s.fillLoadingUrl.clear();
+    s.fillRequest->tryCancel();
+    s.fillRequest = nullptr;
+    s.fillListener = nullptr;
+  }
   if (s.pendingFillUrl != want) {
     s.pendingFill = nullptr;
     s.pendingFillUrl.clear();
@@ -863,7 +868,6 @@ void AstraStageViewManager::loadFill(StageState& s) {
       want == s.fillLoadingUrl) {
     return;
   }
-  if (s.fillRequest) s.fillRequest->tryCancel();
   s.fillLoadingUrl = want;
   s.fillListener =
       Ptr<StageImageListener>::Make(this, s.root.get(), StageSlot::Fill, want);
