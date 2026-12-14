@@ -64,6 +64,7 @@ describe('visibleButtons', () => {
       'skipForward',
       'nextChapter',
       'audioSubs',
+      'bitrate',
       'chapters',
       'next',
       'options',
@@ -76,12 +77,36 @@ describe('visibleButtons', () => {
       'playPause',
       'skipForward',
       'audioSubs',
+      'bitrate',
       'options',
     ]);
   });
 
   it('is empty for live TV', () => {
     expect(visibleButtons(liveChannel)).toEqual([]);
+  });
+
+  it('opens bitrate before options and Back returns focus to the bitrate button', () => {
+    const opened = run(
+      at({
+        layer: 'controls',
+        focus: 'buttons',
+        buttonIndex: buttons.indexOf('bitrate'),
+      }),
+      ep,
+      'select',
+      'press',
+    );
+    expect(opened.overlay).toMatchObject({
+      layer: 'options',
+      optionsPanel: 'bitrate',
+    });
+    const closed = run(opened.overlay, ep, 'back');
+    expect(closed.overlay).toMatchObject({
+      layer: 'controls',
+      focus: 'buttons',
+      buttonIndex: buttons.indexOf('bitrate'),
+    });
   });
 });
 

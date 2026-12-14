@@ -45,6 +45,18 @@ describe('optionsModel panels', () => {
       expect(optionsModel(pausedEpisode, panel).columnSlots).toBe(4);
     }
   });
+  it('shows quality caps, reflects the saved default once, and sends Auto as undefined', () => {
+    const m = optionsModel(
+      withState(pausedEpisode, {preferredMaxBitrate: 8000000}),
+      'bitrate',
+    );
+    const rows = m.columns[0].rows;
+    expect(m.columns[0].id).toBe('bitrate');
+    expect(rows.map((r) => r.selected).filter(Boolean)).toHaveLength(1);
+    expect(rows[0].command).toEqual({type: 'setBitrate', bitrate: undefined});
+    expect(rows[0].label).toContain('8.0 Mbps');
+    expect(rows.find((r) => r.label === '8 Mbps')?.selected).toBe(false);
+  });
   it('track picks stay open; sleep rows close; diagnostics rows stay open', () => {
     const m = optionsModel(pausedEpisode, 'all');
     const closes = (id: string) =>

@@ -1902,12 +1902,14 @@ export const PlayerScreen = ({
       audioTrack,
       subtitleTrack,
       failure,
+      bitrate,
       reason = 'reload',
     }: {
       position?: number;
       audioTrack?: JellyfinMediaTrack;
       subtitleTrack?: JellyfinMediaTrack | null;
       failure?: PlaybackFailure;
+      bitrate?: number;
       reason?: string;
     } = {}) => {
       if (reason !== 'seek') {
@@ -1926,7 +1928,12 @@ export const PlayerScreen = ({
             0,
             duration > 0 ? Math.min(duration - 1, position) : position,
           );
-      const restorePaused = reason === 'seek' && isPausedRef.current;
+      const restorePaused =
+        (reason === 'seek' || reason === 'bitrate') && isPausedRef.current;
+      const previousBitrate = selectedBitrate.current;
+      if (reason === 'bitrate') {
+        selectedBitrate.current = bitrate;
+      }
       const targetTicks = toTicks(target);
       trackReloadInProgress.current = true;
       sessionReady.current = false;
@@ -1943,7 +1950,10 @@ export const PlayerScreen = ({
       if (audioTrack) {
         setSelectedAudioTrackIndex(audioTrack.index);
       }
-      const restoreAudioPick = () => {
+      const restoreSelection = () => {
+        if (reason === 'bitrate') {
+          selectedBitrate.current = previousBitrate;
+        }
         if (audioTrack) {
           selectedAudioIndex.current = previousAudioIndex;
           setSelectedAudioTrackIndex(previousAudioIndex);
@@ -2164,7 +2174,7 @@ export const PlayerScreen = ({
             return;
           }
           setStarting(false);
-          restoreAudioPick();
+          restoreSelection();
           // The error prompt takes over; no panel stays open under it.
           closeOptionsPanel();
           setStartupError(
@@ -2185,7 +2195,7 @@ export const PlayerScreen = ({
       } catch (error) {
         if (!isPlaybackCancelled(error) && !unmountedRef.current) {
           setStarting(false);
-          restoreAudioPick();
+          restoreSelection();
           closeOptionsPanel();
           setStartupError(t('player.releasePlayerFailed'));
         }
@@ -2728,6 +2738,8 @@ export const PlayerScreen = ({
       selectedAudioTrackIndex,
       selectedSubtitleTrackIndex,
       statusText,
+      selectedBitrate: selectedBitrate.current,
+      preferredMaxBitrate,
       sleepChoice: sleepTimerChoice(sleepTimer),
       sleepMinutesLeft: sleepMinutesLeft,
       showStats: showPlaybackStats,
@@ -2792,6 +2804,17 @@ export const PlayerScreen = ({
         if (track) {
           reloadWithTrack({subtitleTrack: track});
         }
+      },
+      setBitrate: (bitrate) => {
+        if (
+          isLive ||
+          trackReloadInProgress.current ||
+          !sessionReady.current ||
+          selectedBitrate.current === bitrate
+        ) {
+          return;
+        }
+        startPlayback({reason: 'bitrate', bitrate});
       },
       setSleep: (choice) => {
         trace('sleep.set', String(choice ?? 'off'));

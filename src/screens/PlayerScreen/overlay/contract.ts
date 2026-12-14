@@ -28,10 +28,16 @@ export type ButtonId =
   | 'audioSubs'
   | 'chapters'
   | 'next'
+  | 'bitrate'
   | 'options';
 /** Which columns the options layer shows: both groups, or one of them. */
-export type OptionsPanel = 'all' | 'tracks' | 'settings';
-export type OptionsColumn = 'audio' | 'subtitles' | 'sleep' | 'diagnostics';
+export type OptionsPanel = 'all' | 'tracks' | 'settings' | 'bitrate';
+export type OptionsColumn =
+  | 'audio'
+  | 'subtitles'
+  | 'sleep'
+  | 'diagnostics'
+  | 'bitrate';
 
 export interface TrackOption {
   /** The stream index reloadWithTrack takes. */
@@ -82,6 +88,8 @@ export interface PlayerUiState {
   subtitleTracks: TrackOption[];
   selectedAudioIndex: number | null;
   selectedSubtitleIndex: number | null;
+  selectedBitrate?: number;
+  preferredMaxBitrate?: number;
   chapters: ChapterInfo[];
   prompt: PromptState;
   sleep: {choice: SleepTimerChoice; minutesLeft?: number};
@@ -104,6 +112,7 @@ export type PlayerCommand =
   | {type: 'transportTap'; direction: 1 | -1}
   | {type: 'selectAudio'; index: number}
   | {type: 'selectSubtitle'; index: number | null}
+  | {type: 'setBitrate'; bitrate: number | undefined}
   | {type: 'setSleep'; choice: SleepTimerChoice}
   | {type: 'toggleStats'}
   | {type: 'toggleTraces'}

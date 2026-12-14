@@ -1006,6 +1006,30 @@ describe('PlayerScreen native session integration', () => {
     });
   });
 
+  it('renegotiates a lower bitrate at the current playback position', async () => {
+    const view = mount();
+    await start(view);
+    await act(async () => {
+      mockVideos[0].currentTime = 100;
+      mockVideos[0].emit('timeupdate');
+    });
+    for (const key of ['up', 'down', 'right', 'right', 'right', 'select']) {
+      await tap(key);
+    }
+    expect(optionsHost(view)?.props.model).toContain('2 Mbps');
+    await tap('down');
+    await tap('select');
+    const calls = (getStreamUrl as jest.Mock).mock.calls;
+    expect(calls).toHaveLength(2);
+    expect(calls[1][4]).toBe(100 * 10000000);
+    expect(calls[1][5].maxStreamingBitrate).toBe(20000000);
+    expect(optionsHost(view)).toBeUndefined();
+    await act(async () => {
+      view.unmount();
+      await flush();
+    });
+  }, 15000);
+
   it('moves focus from the seek bar to Play/Pause on Down', async () => {
     const view = mount();
     await start(view);

@@ -38,6 +38,7 @@ export const visibleButtons = (s: PlayerUiState): ButtonId[] => {
     row.push('nextChapter');
   }
   row.push('audioSubs');
+  row.push('bitrate');
   if (hasChapters) {
     row.push('chapters');
   }
@@ -146,6 +147,8 @@ const closeOptions = (
   const opener: ButtonId | null =
     o.optionsPanel === 'tracks'
       ? 'audioSubs'
+      : o.optionsPanel === 'bitrate'
+      ? 'bitrate'
       : o.optionsPanel === 'settings'
       ? 'options'
       : null;
@@ -207,6 +210,8 @@ const pressButton = (
     }
     case 'audioSubs':
       return {overlay: openOptions(o, s, 'tracks'), commands: []};
+    case 'bitrate':
+      return {overlay: openOptions(o, s, 'bitrate'), commands: []};
     case 'options':
       return {overlay: openOptions(o, s, 'settings'), commands: []};
     case 'chapters':
