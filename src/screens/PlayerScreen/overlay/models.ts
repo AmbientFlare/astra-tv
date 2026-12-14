@@ -101,7 +101,11 @@ export const optionsModel = (
 
     return {
       title: t('settings.maxBitrate'),
-      streamInfoLine: s.streamInfoLine,
+      // Jellyfin's media-source dimensions and bitrate describe the input,
+      // even when the delivered stream has been downscaled.
+      streamInfoLine: s.streamInfoLine
+        ? `${t('detail.source')} · ${s.streamInfoLine}`
+        : '',
       columns: [bitrate],
       columnSlots: 2,
     };

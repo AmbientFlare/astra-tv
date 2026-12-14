@@ -335,7 +335,9 @@ constexpr PlayerIcon kIcons[] = {
      "M 21 20 L 16 20 M 12 20 L 3 20 M 14 2 L 14 6 M 8 10 L 8 14 "
      "M 16 18 L 16 22",
      false},
-    {"bitrate", "M 4 5 L 20 5 M 4 12 L 20 12 M 4 19 L 20 19 M 8 3 L 8 7 M 15 10 L 15 14 M 11 17 L 11 21", false},
+    {"bitrate",
+     "M 4 20 L 4 17 M 9 20 L 9 13 M 14 20 L 14 9 M 19 20 L 19 4",
+     false},
     {"close", "M 18 6 L 6 18 M 6 6 L 18 18", false},
     {"check", "M 20 6 L 9 17 L 4 12", false},
 };
