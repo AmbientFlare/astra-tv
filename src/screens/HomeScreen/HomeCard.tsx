@@ -51,7 +51,7 @@ interface HomeCardProps {
 }
 
 /** Focus, caption and accessibility in React Native, with native art. */
-export const HomeCard = React.memo(function HomeCard({
+export const HomeCard = React.memo(function HomeCardView({
   id,
   title,
   subtitle,

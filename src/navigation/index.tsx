@@ -770,7 +770,7 @@ export const RootNavigator = () => {
         if (!socketServerUrl || !socketAccessToken || !socketUserId) {
           return;
         }
-        void (async () => {
+        (async () => {
           try {
             const item = await getItemDetails(
               socketServerUrl,

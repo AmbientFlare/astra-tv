@@ -28,7 +28,7 @@ interface GenreTileProps {
  * A genre's picture under a dark scrim, its name and title count in the
  * middle. Focus is the cards' white ring, drawn by the native art.
  */
-export const GenreTile = React.memo(function GenreTile({
+export const GenreTile = React.memo(function GenreTileView({
   genre,
   preferredFocus,
   focusRef,

@@ -173,7 +173,7 @@ const WideLayer = ({
  * the See all tile) centred on it. It draws its own poster from plain values,
  * so a key press that leaves a case where it was does not draw it again.
  */
-const BeltCell = React.memo(function BeltCell({
+const BeltCell = React.memo(function BeltCellView({
   id,
   index,
   position,
@@ -239,7 +239,7 @@ const BeltCell = React.memo(function BeltCell({
   );
 });
 
-export const RowStrip = React.memo(function RowStrip({
+export const RowStrip = React.memo(function RowStripView({
   row,
   column: rawColumn,
   focused,

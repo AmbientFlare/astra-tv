@@ -3,6 +3,16 @@ import {colors} from '../../theme';
 
 /** Styles shared by the settings pages and their rows. */
 export const styles = StyleSheet.create({
+  nativeScreen: {flex: 1, backgroundColor: colors.surface.screen},
+  nativeContent: {flex: 1},
+  telemetryText: {color: colors.text.primary, fontSize: 11},
+  telemetryInput: {
+    color: colors.text.primary,
+    borderColor: colors.border.control,
+    borderWidth: 0.5,
+    padding: 8,
+    fontSize: 12,
+  },
   screen: {
     flex: 1,
     backgroundColor: colors.surface.screen,

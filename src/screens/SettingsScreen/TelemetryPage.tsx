@@ -6,6 +6,7 @@ import {
 } from '../../services/telemetry';
 import {t, type MessageKey} from '../../i18n';
 import {MenuRow, Page} from './widgets';
+import {styles} from './styles';
 import {colors} from '../../theme';
 
 const statusReasonKey = (reason: string): MessageKey => {
@@ -27,7 +28,7 @@ export const TelemetryPage = ({onBack}: {onBack: () => void}) => {
   const status = telemetryStatus();
   return (
     <Page title={t('settings.developerTelemetry')} onBack={onBack}>
-      <Text style={{color: colors.text.primary, fontSize: 11}}>
+      <Text style={styles.telemetryText}>
         {t('settings.developerTelemetryHint')}
       </Text>
       <TextInput
@@ -39,18 +40,12 @@ export const TelemetryPage = ({onBack}: {onBack: () => void}) => {
         autoCapitalize="none"
         autoCorrect={false}
         secureTextEntry
-        style={{
-          color: colors.text.primary,
-          borderColor: colors.border.control,
-          borderWidth: 0.5,
-          padding: 8,
-          fontSize: 12,
-        }}
+        style={styles.telemetryInput}
       />
       <MenuRow
         title={t('settings.enableTelemetry')}
         onPress={() => {
-          void configureManualTelemetry(telemetryPhrase).then((enabled) => {
+          configureManualTelemetry(telemetryPhrase).then((enabled) => {
             setTelemetryPhrase('');
             setTelemetryMessage(
               enabled
@@ -63,12 +58,12 @@ export const TelemetryPage = ({onBack}: {onBack: () => void}) => {
       <MenuRow
         title={t('settings.disableTelemetry')}
         onPress={() => {
-          void configureManualTelemetry('').then(() =>
+          configureManualTelemetry('').then(() =>
             setTelemetryMessage(t('settings.telemetryStopped')),
           );
         }}
       />
-      <Text style={{color: colors.text.primary, fontSize: 11}}>
+      <Text style={styles.telemetryText}>
         {telemetryMessage ||
           (status.armed
             ? t('settings.telemetryEnabled')

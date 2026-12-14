@@ -13,7 +13,7 @@ interface SeasonPillsProps {
   onFocusPill?(): void;
 }
 
-const Pill = React.memo(function Pill({
+const Pill = React.memo(function PillView({
   season,
   selected,
   onSelect,

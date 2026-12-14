@@ -64,7 +64,7 @@ export const installJsErrorCapture = (
         previous(error, isFatal);
         return;
       }
-      void Promise.race([
+      Promise.race([
         write.catch(() => undefined),
         new Promise((resolve) => setTimeout(resolve, FATAL_PERSIST_WAIT_MS)),
       ]).then(() => previous(error, isFatal));

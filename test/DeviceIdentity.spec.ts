@@ -120,9 +120,8 @@ describe('persistent installation identity', () => {
     ) as any;
     const controller = new AbortController();
     const request = getJson('https://server', {signal: controller.signal});
-    const rejected = expect(request).rejects.toThrow('aborted');
     await Promise.resolve();
     controller.abort();
-    await rejected;
+    await expect(request).rejects.toThrow('aborted');
   });
 });

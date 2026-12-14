@@ -65,7 +65,7 @@ export const SyncPlayPage = ({
 
   useEffect(() => {
     if (!snapshot.group) {
-      void refresh();
+      refresh();
     }
   }, [refresh, snapshot.group]);
 
@@ -154,7 +154,7 @@ export const SyncPlayPage = ({
                   ? t(syncPlayStateLabel[candidate.State])
                   : candidate.State
               }`}
-              onPress={() => void join(candidate)}
+              onPress={() => { join(candidate); }}
             />
           ))}
           {access === 'CreateAndJoinGroups' ? (
@@ -162,14 +162,14 @@ export const SyncPlayPage = ({
               preferred={!groups?.length}
               title={t('syncPlay.startGroup')}
               subtitle={t('syncPlay.othersCanJoin', {name: groupName})}
-              onPress={() => void create()}
+              onPress={() => { create(); }}
             />
           ) : null}
           <MenuRow
             preferred={!groups?.length && access !== 'CreateAndJoinGroups'}
             title={t('syncPlay.lookAgain')}
             subtitle={t('syncPlay.lookAgainHint')}
-            onPress={() => void refresh()}
+            onPress={() => { refresh(); }}
           />
         </>
       )}

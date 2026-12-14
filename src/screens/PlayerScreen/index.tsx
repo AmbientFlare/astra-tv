@@ -728,7 +728,7 @@ export const PlayerScreen = ({
       if (!stream || !sessionReady.current) {
         return;
       }
-      void reporter.current?.progress({
+      reporter.current?.progress({
         ...stream,
         audioStreamIndex: selectedAudioIndex.current,
         subtitleStreamIndex: selectedSubtitleIndex.current,
@@ -833,7 +833,7 @@ export const PlayerScreen = ({
       releasePromise.current = cleanup;
       // Keep a rejected cleanup barrier: a failed native release must not allow
       // a new player to attach to resources whose lifetime is still unresolved.
-      void cleanup.then(
+      cleanup.then(
         () => {
           if (releasePromise.current === cleanup) {
             releasePromise.current = null;
@@ -870,12 +870,12 @@ export const PlayerScreen = ({
       sessionController.current.invalidate();
       sessionReady.current = false;
       countdownRef.current?.cancel();
-      void shakaPlayerRef.current?.cancelLoad().catch(() => undefined);
+      shakaPlayerRef.current?.cancelLoad().catch(() => undefined);
       const handle = statsPlayback.current;
       const disposed = sessionController.current.dispose(() =>
         releaseMedia(immediate, 'session.exit'),
       );
-      void Promise.resolve(disposed)
+      Promise.resolve(disposed)
         .catch(() => undefined)
         .then(() => finishStats(handle));
       return disposed;
@@ -906,7 +906,7 @@ export const PlayerScreen = ({
   }, []);
 
   const handleBack = useCallback(() => {
-    void stopPlayback(true)
+    stopPlayback(true)
       .then(() => {
         // What the player freed goes back to the system before the next
         // screen allocates, as on the background path.
@@ -1515,7 +1515,7 @@ export const PlayerScreen = ({
 
     if (!sessionReady.current) {
       if (!trackReloadInProgress.current) {
-        void reloadAtSecondsRef.current?.(0);
+        reloadAtSecondsRef.current?.(0);
       }
       return;
     }
@@ -1692,7 +1692,7 @@ export const PlayerScreen = ({
           ? seriesTrackPickKey(userId, item.seriesId)
           : undefined;
       // Nothing below depends on another, so the reads go out together.
-      const [serverCanTranscodeVideo, seriesTrackPick, mediaSourceId] =
+      const [serverCanTranscodeVideo, seriesTrackPick, selectedSourceId] =
         await Promise.all([
           // The stored verdict first: once this server has been observed
           // failing the re-encode, its stated permission is worthless and
@@ -1726,7 +1726,7 @@ export const PlayerScreen = ({
       const probing = transcodeForDecoder && transcodeProbeArmed.current;
       if (probing) {
         transcodeProbeArmed.current = false;
-        void recordTranscodeProbe(serverKey);
+        recordTranscodeProbe(serverKey);
       }
       decodedFramesThisSession.current = 0;
       forcedTranscodeReadyAtMs.current = null;
@@ -1768,7 +1768,7 @@ export const PlayerScreen = ({
               userId,
               itemId: item.id,
               startTicks,
-              mediaSourceId,
+              mediaSourceId: selectedSourceId,
             })
           : undefined;
       if (prefetched) {
@@ -1788,7 +1788,7 @@ export const PlayerScreen = ({
           maxStreamingBitrate: selectedBitrate.current ?? preferredMaxBitrate,
           // On a reload the server has already named its source; reusing that
           // id keeps a track change pointed at the same one.
-          mediaSourceId,
+          mediaSourceId: selectedSourceId,
           onLiveStreamOpened: (liveStreamId) => {
             openLiveStreamId.current = liveStreamId;
           },
@@ -2051,15 +2051,15 @@ export const PlayerScreen = ({
               // report, the next launch can send it and free the transcode.
               const owner = {serverUrl, userId: userId ?? ''};
               if (event === 'start') {
-                void noteSessionOpen(owner, value);
+                noteSessionOpen(owner, value);
                 return reportPlaybackStart(serverUrl, accessToken, value);
               }
               if (event === 'stop') {
                 await reportPlaybackStopped(serverUrl, accessToken, value);
-                void noteSessionClosed(value.playSessionId);
+                noteSessionClosed(value.playSessionId);
                 return;
               }
-              void noteSessionOpen(owner, value);
+              noteSessionOpen(owner, value);
               return reportPlaybackProgress(serverUrl, accessToken, value);
             },
             () => trace('report.error', 'Jellyfin playback report failed'),
@@ -2093,7 +2093,7 @@ export const PlayerScreen = ({
             playbackCounted.current = true;
             recordPlayback().catch(() => undefined);
           }
-          void reporter.current?.start({
+          reporter.current?.start({
             ...stream,
             audioStreamIndex: selectedAudioIndex.current,
             subtitleStreamIndex: selectedSubtitleIndex.current,
@@ -2158,7 +2158,7 @@ export const PlayerScreen = ({
                 !unmountedRef.current &&
                 playbackGeneration.current === generation
               ) {
-                void startPlaybackRef.current({failure, reason: 'recovery'});
+                startPlaybackRef.current({failure, reason: 'recovery'});
               }
             }, RECOVERY_RETRY_DELAY_MS);
             return;
@@ -2336,19 +2336,19 @@ export const PlayerScreen = ({
       )
     ) {
       decoderTranscodeUnusable.current = true;
-      void recordTranscodeFailure(serverKey);
+      recordTranscodeFailure(serverKey);
       playbackRecoveryAttempt.current = 0;
       trace(
         'playback.decoderRisk',
         'forced transcode produced no frames; falling back to passthrough',
       );
-      void startPlayback({failure, reason: 'recovery'});
+      startPlayback({failure, reason: 'recovery'});
       return;
     }
     if (playbackRecoveryAttempt.current >= MAX_PLAYBACK_RECOVERIES) {
       sessionReady.current = false;
       videoRef.current?.pause();
-      void sessionController.current
+      sessionController.current
         .replace(async () => {
           await releaseMedia();
           if (!unmountedRef.current) {
@@ -2366,7 +2366,7 @@ export const PlayerScreen = ({
       return;
     }
     playbackRecoveryAttempt.current += 1;
-    void startPlayback({failure, reason: 'recovery'});
+    startPlayback({failure, reason: 'recovery'});
   };
 
   useTVEventHandler((event) => {
@@ -2409,7 +2409,7 @@ export const PlayerScreen = ({
       if (!handoffInProgress.current) {
         clearSleepTimer();
       }
-      void stopPlaybackRef.current().catch(() => {
+      stopPlaybackRef.current().catch(() => {
         trace('session.cleanup', 'native release failed');
       });
     };
@@ -2425,7 +2425,7 @@ export const PlayerScreen = ({
           setImagesReleased(true);
           // Before anything else: nothing after the first await is
           // guaranteed to run once the app is in the background.
-          void releaseMedia(true).catch(() =>
+          releaseMedia(true).catch(() =>
             trace('session.background', 'decoder release failed'),
           );
           // The stop report goes out now, not after the native release: that
@@ -2436,7 +2436,7 @@ export const PlayerScreen = ({
           // still mounted then keeps ~100 MB that the low-memory killer counts
           // against Astra behind the screensaver. A later player waits on this
           // release through the shared native queue.
-          void stopPlaybackRef
+          stopPlaybackRef
             .current()
             .catch(() => trace('session.background', 'native release failed'))
             .then(collectGarbage);
@@ -2582,7 +2582,7 @@ export const PlayerScreen = ({
       } catch {
         /* The native side may already have let it go. */
       }
-      void stopPlaybackRef
+      stopPlaybackRef
         .current()
         .then(returnToLibrary)
         .catch(() => trace('session.surface', 'native release failed'));
@@ -2777,7 +2777,7 @@ export const PlayerScreen = ({
         }
         const track = findTrack(currentStream?.audioTracks, index);
         if (track) {
-          void reloadWithTrack({audioTrack: track});
+          reloadWithTrack({audioTrack: track});
         }
       },
       selectSubtitle: (index) => {
@@ -2785,12 +2785,12 @@ export const PlayerScreen = ({
           return;
         }
         if (index === null) {
-          void reloadWithTrack({subtitleTrack: null});
+          reloadWithTrack({subtitleTrack: null});
           return;
         }
         const track = findTrack(currentStream?.subtitleTracks, index);
         if (track) {
-          void reloadWithTrack({subtitleTrack: track});
+          reloadWithTrack({subtitleTrack: track});
         }
       },
       setSleep: (choice) => {
@@ -2827,7 +2827,7 @@ export const PlayerScreen = ({
         }
       },
       changeChannel: (direction) => {
-        void changeChannel(direction);
+        changeChannel(direction);
       },
       askStop: () => setShowExitConfirm(true),
       cancelStop: () => setShowExitConfirm(false),

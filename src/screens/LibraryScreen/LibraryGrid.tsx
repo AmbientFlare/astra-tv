@@ -153,7 +153,7 @@ const useOpening = (
  * Drawn again only when what it shows changes: a focus move draws nothing
  * here, since the TV moves focus between cards on its own.
  */
-export const LibraryGrid = React.memo(function LibraryGrid({
+export const LibraryGrid = React.memo(function LibraryGridView({
   items,
   view,
   gridRef,
@@ -229,10 +229,7 @@ export const LibraryGrid = React.memo(function LibraryGrid({
             const handlers = handlersFor(item, index);
             return (
               <View
-                style={[
-                  styles.cell,
-                  {marginRight: (index + 1) % columns === 0 ? 0 : GRID_GAP},
-                ]}>
+                style={(index + 1) % columns === 0 ? styles.lastCell : styles.cell}>
                 <HomeCard
                   id={item.id}
                   accent={colors.fill.accent}
@@ -335,7 +332,8 @@ const StatusButton = ({
 const styles = StyleSheet.create({
   guide: {flex: 1},
   grid: {paddingBottom: 40, paddingHorizontal: GRID_PAD, paddingTop: GRID_PAD},
-  cell: {marginBottom: GRID_GAP},
+  cell: {marginBottom: GRID_GAP, marginRight: GRID_GAP},
+  lastCell: {marginBottom: GRID_GAP, marginRight: 0},
   status: {alignItems: 'center', gap: 10, paddingTop: 32},
   statusText: {color: colors.text.secondary, fontSize: 13},
   button: {

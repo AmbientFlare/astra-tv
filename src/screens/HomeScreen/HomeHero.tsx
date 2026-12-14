@@ -62,7 +62,7 @@ const useAppActive = () => {
   return active;
 };
 
-export const HomeHero = React.memo(function HomeHero({
+export const HomeHero = React.memo(function HomeHeroView({
   items,
   entry,
   shown,

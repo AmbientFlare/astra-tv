@@ -102,5 +102,5 @@ export const closeOutSessionTelemetry = ({
     waitingEvents: diagnostics.waitingEventCount,
     lastError: diagnostics.lastError,
   });
-  void flushTelemetry();
+  flushTelemetry();
 };

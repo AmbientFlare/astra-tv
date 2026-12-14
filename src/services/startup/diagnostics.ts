@@ -16,7 +16,7 @@ import {
 export const startDiagnostics = (): void => {
   // The probes run for every viewer, telemetry on or off: the player reads
   // their answers. Telemetry only decides whether they are also sent.
-  void bootstrapTelemetry()
+  bootstrapTelemetry()
     .catch(() => undefined)
     .then(async () => {
       // Observational only -- nothing branches on this. It answers whether
