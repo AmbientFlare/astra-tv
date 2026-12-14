@@ -450,6 +450,7 @@ const parseFound = (raw: string): DiscoveredServer[] => {
  */
 export const findTailnetServers = async (
   timeoutMs = 4000,
+  active: () => boolean = () => true,
 ): Promise<DiscoveredServer[]> => {
   if (native.status()?.state !== 2) {
     return [];
@@ -467,6 +468,12 @@ export const findTailnetServers = async (
   return new Promise((resolve) => {
     let tries = 0;
     const poll = () => {
+      // The tunnel owns its bounded search. Stop polling as soon as the
+      // screen goes away or starts another scan.
+      if (!active()) {
+        resolve([]);
+        return;
+      }
       tries += 1;
       try {
         const raw = native.serverSearchResult();

@@ -8,14 +8,14 @@
 
 **Tech Stack:** RN 0.83 on Vega OS (Vega SDK 2.0.15159), TypeScript, Jest, C++ IViewManager views in `packages/astra-home-native/kepler/player/`.
 
-**Spec:** `docs/superpowers/specs/2026-12-11-player-review-design.md` (worktree `/home/levi/projects/astra-player`, branch `design/player-part4`, PR #97).
+**Spec:** `docs/superpowers/specs/2026-12-11-player-review-design.md` (worktree `.`, branch `design/player-part4`, PR #97).
 
 ## Global Constraints
 
-- Gate before every commit: `npx jest && npx tsc --noEmit` pass; `npx eslint --resolve-plugins-relative-to /home/levi/projects/astra <changed files>` adds no new errors.
+- Gate before every commit: `npx jest && npx tsc --noEmit` pass; `npx eslint --resolve-plugins-relative-to . <changed files>` adds no new errors.
 - Public repo: no real titles, server addresses, accounts or telemetry numbers in code, tests, commits or screenshots. Tests use invented titles ("Sample Film", "Sample Show").
 - Stage files by name; never `git commit -a`. No attribution lines or AI mentions in commits. Never commit `docs/IMPLEMENTATION_STATUS.md`, `docs/deferred-work.md`, `crash-work/`, `__pycache__`, or the user-engagement `.so`.
-- The native `.so` is tracked: after a native change, build (`export PATH=/home/levi/vega/sdk/vega-sdk/main/2.0.15159/bin:$PATH; cd packages/astra-home-native && vega build --target armv7 --buildType Release`) and commit it with `git add -f`.
+- The native `.so` is tracked: after a native change, build (`export PATH=$KEPLER_SDK_PATH/bin:$PATH; cd packages/astra-home-native && vega build --target armv7 --buildType Release`) and commit it with `git add -f`.
 - Off-limits: `loadStream`, `loadVideoSource`, `createFreshVideoPlayer`, `attachPlaybackEvents`, the shaka setup, the decoder, `services/videoSeeking`, the 350 ms dedupe, `packages/astra-tailnet`. No new dependencies. No WebViews. No RN-drawn player UI.
 - The Menu pop-up's layout and font sizes do not change.
 - Next never surprises: no suggestions; no clear next title means no Next button.
@@ -173,7 +173,7 @@ git commit -m "feat(player): previous and next chapter buttons"
 **Files:**
 - Modify: PR #97 body (scratchpad `pr-body.md`), no repo files unless a fix is needed.
 
-- [ ] **Step 1: Build and install.** Native `.so` current; `npx react-native build-vega --build-type Release --target armv7 --build-number 2026121124 --build-version 1.7.1` (or higher if the stick has newer); `vega device install-app -d 127.0.0.1:5557 -p build/armv7-release/astra_armv7.vpkg`. Never `vega run-app`; no settings changes.
+- [ ] **Step 1: Build and install.** Native `.so` current; `npx react-native build-vega --build-type Release --target armv7 --build-number 2026121124 --build-version 1.7.1` (or higher if the stick has newer); `vega device install-app -d "$DEVICE_SERIAL" -p build/armv7-release/astra_armv7.vpkg`. Never `vega run-app`; no settings changes.
 - [ ] **Step 2: Note the test title's state.** The test title is the long chaptered film from part 4's runs, on the owner's profile. Before playing it, record its resume position and played state from the server (`Users/{userId}/Items/{id}` `UserData`); keep the numbers in the scratchpad only.
 - [ ] **Step 3: Check, with screenshots to the scratchpad** (press keys before shooting; screenshots take ~6 s, longer than the 5 s auto-hide): the button row with chapter buttons; Previous/Next chapter jumps; Audio & Subtitles panel (two columns, centred, today's column width) stays open on a subtitle pick and an audio pick, Back closes; Options panel; Menu still shows all four columns identical to before; the chapters row shows pictures and the white frame moves with Right; read the `chapters.images` trace from the stick log; Next appears on a film opened from a library page and plays the following film.
 - [ ] **Step 4: Memory run.** Repeat part 4's MemAvailable run (scratchpad `memrun.py`) for 10 minutes with the chapters row opened and scrolled each minute; it must stay flat against part 4's numbers (262–279 MB during playback).

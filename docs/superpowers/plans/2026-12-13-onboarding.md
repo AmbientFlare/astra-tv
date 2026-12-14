@@ -12,10 +12,10 @@
 
 ## Global Constraints
 
-- Worktree `/home/levi/projects/astra-integration`, branch `feat/onboarding-v2`, PR into `integration/2.0`. Never touch `main`, no release, no feature freeze.
+- Worktree `.`, branch `feat/onboarding-v2`, PR into `integration/2.0`. Never touch `main`, no release, no feature freeze.
 - Gate before every commit: `npx jest && npx tsc --noEmit` (run `node scripts/prepare-telemetry.cjs` first if tsc complains about telemetry inputs).
-- Native build: `export PATH=/home/levi/vega/sdk/vega-sdk/main/2.0.15159/bin:$PATH; cd packages/astra-home-native && vega build --target armv7 --buildType Release`; commit the rebuilt `.so` with `git add -f`, and keep `dist/kepler/tm-manifest.json` and every view name in `ViewManagerFactory.cpp` in step.
-- App build: `export PATH=/home/levi/vega/sdk/vega-sdk/main/2.0.15159/bin:$PATH && npx react-native build-vega --build-type Release --target armv7 --build-number 2026121401 --build-version 1.7.1`.
+- Native build: `export PATH=$KEPLER_SDK_PATH/bin:$PATH; cd packages/astra-home-native && vega build --target armv7 --buildType Release`; commit the rebuilt `.so` with `git add -f`, and keep `dist/kepler/tm-manifest.json` and every view name in `ViewManagerFactory.cpp` in step.
+- App build: `export PATH=$KEPLER_SDK_PATH/bin:$PATH && npx react-native build-vega --build-type Release --target armv7 --build-number 2026121401 --build-version 1.7.1`.
 - Every new string in all six locales (`src/i18n/locales/{en,de,es,fr,it,pt}.ts`). Wording describes the outcome, not hardware (rule in `ServerCapabilitiesScreen/questions.ts`).
 - Server-supplied text going into a native model string passes through the `record()` sanitiser pattern in `SettingsScreen/encode.ts` (no `\t`, `\n`, `\r`).
 - Text entry uses `TVTextInput` (system keyboard). No pop-up dialogs anywhere in the flow.

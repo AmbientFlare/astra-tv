@@ -32,8 +32,8 @@ const emptyConfig: CapabilitiesConfig = {version: 1, servers: {}};
  *
  * The base URL, not the profile id: a profile id is `<server>:<user>`, and
  * whether a box has a GPU is a fact about the box rather than about who is
- * signed in to it. Keying by URL also means PlayerScreen -- which is handed a
- * server URL and no profile -- can read the same record the wizard wrote.
+ * signed in to it. Use the saved URL before routing. The navigator passes this key to
+ * Player and Settings separately from the URL used for network requests.
  */
 export const serverCapabilityKey = (serverUrl: string): string =>
   serverUrl.trim().toLowerCase().replace(/\/+$/, '');

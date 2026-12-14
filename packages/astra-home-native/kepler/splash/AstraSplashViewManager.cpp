@@ -21,12 +21,13 @@ Color const kCaption{0.95f, 0.91f, 0.82f, 0.94f};  // warm white, like the motto
 Color const kShade{0, 0, 0, 0.7f};
 
 struct SplashListener : apmf::ApmfBase<SplashListener, IImageLoadListener> {
-  SplashListener(AstraSplashViewManager* manager, IView* key, std::string url)
-      : manager_(manager), key_(key), url_(std::move(url)) {}
+  SplashListener(AstraSplashViewManager* manager, IView* key, std::string url,
+                 std::weak_ptr<int> token)
+      : manager_(manager), key_(key), url_(std::move(url)), token_(token) {}
   void onStart(View<IImageLoadRequest>) {}
   void onProgress(View<IImageLoadRequest>, float) {}
   void onSuccess(View<IImageLoadRequest>, View<SplashImage> image) {
-    manager_->onImageLoaded(key_, url_, image);
+    if (!token_.expired()) manager_->onImageLoaded(key_, url_, image);
   }
   // A missing picture leaves the system splash showing until JS hides it.
   void onFailure(View<IImageLoadRequest>, ImageLoadError const&) {}
@@ -36,6 +37,7 @@ struct SplashListener : apmf::ApmfBase<SplashListener, IImageLoadListener> {
   AstraSplashViewManager* manager_;
   IView* key_;
   std::string url_;
+  std::weak_ptr<int> token_;
 };
 
 struct EmptyPayload : apmf::ApmfBase<EmptyPayload, IPayloadDelegate> {
@@ -181,11 +183,14 @@ void AstraSplashViewManager::load(SplashState& s) {
   freeImage(s);
   if (s.source.empty()) return;
   s.released = false;
-  s.listener = Ptr<SplashListener>::Make(this, s.root.get(), s.source);
+  s.loadToken = std::make_shared<int>(0);
+  s.listener = Ptr<SplashListener>::Make(this, s.root.get(), s.source,
+                                          s.loadToken);
   s.request = vm_->makeImageLoader()->load(s.source, s.listener, nullptr);
 }
 
 void AstraSplashViewManager::freeImage(SplashState& s) {
+  s.loadToken.reset();
   if (s.request) s.request->tryCancel();
   s.request = nullptr;
   s.listener = nullptr;
@@ -211,6 +216,13 @@ void AstraSplashViewManager::onImageLoaded(IView* key, std::string const& url,
 }
 
 void AstraSplashViewManager::hide(SplashState& s) {
+  // A fast boot can finish before the decode. Cancel it immediately and
+  // skip scheduling 400 ms of opacity updates on an empty layer.
+  if (!s.imageShown) {
+    freeImage(s);
+    emit(s, "onHidden");
+    return;
+  }
   auto key = s.root.get();
   s.fade.run(
       vm_, 1, 0, kFadeMs, false,

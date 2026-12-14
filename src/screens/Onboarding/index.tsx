@@ -106,9 +106,9 @@ const RETRY_LOAD_MS = 1500;
 
 export const OnboardingScreen = (props: OnboardingScreenProps) => {
   const {flow, profile} = props;
-  const saved = useRef(
+  const [saved] = useState(() =>
     flow === 'pickServer' ? savedEntries(props.savedProfiles ?? []) : [],
-  ).current;
+  );
   const [state, setState] = useState<OnboardingState | null>(null);
   const [extra, setExtra] = useState<OnboardingExtra>({});
   const [direction, setDirection] = useState(0);
@@ -126,6 +126,9 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
   const stopPage = useRef<(() => void) | null>(null);
   const busy = useRef(false);
   const finished = useRef(false);
+  const doneTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
   const credentials = useRef({username: '', password: ''});
   const session = useRef<{
     info?: JellyfinServerInfo;
@@ -167,6 +170,19 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
     const moved = !!prev && prev.page !== next.page;
     if (moved) {
       pageToken.current += 1;
+      // Never carry a typed password back to the server list or another
+      // account. The keyboard keeps its text while this page stays open.
+      if (prev.page === 'password') {
+        credentials.current.password = '';
+        patchExtra({password: undefined});
+      }
+      if (next.page === 'server' || next.page === 'address') {
+        credentials.current.username = '';
+        patchExtra({username: undefined});
+      }
+      if (prev.page === 'libraries' && !session.current.librariesLoadedFor) {
+        session.current.librariesFor = undefined;
+      }
       stopPage.current?.();
       stopPage.current = null;
       busy.current = false;
@@ -208,23 +224,25 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
     alive: () => boolean,
     after?: OnboardingPage,
   ) => {
+    if (!alive()) return;
     session.current.profile = signed;
     credentials.current.password = '';
-    if (!mounted.current) return;
     latest.current.onConnected(signed);
-    if (alive()) {
-      patchExtra({busy: undefined, password: undefined, warning: undefined});
-      moveOn(after);
-    }
+    patchExtra({busy: undefined, password: undefined, warning: undefined});
+    moveOn(after);
   };
 
   /** The chosen server's own answers, so a server added again shows them. */
   const takeServer = (serverUrl: string, capabilities: ServerCapabilities) => {
     session.current.capabilities = capabilities;
+    session.current.librariesFor = undefined;
+    session.current.librariesLoadedFor = undefined;
     const current = stateRef.current!;
     update({
       ...current,
       serverUrl,
+      libraries: [],
+      homeHiddenLibraries: [],
       serverSetupDone: capabilities.serverSetupDone,
       videoTranscode:
         capabilities.videoTranscode === 'hardware' ? 'hardware' : 'cpu',
@@ -245,9 +263,16 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
       // stays on the same entry as servers arrive above the actions.
       const untouched = current.servers.length === 0 && current.focus === 0;
       const onAction = !untouched && current.focus >= current.servers.length;
-      const focus = onAction
-        ? current.focus + servers.length - current.servers.length
-        : Math.min(current.focus, servers.length);
+      const selected = current.servers[current.focus];
+      const retained = selected
+        ? servers.findIndex((server) => server.id === selected.id)
+        : -1;
+      const focus =
+        retained >= 0
+          ? retained
+          : onAction
+          ? current.focus + servers.length - current.servers.length
+          : Math.min(current.focus, servers.length);
       update({...current, servers, focus: Math.max(0, focus)});
     })
       .catch((error) => {
@@ -335,8 +360,10 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
     const alive = pageAlive();
     patchExtra({busy: t('setup.signingIn'), error: undefined});
     const {username, password} = credentials.current;
-    signInWithPassword(info, username, password)
-      .then((signed) => signedIn(signed, alive))
+    signInWithPassword(info, username, password, alive)
+      .then((signed) => {
+        if (signed) signedIn(signed, alive);
+      })
       .catch((error: Error) => {
         if (!alive()) return;
         busy.current = false;
@@ -399,15 +426,17 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
     const signed = signedInProfile();
     if (!signed || session.current.librariesFor === signed.serverUrl) return;
     session.current.librariesFor = signed.serverUrl;
+    const alive = pageAlive();
     const hidden = hiddenLibrariesFor(session.current.prefs, signed.serverUrl);
     loadLibraries(signed)
       .then((libraries) => {
         const current = stateRef.current;
-        if (!mounted.current || !current) return;
+        if (!alive() || !current) return;
         session.current.librariesLoadedFor = signed.serverUrl;
         update({...current, libraries, homeHiddenLibraries: hidden});
       })
       .catch(() => {
+        if (!alive()) return;
         // Coming back to the page tries again. Nothing loaded, so Done
         // leaves the server's hidden list as it is (librariesLoaded).
         session.current.librariesFor = undefined;
@@ -432,19 +461,24 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
         !!session.current.librariesLoadedFor &&
         session.current.librariesLoadedFor === signedInProfile()?.serverUrl,
     })
-      // Never strand anyone here: a failed write is asked again next time.
-      .catch((error) => {
-        console.warn('[Astra] Could not save the onboarding answers:', error);
-      })
       .then(() => {
         if (!mounted.current) return;
         if (hold) {
-          setTimeout(() => {
+          doneTimer.current = setTimeout(() => {
             if (mounted.current) latest.current.onFinished();
           }, DONE_HOLD_MS);
         } else {
           latest.current.onFinished();
         }
+      })
+      .catch(() => {
+        if (!mounted.current) return;
+        // A failed write must not mark setup complete. Keep all choices and
+        // focus Done so Select retries, while Back still allows editing.
+        finished.current = false;
+        const previous = dispatchOnboardingKey(current, 'back').state;
+        commit({...previous, focus: previous.libraries.length});
+        patchExtra({error: t('settings.saveFailed')});
       });
   };
 
@@ -524,6 +558,7 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
       mounted.current = false;
       pageToken.current += 1;
       stopPage.current?.();
+      clearTimeout(doneTimer.current);
       if (timer) clearTimeout(timer);
     };
     // Mounted once per flow; the parent remounts for another flow.

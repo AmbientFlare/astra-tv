@@ -128,11 +128,11 @@ describe('encodeOnboarding', () => {
 
   it('masks the password and never sends it', () => {
     const model = encodeOnboarding('password', start('en', 'password'), {
-      username: 'levi',
+      username: 'viewer',
       password: 'hunter2',
     });
     const fields = of(model, 'field');
-    expect(fields[0].slice(2)).toEqual(['levi', '0']);
+    expect(fields[0].slice(2)).toEqual(['viewer', '0']);
     expect(fields[1][3]).toBe('1');
     expect(fields[1][2]).toHaveLength(7);
     expect(model).not.toContain('hunter2');

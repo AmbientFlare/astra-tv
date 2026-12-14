@@ -384,6 +384,21 @@ describe('launch', () => {
     expect(splash(screen)?.props.shown).toBe(false);
   });
 
+  it.each(['astra.serverProfiles.v1', 'astra.userPreferences.v1'])(
+    'preserves unreadable %s and blocks sign-in and fresh setup',
+    async (key) => {
+      await seed({profiles: [profile('den', 3)], onboarded: true});
+      await AsyncStorage.setItem(key, '{broken');
+      const screen = render(<RootNavigator />);
+      await waitFor(() =>
+        expect(screen.getByTestId('navigation-load-failed')).toBeTruthy(),
+      );
+      expect(screen.queryByTestId('home-screen')).toBeNull();
+      expect(screen.queryByTestId('onboarding-screen')).toBeNull();
+      expect(await AsyncStorage.getItem(key)).toBe('{broken');
+    },
+  );
+
   it('shows Retry when the launch reads hang for 15 s', async () => {
     jest.useFakeTimers();
     jest.mocked(readStoredLocale).mockReturnValue(new Promise(() => undefined));
@@ -566,6 +581,19 @@ describe('adding a server', () => {
     expect(mockHome.servers).not.toContain('nas');
   });
 
+  it('hands upgrade questions the saved server identity before routing', async () => {
+    const server = {...profile('a', 9), serverUrl: 'http://a.tail.ts.net:8096'};
+    jest.mocked(routeServerUrl).mockReturnValue('http://localhost:18080');
+    try {
+      await seed({profiles: [server]});
+      render(<RootNavigator />);
+      await waitFor(() => expect(mockOnboarding.props?.flow).toBe('questions'));
+      expect(mockOnboarding.props.profile.serverUrl).toBe(server.serverUrl);
+    } finally {
+      jest.mocked(routeServerUrl).mockImplementation((url) => url);
+    }
+  });
+
   it('shows Home after switching between two tailnet servers', async () => {
     jest
       .mocked(routeServerUrl)
@@ -576,15 +604,19 @@ describe('adding a server', () => {
       const a = {...profile('a', 9), serverUrl: 'http://a.tail.ts.net:8096'};
       const b = {...profile('b', 2), serverUrl: 'http://b.tail.ts.net:8096'};
       await seed({profiles: [a, b], onboarded: true});
-      // Both read the routed address's record, as the navigator keys it.
-      await updateServerCapabilities(
-        serverCapabilityKey('http://127.0.0.1:18080'),
-        {serverSetupDone: true},
-      );
+      // No loopback capability record. Each saved server has its own
+      // completed setup and independent library exclusions.
+      await updateUserPreferences({
+        homeRowHiddenLibraries: {
+          [serverCapabilityKey(a.serverUrl)]: ['movies'],
+          [serverCapabilityKey(b.serverUrl)]: ['shows'],
+        },
+      });
       const screen = render(<RootNavigator />);
       await waitFor(() =>
         expect(screen.getByTestId('home-screen')).toBeTruthy(),
       );
+      expect(mockHome.props.rowHiddenLibraryIds).toEqual(['movies']);
       // The profile switcher opens over Home, so Home never leaves the route.
       const rail = screen
         .getAllByTestId('native-host')
@@ -597,6 +629,7 @@ describe('adding a server', () => {
         fireEvent.press(other);
       });
       await waitFor(() => expect(mockHome.props?.serverProfile.id).toBe('b'));
+      expect(mockHome.props.rowHiddenLibraryIds).toEqual(['shows']);
       expect(screen.getByTestId('home-screen')).toBeTruthy();
     } finally {
       jest.mocked(routeServerUrl).mockImplementation((url) => url);

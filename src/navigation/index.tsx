@@ -797,24 +797,23 @@ export const RootNavigator = () => {
     [socketServerUrl, socketAccessToken, socketUserId],
   );
 
-  const serverId = serverProfile
-    ? serverCapabilityKey(serverProfile.serverUrl)
+  // Capability facts belong to the saved server address. `serverProfile` is
+  // routed through the shared loopback Tailscale tunnel and is not a stable
+  // identity when more than one tailnet server is configured.
+  const serverId = savedProfile
+    ? serverCapabilityKey(savedProfile.serverUrl)
     : '';
   // Another server's answers never stand in for this one's while they load:
   // Home would show before a server that is not set up asks its questions.
   // Keyed on the saved address, so a Tailscale routing change (same server)
   // keeps Home on screen.
-  const savedServer = savedProfile
-    ? serverCapabilityKey(savedProfile.serverUrl)
-    : '';
-  const [capabilitiesFor, setCapabilitiesFor] = useState(savedServer);
-  if (capabilitiesFor !== savedServer) {
-    setCapabilitiesFor(savedServer);
+  const [capabilitiesFor, setCapabilitiesFor] = useState(serverId);
+  if (capabilitiesFor !== serverId) {
+    setCapabilitiesFor(serverId);
     setCapabilities(null);
   }
 
-  // Both reads below also follow the saved server: two tailnet servers share
-  // one routed address, and a switch between them must read again.
+  // Apply playback defaults only on a server change or after setup.
   useEffect(() => {
     let mounted = true;
     if (!serverId) {
@@ -839,8 +838,7 @@ export const RootNavigator = () => {
     return () => {
       mounted = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serverId, savedServer, capabilitiesVersion]);
+  }, [serverId, capabilitiesVersion]);
 
   const atHome = current.route === 'home';
   // Home is what shows: no questions are left to ask about this server.
@@ -894,8 +892,13 @@ export const RootNavigator = () => {
     });
   }, []);
 
+  // Playback can change the record while away. The initial read above
+  // already covers launch and server switches, including setup completion.
+  const wasHome = useRef(atHome);
   useEffect(() => {
-    if (!serverId || !atHome) {
+    const returned = !wasHome.current && atHome;
+    wasHome.current = atHome;
+    if (!serverId || !returned) {
       return;
     }
     let mounted = true;
@@ -910,8 +913,7 @@ export const RootNavigator = () => {
     return () => {
       mounted = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [atHome, serverId, savedServer]);
+  }, [atHome, serverId, capabilitiesVersion]);
 
   useEffect(() => {
     const subscription = keplerBackHandler.addEventListener(
@@ -928,7 +930,7 @@ export const RootNavigator = () => {
   // must never guess "fresh install": that would show onboarding to someone
   // whose servers and sign-ins are still safely stored, which reads as a
   // sign-out. The profile and onboarding reads have to succeed or the viewer
-  // gets Retry; preferences fall back to their defaults for this run.
+  // gets Retry. Preferences determine whether automatic sign-in is allowed.
   const [bootstrapFailed, setBootstrapFailed] = useState(false);
   const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
 
@@ -943,7 +945,7 @@ export const RootNavigator = () => {
         await Promise.all([
           reads.profiles,
           reads.storedLocale,
-          reads.preferences.catch(() => defaultUserPreferences),
+          reads.preferences,
           reads.onboardingDone,
         ]);
       const lastUsedProfile =
@@ -991,8 +993,8 @@ export const RootNavigator = () => {
       }
     }, BOOTSTRAP_CAP_MS);
     bootstrap()
-      .catch((error) => {
-        console.warn('[Astra] Unable to read saved settings at launch:', error);
+      .catch(() => {
+        console.warn('[Astra] Unable to read saved settings at launch.');
         if (mounted) {
           setBootstrapFailed(true);
         }
@@ -1243,12 +1245,7 @@ export const RootNavigator = () => {
         preferences={preferences}
         hiddenLibraryIds={preferences.hiddenRailLibraryIds}
         rowHiddenLibraryIds={
-          serverProfile
-            ? homeRowHiddenFor(
-                preferences,
-                serverCapabilityKey(serverProfile.serverUrl),
-              )
-            : undefined
+          serverId ? homeRowHiddenFor(preferences, serverId) : undefined
         }
         onPlayItem={playItem}
         onOpenItem={openItem}
@@ -1301,11 +1298,11 @@ export const RootNavigator = () => {
     );
   }
 
-  if (serverProfile && homeQuestions && current.route === 'home') {
+  if (savedProfile && homeQuestions && current.route === 'home') {
     return renderOnboarding(
-      `${homeQuestions}:${serverProfile.id}`,
+      `${homeQuestions}:${savedProfile.id}`,
       homeQuestions,
-      {profile: serverProfile, onExit: requestExitConfirmation},
+      {profile: savedProfile, onExit: requestExitConfirmation},
     );
   }
 
@@ -1572,6 +1569,7 @@ export const RootNavigator = () => {
           });
         }}
         serverUrl={serverProfile.serverUrl}
+        capabilityKey={serverId}
         userId={serverProfile.userId}
       />,
     );
@@ -1620,6 +1618,7 @@ export const RootNavigator = () => {
         onPreferencesChanged={setPreferences}
         onProfileUpdated={setServerProfile}
         serverProfile={serverProfile}
+        capabilityKey={serverId}
       />,
     );
   }

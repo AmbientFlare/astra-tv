@@ -272,7 +272,9 @@ void drawAccentPreview(View<ICanvas> c, Painter const& painter,
 
 void drawQr(View<ICanvas> c, Painter const& painter, float k, Rect box, int n,
             std::string const& bits) {
-  if (n <= 0 || bits.size() < static_cast<std::size_t>(n * n)) return;
+  // QR version 40 is 177 modules wide. Bound the size before multiplying.
+  if (n <= 0 || n > 177 || bits.size() < static_cast<std::size_t>(n * n))
+    return;
   painter.fillRRect(c, scaled(box, k), 8 * k, {1, 1, 1, 1});
   // Four light modules all round, whole pixels per module.
   float const side = (box.right - box.left) * k;

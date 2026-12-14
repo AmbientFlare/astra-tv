@@ -27,11 +27,13 @@ export const HomeRowsPage = ({
   onBack,
   preferences,
   profile,
+  capabilityKey,
   save,
 }: {
   onBack: () => void;
   preferences: UserPreferences;
   profile: ServerProfile;
+  capabilityKey?: string;
   save: (patch: Partial<UserPreferences>) => void;
 }) => {
   const [libraries, setLibraries] = useState<JellyfinLibrary[]>([]);
@@ -77,7 +79,7 @@ export const HomeRowsPage = ({
     [save],
   );
   const rows = preferences.homeRows;
-  const serverKey = serverCapabilityKey(profile.serverUrl);
+  const serverKey = capabilityKey || serverCapabilityKey(profile.serverUrl);
   const hiddenLibraries = homeRowHiddenFor(preferences, serverKey);
   const moveFocused = useCallback(
     (dir: -1 | 1) => {

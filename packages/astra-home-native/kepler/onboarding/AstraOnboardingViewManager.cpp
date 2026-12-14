@@ -438,7 +438,12 @@ void AstraOnboardingViewManager::layout(OnboardingViewState& s,
     label(f.label, colL + 4, top, colR - colL - 8, 11.5f, secondary,
           Weight::Bold, Align::Left, 1);
     Rect const box{colL, top + 18, colR, top + 64};
-    label(f.value, colL + 18, top + 30, colR - colL - 36, 16, primary,
+    // The encoder supplies dots only. Keep an empty password visibly empty.
+    static std::string const maskedField{"••••••••"};
+    auto const& displayedValue = f.masked && !f.value.empty()
+        ? maskedField
+        : f.value;
+    label(displayedValue, colL + 18, top + 30, colR - colL - 36, 16, primary,
           Weight::Medium, Align::Left, 1);
     L.fieldBoxes.push_back(box);
     top += kField;

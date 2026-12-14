@@ -250,6 +250,8 @@ interface PlayerScreenProps {
   /** The films after this one on the page it was picked from. */
   playOrder?: PlayOrder;
   serverUrl: string;
+  /** Stable saved server identity; serverUrl may be Tailscale's loopback route. */
+  capabilityKey?: string;
   userId?: string;
 }
 
@@ -269,6 +271,7 @@ export const PlayerScreen = ({
   shuffleSource,
   playOrder,
   serverUrl,
+  capabilityKey,
   subtitleStreamIndex,
   userId,
 }: PlayerScreenProps) => {
@@ -486,7 +489,7 @@ export const PlayerScreen = ({
   const heavyPassthrough = useRef(false);
   const decodedFramesThisSession = useRef(0);
   const forcedTranscodeReadyAtMs = useRef<number | null>(null);
-  const serverKey = serverCapabilityKey(serverUrl);
+  const serverKey = capabilityKey || serverCapabilityKey(serverUrl);
   const {
     capabilityRead,
     decoderTranscodeUnusable,

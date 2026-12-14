@@ -74,6 +74,23 @@ describe('per-server storage', () => {
     expect((await getServerCapabilities(GPU)).videoTranscode).toBe('hardware');
   });
 
+  it('keeps routed tailnet identities separate and leaves direct legacy keys intact', async () => {
+    const nas = serverCapabilityKey('http://nas.tailnet:8096');
+    const gpu = serverCapabilityKey('http://gpu.tailnet:8096');
+    const legacyRoute = 'http://127.0.0.1:41112';
+    await updateServerCapabilities(legacyRoute, {videoTranscode: 'cpu'});
+    await updateServerCapabilities(nas, {videoTranscode: 'cpu'});
+    await updateServerCapabilities(gpu, {videoTranscode: 'hardware'});
+
+    expect((await getServerCapabilities(nas)).videoTranscode).toBe('cpu');
+    expect((await getServerCapabilities(gpu)).videoTranscode).toBe('hardware');
+    // A legacy loopback key has no reliable owner. Do not migrate it to
+    // whichever tailnet server happened to be active during this launch.
+    expect((await getServerCapabilities(legacyRoute)).videoTranscode).toBe(
+      'cpu',
+    );
+  });
+
   it('round-trips through storage', async () => {
     await updateServerCapabilities(NAS, {
       interviewCompleted: true,

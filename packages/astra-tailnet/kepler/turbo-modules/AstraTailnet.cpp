@@ -1,3 +1,4 @@
+#include <memory>
 #include "AstraTailnet.h"
 
 #include "astra_tailnet.h"
@@ -68,15 +69,17 @@ int32_t AstraTailnet::startServerSearch(int32_t port, int32_t timeoutMs) {
                                              static_cast<uint32_t>(timeoutMs));
 }
 
-// "" while the search is running, or if none was started.
+// Empty while the search is running.
 std::string AstraTailnet::serverSearchResult() {
-    std::string buf(64 * 1024, '\0');
-    int32_t n = astra_tailnet_server_search_result(buf.data(), buf.size());
-    if (n <= 0) {
-        return "";
-    }
-    buf.resize(static_cast<size_t>(n));
-    return buf;
+    // The FFI writes exactly n bytes. Avoid zero-filling a large string
+    // on every poll or retaining a search buffer after setup.
+    constexpr size_t capacity = 64 * 1024;
+    std::unique_ptr<char[]> buf(new char[capacity]);
+    int32_t n = astra_tailnet_server_search_result(buf.get(), capacity);
+    if (n == 0) return "";
+    // No active search or an oversized result is terminal, not pending.
+    if (n < 0 || static_cast<size_t>(n) > capacity) return "[]";
+    return std::string(buf.get(), static_cast<size_t>(n));
 }
 
 bool AstraTailnet::stop() {

@@ -230,6 +230,22 @@ describe('a cross-library view', () => {
 describe('the launch splash signal', () => {
   beforeEach(() => resetLibrarySessions());
 
+  it('releases the splash when the first page fails', async () => {
+    jest.mocked(getItemsPage).mockRejectedValueOnce(new Error('offline'));
+    const onReady = jest.fn();
+    render(
+      <LibraryScreen
+        libraryId="L1"
+        libraryName="Movies"
+        menuVisible={false}
+        onMenuVisibleChange={() => undefined}
+        onReady={onReady}
+        serverProfile={profile}
+      />,
+    );
+    await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
+  });
+
   it('reports once, after the first page has loaded', async () => {
     let release!: (page: {items: never[]; totalRecordCount: number}) => void;
     jest.mocked(getItemsPage).mockReturnValueOnce(

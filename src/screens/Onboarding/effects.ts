@@ -134,7 +134,7 @@ export const scanServers = async (
       report();
     })(),
     joined
-      ? findTailnetServers().then((found) => {
+      ? findTailnetServers(undefined, alive).then((found) => {
           tailnet = found;
           report();
         })
@@ -260,9 +260,13 @@ export const signInWithPassword = async (
   info: JellyfinServerInfo,
   username: string,
   password: string,
-): Promise<ServerProfile> => {
+  alive: Alive = () => true,
+): Promise<ServerProfile | null> => {
   try {
     const authResult = await authenticate(info.baseUrl, username, password);
+    // Authentication can finish after Back or unmount. Do not persist a
+    // profile for a sign-in the viewer has already cancelled.
+    if (!alive()) return null;
     return await saveProfile(authResult, info, username);
   } catch (error) {
     countUsage(`setup.fail.signIn.${setupFailKind(error)}`);
@@ -324,10 +328,11 @@ export const pollQuickConnectApproval = (
         info.baseUrl,
         secret,
       );
+      // Approval may land after the page has been cancelled. Avoid saving a
+      // profile unless this Quick Connect flow still owns the page.
+      if (!active()) return;
       const profile = await saveProfile(authResult, info, '');
-      // Saved either way, so the app hears of it even after Back; the
-      // screen moves on only if the page is still current.
-      on.signedIn(profile);
+      if (active()) on.signedIn(profile);
     } catch (error) {
       countUsage(`setup.fail.quickConnect.${setupFailKind(error)}`);
       if (active()) on.failed(message(error, t('setup.quickConnectFailed')));
@@ -417,7 +422,9 @@ const personal = (flow: OnboardingState['flow']) =>
 /** Home's rows are still in the shipped order: nobody has arranged them. */
 const defaultRowOrder = (rows: UserPreferences['homeRows']) =>
   rows.length === DEFAULT_APPEARANCE.homeRows.length &&
-  rows.every(({id}, i) => id === DEFAULT_APPEARANCE.homeRows[i].id);
+  rows.every(
+    ({id, visible}, i) => id === DEFAULT_APPEARANCE.homeRows[i].id && visible,
+  );
 
 /**
  * Writes every answer once, to the stores Settings reads, then sets the

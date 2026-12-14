@@ -500,6 +500,27 @@ describe('OnboardingScreen', () => {
     );
   }, 10000);
 
+  it('keeps focus on the selected tailnet server when LAN results arrive', async () => {
+    let finishLan!: (servers: (typeof SERVER)[]) => void;
+    jest.mocked(discoverServers).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishLan = resolve;
+      }),
+    );
+    jest.mocked(tailnetAvailable).mockReturnValue(true);
+    jest.mocked(tailnetStatus).mockReturnValue({state: 2} as never);
+    jest
+      .mocked(findTailnetServers)
+      .mockResolvedValueOnce([
+        {...SERVER, id: 'other', name: 'Cabin', via: 'tailnet'},
+      ]);
+    const {screen} = renderFlow('pickServer');
+    await waitFor(() => expect(records(screen)[1][1]).toBe('Cabin'));
+    await act(async () => finishLan([SERVER]));
+    await waitFor(() => expect(props(screen).focus).toBe(1));
+    expect(records(screen)[2][1]).toBe('Cabin');
+  });
+
   it('lists LAN and tailnet servers together, labelled by how they were found', async () => {
     jest.mocked(tailnetAvailable).mockReturnValue(true);
     jest.mocked(tailnetStatus).mockReturnValue({state: 2} as never);
@@ -783,7 +804,7 @@ describe('OnboardingScreen', () => {
     await onPage(screen, 'address');
   }, 10000);
 
-  it('tells the app about a Quick Connect sign-in that lands after Back', async () => {
+  it('does not save a Quick Connect sign-in that lands after Back', async () => {
     jest.useFakeTimers();
     let approve: (value: unknown) => void = () => undefined;
     jest
@@ -812,12 +833,64 @@ describe('OnboardingScreen', () => {
       approve({accessToken: 'token-q', userId: 'user-1', username: 'viewer'});
       await jest.advanceTimersByTimeAsync(0);
     });
-    await waitFor(() =>
-      expect(onConnected).toHaveBeenCalledWith(
-        expect.objectContaining({accessToken: 'token-q'}),
-      ),
-    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(onConnected).not.toHaveBeenCalled();
+    expect(writesTo(PROFILES)).toHaveLength(0);
     expect(props(screen).page).toBe('signInMethod');
+  });
+
+  it('clears a typed password when leaving the password page', async () => {
+    const {screen} = renderFlow('pickServer');
+    await onPage(screen, 'server');
+    await press(screen, 'select');
+    await onPage(screen, 'signInMethod');
+    await press(screen, 'down');
+    await press(screen, 'select');
+    await onPage(screen, 'password');
+    await press(screen, 'down');
+    await press(screen, 'select');
+    await type(screen, 'password', 'sample');
+    await back();
+    await onPage(screen, 'signInMethod');
+    await press(screen, 'down');
+    await press(screen, 'select');
+    await onPage(screen, 'password');
+    expect(records(screen).filter((r) => r[0] === 'field')[1][2]).toBe('');
+  });
+
+  it('does not persist a password sign-in that resolves after unmount', async () => {
+    let authenticateUser: (value: unknown) => void = () => undefined;
+    jest.mocked(authenticate).mockReturnValue(
+      new Promise((resolve) => {
+        authenticateUser = resolve;
+      }) as never,
+    );
+    const {screen, onConnected} = renderFlow('pickServer');
+    await onPage(screen, 'server');
+    await press(screen, 'select');
+    await onPage(screen, 'signInMethod');
+    await press(screen, 'down');
+    await press(screen, 'select');
+    await onPage(screen, 'password');
+    await press(screen, 'down');
+    await press(screen, 'down');
+    await press(screen, 'select');
+    expect(authenticate).toHaveBeenCalled();
+
+    screen.unmount();
+    await act(async () => {
+      authenticateUser({
+        accessToken: 'late-token',
+        userId: 'user-1',
+        username: 'viewer',
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(onConnected).not.toHaveBeenCalled();
+    expect(writesTo(PROFILES)).toHaveLength(0);
   });
 
   it('goes back past a finished sign-in from the first question', async () => {
@@ -917,13 +990,12 @@ describe('OnboardingScreen', () => {
     });
   }, 10000);
 
-  it('finishes even when an answer cannot be saved, so nobody is stranded', async () => {
+  it('retains answers and retries a failed save before reporting completion', async () => {
     const setItem = storage.setItem.getMockImplementation()!;
     storage.setItem.mockImplementation(async (key: string, value: string) => {
       if (key === CAPABILITIES) throw new Error('storage gone');
       return setItem(key, value);
     });
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const {screen, onFinished} = renderFlow('serverQuestions', {
         profile: PROFILE,
@@ -937,17 +1009,24 @@ describe('OnboardingScreen', () => {
       await press(screen, 'down');
       await press(screen, 'down');
       await press(screen, 'select');
-      await waitFor(() => expect(onFinished).toHaveBeenCalled(), {
+      await waitFor(() =>
+        expect(statusLine(screen)?.slice(2)).toEqual([
+          'Could not save. Try again.',
+          'error',
+        ]),
+      );
+      expect(onFinished).not.toHaveBeenCalled();
+      expect(props(screen).page).toBe('libraries');
+      storage.setItem.mockImplementation(setItem);
+      await press(screen, 'select');
+      await waitFor(() => expect(onFinished).toHaveBeenCalledTimes(1), {
         timeout: 4000,
       });
-      // Logged, so a failed write is not silent.
-      expect(warn).toHaveBeenCalledWith(
-        expect.stringContaining('onboarding'),
-        expect.any(Error),
+      expect((await stored(CAPABILITIES)).servers[KEY].serverSetupDone).toBe(
+        true,
       );
     } finally {
       storage.setItem.mockImplementation(setItem);
-      warn.mockRestore();
     }
   }, 10000);
 });
@@ -1001,5 +1080,17 @@ describe('finishOnboarding', () => {
       (r: {id: string}) => r.id,
     );
     expect(rows.at(-1)).toBe('latestMusic');
+  });
+
+  it('preserves Home row visibility choices when the order is still default', async () => {
+    const rows = defaultUserPreferences.homeRows.map((row) =>
+      row.id === 'latestShows' ? {...row, visible: false} : row,
+    );
+    await storage.setItem(
+      USER_PREFS,
+      JSON.stringify({appearanceMigrated: true, homeRows: rows}),
+    );
+    await finish();
+    expect((await stored(USER_PREFS)).homeRows).toEqual(rows);
   });
 });

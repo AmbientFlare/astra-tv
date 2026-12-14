@@ -209,28 +209,25 @@ export const defaultPlaybackPrefs: PlaybackPreferences = {
   showPlaybackTraces: false,
 };
 
+// Only an absent record means a fresh install. Never let a malformed or
+// newer record become an empty list that the next profile write replaces.
 const parseConfig = (rawConfig: string | null): ServerProfilesConfig => {
-  if (!rawConfig) {
-    return emptyConfig;
-  }
-
+  if (rawConfig === null) return emptyConfig;
   try {
     const parsed = JSON.parse(rawConfig);
-
-    if (parsed?.version !== 1 || !Array.isArray(parsed.servers)) {
-      return emptyConfig;
+    if (parsed?.version === 1 && Array.isArray(parsed.servers)) {
+      return {
+        version: 1,
+        servers: parsed.servers.map((server: ServerProfile) => ({
+          ...server,
+          serverUrl: normalizeServerUrl(server.serverUrl),
+        })),
+      };
     }
-
-    return {
-      version: 1,
-      servers: parsed.servers.map((server: ServerProfile) => ({
-        ...server,
-        serverUrl: normalizeServerUrl(server.serverUrl),
-      })),
-    };
   } catch {
-    return emptyConfig;
+    // Do not propagate a parser message containing saved account data.
   }
+  throw new Error('Unable to read saved server profiles.');
 };
 
 export const readServerProfiles = async (): Promise<ServerProfile[]> => {
@@ -425,12 +422,15 @@ const RETIRED_PREFERENCES = ['navigationLayout', 'homeHeaderStyle'];
 const parseUserPreferences = (
   rawPreferences: string | null,
 ): UserPreferences => {
-  if (!rawPreferences) {
+  if (rawPreferences === null) {
     return defaultUserPreferences;
   }
 
   try {
     const parsed = JSON.parse(rawPreferences);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('Invalid preferences');
+    }
     const kept = {...parsed};
     // Settings this build retired are dropped, so the next save forgets them.
     for (const key of RETIRED_PREFERENCES) {
@@ -471,7 +471,7 @@ const parseUserPreferences = (
         : defaultUserPreferences.shuffleStillWatchingAfterMinutes,
     };
   } catch {
-    return defaultUserPreferences;
+    throw new Error('Unable to read saved user preferences.');
   }
 };
 

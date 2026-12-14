@@ -83,6 +83,16 @@ describe('findTailnetServers', () => {
     expect(mockSearchResult).not.toHaveBeenCalled();
   });
 
+  it('stops polling when the viewer leaves discovery', async () => {
+    mockSearchResult.mockReturnValue('');
+    let active = true;
+    const pending = findTailnetServers(4000, () => active);
+    await jest.advanceTimersByTimeAsync(250);
+    active = false;
+    await expect(settle(pending)).resolves.toEqual([]);
+    expect(mockSearchResult).toHaveBeenCalledTimes(1);
+  });
+
   it('passes a custom time limit on', async () => {
     await settle(findTailnetServers(1500));
     expect(mockStartSearch).toHaveBeenCalledWith(8096, 1500);

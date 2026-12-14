@@ -7,7 +7,7 @@ Last updated: 2026-12-13
 Start remaining 2.0 work from `integration/2.0`. The integrated application source is
 `cbd90a51ccf26051f57e453a04921c5dda763e4f`. Stable `main` stayed at
 `1fa92214847c07dca6c57b049a7b0495ea976226`. No release or device deployment was made.
-Onboarding is implemented on `feat/onboarding-v2` (see below), pending review.
+Onboarding review and validation are recorded below under PR #99.
 
 | PR | Audited head before integration | Merge on integration/2.0 |
 | --- | --- | --- |
@@ -103,17 +103,43 @@ Branch `feat/onboarding-v2`, PR into `integration/2.0`. Design:
   `packages/astra-tailnet` (see its README for the rebuild).
 - The old Setup, LanguagePicker and ServerCapabilities screens are removed.
 
-Checks: 251 suites / 2480 tests / 1 snapshot, TypeScript clean, touched-file
-ESLint with no new errors (the missing `@react-native/no-deep-imports` rule
-definition is the known config issue), ARMv7 native library and Release
-package built (package contains the splash zip and JPEG).
+### PR #99 engineering review
 
-Left for stabilization: device checks of the splash hand-off (identical scaling
-and colours), caption legibility and German/French fit, hidden keyboard field
-events, tailnet search on a real tailnet, redraw cost on armv7. Known issue:
-capability records are keyed by the routed address, so all tailnet servers
-share one record and a tailnet server set up in onboarding may be asked its
-server questions again at Home.
+- Use the saved server URL as the capability and Home exclusions key in
+  onboarding, Home, Settings and Player. HTTP routing stays separate. Existing
+  URL records remain valid. A shared legacy loopback record cannot reliably
+  identify its owner and stays untouched. A server with only that record may
+  need its questions once. Never copy another server's answers.
+- Start the navigator after at most two seconds of palette loading. Ignore
+  later palette changes. Keep the navigator's 15-second read timeout and
+  Retry. Invalid profiles or preferences must not start empty setup, enable
+  automatic sign-in or overwrite data. Permanently corrupt storage still
+  needs recovery outside this flow.
+- Preserve the focused server as discovery results arrive. Stop JS polling
+  after exit, ignore stale library and authentication results, and clear
+  password input on leaving the page. A failed save returns to the library
+  choices with Done focused for retry. Individual store writes are not
+  transactional. The completion marker remains last.
+- Native splash callbacks are scoped to one load. Cancel an unfinished decode
+  without animating a blank view. Guard QR dimensions, keep empty password
+  fields empty and mask nonempty ones. Strip local paths from the engagement
+  libraries and remove machine-specific connection examples from public notes.
+- Updated tests that had expected an abandoned approval to persist and failed
+  saves to report success. The reviewed tree passed 2,491 tests in 251 suites,
+  one snapshot, TypeScript and direct dependency checks. Both changed TV
+  modules and user engagement compiled for ARMv7. Engagement also built for
+  x86_64. Release verification build 2026121401 included both splash assets,
+  all 15 view registrations and the exact three Astra libraries. The default
+  lint command still fails on jest/globals. With the React Native parser and
+  plugins, the same seven baseline errors remain alongside 103 warnings.
+
+### Deferred device verification
+
+Check system-to-native splash scaling, caption readability, German and French
+fit, system keyboard events, locale detection, Back handling, long lists,
+real tailnet discovery and offline peers, upgrade persistence and the playback
+conversion banner. Profile full-page redraws and startup memory on ARMv7 before
+changing the renderer. No physical qualification or feature freeze at this step.
 
 ## Astra 2.0 Settings
 

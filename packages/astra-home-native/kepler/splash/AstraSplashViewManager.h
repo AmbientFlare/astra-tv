@@ -1,4 +1,5 @@
 #pragma once
+#include <memory>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/react/IContext.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/react/IContextDelegate.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/react/IJsObject.h>
@@ -28,6 +29,8 @@ struct SplashState {
   player::TextSlot shade, caption;  // shade: a dark copy under the caption
   Ptr<IImageLoadListener> listener;
   Ptr<IImageLoadRequest> request;
+  // Only the current request may call back into this view on the UI thread.
+  std::shared_ptr<int> loadToken;
   std::string source, captionText;
   bool shown{true}, imageShown{false}, released{false};
   float captionAlpha{0};
