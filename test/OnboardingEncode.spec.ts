@@ -153,6 +153,16 @@ describe('encodeOnboarding', () => {
       quickConnectCode: '123456',
     });
     expect(side(qc, 'code')[0][2]).toBe('123456');
+    // A cleared busy line still shows the waiting line.
+    const waiting = encodeOnboarding(
+      'quickConnect',
+      start('en', 'quickConnect'),
+      {busy: undefined},
+    );
+    expect(side(waiting, 'status')[0].slice(2)).toEqual([
+      'Waiting for approval...',
+      'busy',
+    ]);
     const ts = encodeOnboarding(
       'tailscaleSignIn',
       start('en', 'tailscaleSignIn'),

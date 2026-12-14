@@ -259,7 +259,7 @@ const pageRecords = (
         text(t('setup.codeStep3')),
         // The waiting line holds the status row, so a caution goes beside.
         ...(x.warning ? [text(x.warning)] : []),
-        ...statusLines({busy: t('setup.waitingApproval'), ...x}),
+        ...statusLines({...x, busy: x.busy ?? t('setup.waitingApproval')}),
       ];
     case 'password':
       return [
