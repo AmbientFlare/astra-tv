@@ -211,18 +211,71 @@ export const defaultPlaybackPrefs: PlaybackPreferences = {
 
 // Only an absent record means a fresh install. Never let a malformed or
 // newer record become an empty list that the next profile write replaces.
-const parseConfig = (rawConfig: string | null): ServerProfilesConfig => {
-  if (rawConfig === null) return emptyConfig;
+interface ParsedServerProfiles extends ServerProfilesConfig {
+  invalid: unknown[];
+}
+
+let profileMutationQueue: Promise<void> = Promise.resolve();
+
+const serializeProfileMutation = <T>(operation: () => Promise<T>): Promise<T> => {
+  const result = profileMutationQueue.then(operation);
+  // Keep the queue usable after a failed read or write, while preserving the
+  // failure for the caller that initiated this operation.
+  profileMutationQueue = result.then(
+    () => undefined,
+    () => undefined,
+  );
+  return result;
+};
+
+const isServerProfile = (value: unknown): value is ServerProfile => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return false;
+  }
+  const profile = value as Partial<ServerProfile>;
+  return (
+    typeof profile.id === 'string' &&
+    typeof profile.name === 'string' &&
+    typeof profile.serverUrl === 'string' &&
+    profile.serverUrl.trim().length > 0 &&
+    (profile.serverType === 'jellyfin' || profile.serverType === 'emby') &&
+    (profile.username === undefined || typeof profile.username === 'string') &&
+    typeof profile.userId === 'string' &&
+    typeof profile.accessToken === 'string' &&
+    typeof profile.lastUsed === 'number' &&
+    Number.isFinite(profile.lastUsed)
+  );
+};
+
+const parseConfig = (rawConfig: string | null): ParsedServerProfiles => {
+  if (rawConfig === null) return {...emptyConfig, invalid: []};
   try {
     const parsed = JSON.parse(rawConfig);
     if (parsed?.version === 1 && Array.isArray(parsed.servers)) {
-      return {
-        version: 1,
-        servers: parsed.servers.map((server: ServerProfile) => ({
-          ...server,
-          serverUrl: normalizeServerUrl(server.serverUrl),
-        })),
-      };
+      const servers: ServerProfile[] = [];
+      // Keep unreadable entries separate on the next write. Removing the
+      // last usable profile must not create an all-invalid startup loop.
+      const invalid: unknown[] = Array.isArray(parsed.unreadableServers)
+        ? parsed.unreadableServers
+        : [];
+      for (const server of parsed.servers as unknown[]) {
+        if (!isServerProfile(server)) {
+          invalid.push(server);
+          continue;
+        }
+        try {
+          servers.push({
+            ...server,
+            serverUrl: normalizeServerUrl(server.serverUrl),
+          });
+        } catch {
+          invalid.push(server);
+        }
+      }
+      if (parsed.servers.length > 0 && servers.length === 0) {
+        throw new Error('Unable to read saved server profiles.');
+      }
+      return {version: 1, servers, invalid};
     }
   } catch {
     // Do not propagate a parser message containing saved account data.
@@ -230,49 +283,67 @@ const parseConfig = (rawConfig: string | null): ServerProfilesConfig => {
   throw new Error('Unable to read saved server profiles.');
 };
 
-export const readServerProfiles = async (): Promise<ServerProfile[]> => {
-  const rawConfig = await AsyncStorage.getItem(STORAGE_KEY);
-  return parseConfig(rawConfig).servers;
-};
+const readParsedServerProfiles = async (): Promise<ParsedServerProfiles> =>
+  parseConfig(await AsyncStorage.getItem(STORAGE_KEY));
 
-export const writeServerProfiles = async (
+export const readServerProfiles = async (): Promise<ServerProfile[]> =>
+  (await readParsedServerProfiles()).servers;
+
+const writeServerProfilesNow = async (
   servers: ServerProfile[],
+  invalid: unknown[] = [],
 ): Promise<void> => {
-  const config: ServerProfilesConfig = {
-    version: 1,
+  const config = {
+    version: 1 as const,
     servers: servers.map((server) => ({
       ...server,
       serverUrl: normalizeServerUrl(server.serverUrl),
     })),
+    ...(invalid.length ? {unreadableServers: invalid} : {}),
   };
-
   await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(config));
 };
+
+export const writeServerProfiles = async (
+  servers: ServerProfile[],
+): Promise<void> =>
+  serializeProfileMutation(async () => {
+    const current = await readParsedServerProfiles();
+    await writeServerProfilesNow(servers, current.invalid);
+  });
+
+const updateServerProfiles = (
+  update: (profiles: ServerProfile[]) => ServerProfile[],
+): Promise<ServerProfile[]> =>
+  serializeProfileMutation(async () => {
+    const current = await readParsedServerProfiles();
+    const next = update(current.servers);
+    await writeServerProfilesNow(next, current.invalid);
+    return next;
+  });
 
 export const upsertServerProfile = async (
   profile: ServerProfile,
 ): Promise<void> => {
-  const profiles = await readServerProfiles();
   const normalizedUrl = normalizeServerUrl(profile.serverUrl);
-  // Match on id, or on server+user so profiles saved before ids included the
-  // userId are replaced rather than duplicated.
-  const nextProfiles = profiles.filter(
-    (server) =>
-      server.id !== profile.id &&
-      !(
-        normalizeServerUrl(server.serverUrl) === normalizedUrl &&
-        server.userId === profile.userId
-      ),
-  );
-
-  await writeServerProfiles([
-    ...nextProfiles,
-    {
-      ...profile,
-      lastUsed: profile.lastUsed || Date.now(),
-      serverUrl: normalizeServerUrl(profile.serverUrl),
-    },
-  ]);
+  await updateServerProfiles((profiles) => {
+    // Match on id, or on server+user so profiles saved before ids included the
+    // userId are replaced rather than duplicated.
+    const nextProfiles = profiles.filter(
+      (server) =>
+        server.id !== profile.id &&
+        !(normalizeServerUrl(server.serverUrl) === normalizedUrl &&
+          server.userId === profile.userId),
+    );
+    return [
+      ...nextProfiles,
+      {
+        ...profile,
+        lastUsed: profile.lastUsed || Date.now(),
+        serverUrl: normalizedUrl,
+      },
+    ];
+  });
 };
 
 /** The signed-in profile used most recently, from profiles already read. */
@@ -624,9 +695,7 @@ export const writePlaybackPreferences = async (
 export const signOutServerProfile = async (
   profileId: string,
 ): Promise<void> => {
-  const profiles = await readServerProfiles();
-
-  await writeServerProfiles(
+  await updateServerProfiles((profiles) =>
     profiles.map((profile) =>
       profile.id === profileId ? {...profile, accessToken: ''} : profile,
     ),
@@ -637,9 +706,7 @@ export const removeServerProfilesByUrl = async (
   serverUrl: string,
 ): Promise<void> => {
   const normalized = normalizeServerUrl(serverUrl);
-  const profiles = await readServerProfiles();
-
-  await writeServerProfiles(
+  await updateServerProfiles((profiles) =>
     profiles.filter(
       (profile) => normalizeServerUrl(profile.serverUrl) !== normalized,
     ),
@@ -656,19 +723,17 @@ export const changeServerAddress = async (
 ): Promise<ServerProfile[]> => {
   const from = normalizeServerUrl(oldUrl);
   const to = normalizeServerUrl(newUrl);
-  const profiles = (await readServerProfiles()).map((profile) =>
-    normalizeServerUrl(profile.serverUrl) === from
-      ? {...profile, serverUrl: to}
-      : profile,
+  return updateServerProfiles((profiles) =>
+    profiles.map((profile) =>
+      normalizeServerUrl(profile.serverUrl) === from
+        ? {...profile, serverUrl: to}
+        : profile,
+    ),
   );
-  await writeServerProfiles(profiles);
-  return profiles;
 };
 
 export const removeServerProfile = async (profileId: string): Promise<void> => {
-  const profiles = await readServerProfiles();
-
-  await writeServerProfiles(
+  await updateServerProfiles((profiles) =>
     profiles.filter((profile) => profile.id !== profileId),
   );
 };
