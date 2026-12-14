@@ -24,6 +24,7 @@ const start = (
     capabilities: defaultServerCapabilities,
     systemLocale,
     hiddenLibraries: [],
+    onboardingDone: false,
   });
   return {...s, ...(page ? {page} : {}), ...patch};
 };

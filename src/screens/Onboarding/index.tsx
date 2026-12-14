@@ -65,6 +65,12 @@ export interface OnboardingScreenProps {
    * sign-in off, or adding a server). Ignored by the other flows.
    */
   savedProfiles?: ServerProfile[];
+  /**
+   * The personal questions are answered (the onboarding marker). Until they
+   * are, `pickServer` ends at sign-in and leaves the server's questions to
+   * the `questions` flow, so nothing is asked twice.
+   */
+  onboardingDone: boolean;
   /** A profile was signed in (new, or a saved one reused). Onboarding carries on. */
   onConnected: (profile: ServerProfile) => void;
   /** Every answer is saved; show Home. */
@@ -482,6 +488,7 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
             hiddenLibraries: profile
               ? hiddenLibrariesFor(prefs, profile.serverUrl)
               : [],
+            onboardingDone: latest.current.onboardingDone,
           });
           commit(saved.length > 0 ? {...start, servers: saved} : start);
         })

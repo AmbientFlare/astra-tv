@@ -67,7 +67,8 @@ const PERSONAL_QUESTIONS: OnboardingPage[] = [
  * (`tailscaleSignIn`, `subtitleLook`) or on a choice (`address`,
  * `quickConnect`, `password`) are listed here and skipped by the dispatcher.
  * `pickServer` lists the server-question pages too; they are only shown when
- * the chosen server is not set up yet.
+ * the chosen server is not set up yet and the personal questions are already
+ * answered (before that, the `questions` flow asks them all at Home).
  */
 export const pagesFor = (flow: OnboardingFlow): OnboardingPage[] => {
   switch (flow) {
@@ -108,6 +109,8 @@ export interface OnboardingState {
   libraries: OnboardingLibrary[];
   /** Whether the chosen server already has its video card/sound/libraries answered. */
   serverSetupDone: boolean;
+  /** Whether the personal questions were answered (the onboarding marker). */
+  onboardingDone: boolean;
 
   locale: Locale;
   useTailscale: boolean;
@@ -135,6 +138,7 @@ export interface OnboardingCurrent {
   capabilities: ServerCapabilities;
   systemLocale: Locale;
   hiddenLibraries: string[];
+  onboardingDone: boolean;
 }
 
 // Fixed value lists, in the order the pages show them.
@@ -226,6 +230,7 @@ export const initialState = (
     servers: [],
     libraries: [],
     serverSetupDone: capabilities.serverSetupDone,
+    onboardingDone: current.onboardingDone,
     locale: current.systemLocale,
     useTailscale: false,
     serverUrl: '',

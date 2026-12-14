@@ -127,7 +127,13 @@ const renderFlow = (
     onExit: jest.fn(),
   };
   const screen = render(
-    <OnboardingScreen flow={flow} {...handlers} {...extra} />,
+    <OnboardingScreen
+      flow={flow}
+      {...handlers}
+      {...extra}
+      // Picking a server asks the server's questions only once onboarding is done.
+      onboardingDone={extra.onboardingDone ?? true}
+    />,
   );
   return {screen, ...handlers};
 };
@@ -584,6 +590,49 @@ describe('OnboardingScreen', () => {
     expect(writesTo(ONBOARDING_KEY)).toHaveLength(0);
   });
 
+  it('asks an upgrader without automatic sign-in each question once, after picking a server', async () => {
+    await storage.setItem(
+      USER_PREFS,
+      JSON.stringify({appearanceMigrated: true}),
+    );
+    const pick = renderFlow('pickServer', {
+      savedProfiles: [SAVED],
+      onboardingDone: false,
+    });
+    await onPage(pick.screen, 'server');
+    await press(pick.screen, 'select');
+    // Picking the server ends at sign-in: no server pages, no "all set".
+    await waitFor(() => expect(pick.onFinished).toHaveBeenCalledTimes(1));
+    expect(props(pick.screen).page).toBe('server');
+    expect(pick.onConnected).toHaveBeenCalledTimes(1);
+    pick.screen.unmount();
+
+    // Home then asks everything once, with one closing page.
+    const signed = pick.onConnected.mock.calls[0][0];
+    const q = renderFlow('questions', {profile: signed});
+    const seen: string[] = [];
+    await onPage(q.screen, 'videoCard');
+    while (props(q.screen).page !== 'libraries') {
+      seen.push(props(q.screen).page);
+      const before = props(q.screen).page;
+      await press(q.screen, 'select');
+      await waitFor(() => expect(props(q.screen).page).not.toBe(before));
+    }
+    await waitFor(() => expect(records(q.screen)[2][1]).toBe('Music'));
+    await press(q.screen, 'down');
+    await press(q.screen, 'down');
+    await press(q.screen, 'select');
+    await onPage(q.screen, 'done');
+    await waitFor(() => expect(q.onFinished).toHaveBeenCalledTimes(1), {
+      timeout: 4000,
+    });
+    expect(seen.slice(0, 2)).toEqual(['videoCard', 'sound']);
+    expect((await stored(CAPABILITIES)).servers[KEY].serverSetupDone).toBe(
+      true,
+    );
+    expect(await storage.getItem(ONBOARDING_KEY)).toBe('done');
+  }, 15000);
+
   it('keeps the http:// caution on the address and sign-in pages', async () => {
     const caution =
       'Playback from an unencrypted (http://) server may not be supported on this device. If your server also has an https:// address, try adding it that way.';
@@ -751,6 +800,7 @@ describe('OnboardingScreen', () => {
     screen.rerender(
       <OnboardingScreen
         flow="pickServer"
+        onboardingDone
         onConnected={jest.fn()}
         onFinished={jest.fn()}
         onLocale={jest.fn()}

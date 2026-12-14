@@ -28,6 +28,7 @@ const start = (
     capabilities: {...defaultServerCapabilities, ...caps},
     systemLocale: 'en',
     hiddenLibraries: [],
+    onboardingDone: true,
   });
 
 const press = (
@@ -204,6 +205,10 @@ describe('dispatchOnboardingKey', () => {
     expect(r.state.page).toBe('videoCard');
     expect(r.state.history).toEqual(['server']);
     expect(advance({...s, serverSetupDone: true}, 'password').effect).toEqual({
+      kind: 'finish',
+    });
+    // The personal questions still owed: Home asks the server's with them.
+    expect(advance({...s, onboardingDone: false}, 'password').effect).toEqual({
       kind: 'finish',
     });
   });

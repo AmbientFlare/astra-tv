@@ -1203,6 +1203,7 @@ export const RootNavigator = () => {
         flow={flow}
         profile={profile}
         savedProfiles={savedProfiles}
+        onboardingDone={onboardingDone}
         // Signed in mid-flow: the questions carry on before Home.
         onConnected={setServerProfile}
         onFinished={() => finishOnboarding(flow)}

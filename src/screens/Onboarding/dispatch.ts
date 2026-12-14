@@ -154,9 +154,11 @@ export const detour = (s: OnboardingState, page: OnboardingPage) =>
 
 /**
  * Moves on from the current page: after a successful connect, sign-in or
- * Tailscale join the screen calls this. A server that is already set up
- * finishes straight after sign-in. `after` steps on as if from another page:
- * a saved sign-in reused on the server page moves on from `'password'`.
+ * Tailscale join the screen calls this. Picking a server finishes straight
+ * after sign-in when the server is already set up, or when the personal
+ * questions are still owed (the `questions` flow at Home asks the server's
+ * with them, once). `after` steps on as if from another page: a saved sign-in
+ * reused on the server page moves on from `'password'`.
  */
 export const advance = (
   s: OnboardingState,
@@ -170,7 +172,7 @@ export const advance = (
   if (!next) return {state: s, effect: {kind: 'finish'}};
   if (
     s.flow === 'pickServer' &&
-    s.serverSetupDone &&
+    (s.serverSetupDone || !s.onboardingDone) &&
     SERVER_QUESTION_PAGES.includes(next)
   ) {
     return {state: s, effect: {kind: 'finish'}};
