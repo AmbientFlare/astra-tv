@@ -1,5 +1,6 @@
 import {t} from '../../../i18n';
 import {SLEEP_TIMER_MINUTES} from '../../../services/sleepTimer';
+import {qualityCaps} from '../../../services/jellyfin/playbackHelpers';
 import type {
   OptionsColumn,
   OptionsPanel,
@@ -81,6 +82,30 @@ export const optionsModel = (
   s: PlayerUiState,
   panel: OptionsPanel = 'all',
 ): OptionsModel => {
+  if (panel === 'bitrate') {
+    const bitrate: OptionsColumnModel = {
+      id: 'bitrate',
+      heading: t('media.bitrate'),
+      rows: qualityCaps.map((option) => ({
+        label:
+          option.bitrate === undefined && s.preferredMaxBitrate
+            ? `${t('settings.maxBitrate')} (${(
+                s.preferredMaxBitrate / 1000000
+              ).toFixed(1)} Mbps)`
+            : option.label,
+        selected: option.bitrate === s.selectedBitrate,
+        command: {type: 'setBitrate', bitrate: option.bitrate},
+        closes: true,
+      })),
+    };
+
+    return {
+      title: t('settings.maxBitrate'),
+      streamInfoLine: s.streamInfoLine,
+      columns: [bitrate],
+      columnSlots: 2,
+    };
+  }
   const audio: OptionsColumnModel = {
     id: 'audio',
     heading: t('media.audio'),
@@ -162,7 +187,7 @@ export const optionsModel = (
   };
 
   const panels: Record<
-    OptionsPanel,
+    Exclude<OptionsPanel, 'bitrate'>,
     {title: string; columns: OptionsColumnModel[]}
   > = {
     all: {

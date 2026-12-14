@@ -268,6 +268,8 @@ void AstraPlayerButtonsViewManager::draw(ButtonsState& s,
       icon = "skipForward";
     } else if (item.id == "options") {
       icon = "options";
+    } else if (item.id == "bitrate") {
+      icon = "bitrate";
     }
     if (icon) painter_.icon(canvas, icon, Point{slot.cx, cy}, size * k, ink);
   }

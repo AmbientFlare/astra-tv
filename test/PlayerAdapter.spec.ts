@@ -36,6 +36,7 @@ const makeSurface = (overrides: Partial<PlayerSurface> = {}) => {
     seekToSeconds: record('seekToSeconds'),
     selectAudio: record('selectAudio'),
     selectSubtitle: record('selectSubtitle'),
+    setBitrate: record('setBitrate'),
     setSleep: record('setSleep'),
     toggleStats: record('toggleStats'),
     toggleTraces: record('toggleTraces'),
@@ -90,6 +91,8 @@ describe('OverlayAdapter.runCommand', () => {
     run({type: 'selectAudio', index: 2});
     run({type: 'selectSubtitle', index: null});
     run({type: 'selectSubtitle', index: 3});
+    run({type: 'setBitrate', bitrate: 8000000});
+    run({type: 'setBitrate', bitrate: undefined});
     run({type: 'setSleep', choice: 30});
     run({type: 'toggleStats'});
     run({type: 'toggleTraces'});
@@ -114,6 +117,8 @@ describe('OverlayAdapter.runCommand', () => {
       'selectAudio:2',
       'selectSubtitle:',
       'selectSubtitle:3',
+      'setBitrate:8000000',
+      'setBitrate:',
       'setSleep:30',
       'toggleStats',
       'toggleTraces',

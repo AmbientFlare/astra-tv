@@ -50,6 +50,8 @@ const buttonLabel = (id: ButtonId, s: PlayerUiState): string => {
       return t('player.skipForward');
     case 'audioSubs':
       return t('player.audioSubtitles');
+    case 'bitrate':
+      return t('media.bitrate');
     case 'chapters':
       return t('detail.chapters');
     case 'next':

@@ -54,6 +54,7 @@ export interface PlayerSurface {
   seekToSeconds(seconds: number): void;
   selectAudio(index: number): void;
   selectSubtitle(index: number | null): void;
+  setBitrate(bitrate: number | undefined): void;
   setSleep(choice: SleepTimerChoice): void;
   toggleStats(): void;
   toggleTraces(): void;
@@ -308,6 +309,9 @@ export class OverlayAdapter {
       case 'selectSubtitle':
         surface.selectSubtitle(command.index);
         break;
+      case 'setBitrate':
+        surface.setBitrate(command.bitrate);
+        break;
       case 'setSleep':
         surface.setSleep(command.choice);
         break;
@@ -408,6 +412,8 @@ export interface ScreenState {
   currentStream: JellyfinStreamInfo | null;
   selectedAudioTrackIndex?: number;
   selectedSubtitleTrackIndex?: number;
+  selectedBitrate?: number;
+  preferredMaxBitrate?: number;
   statusText: string;
   sleepChoice: SleepTimerChoice;
   sleepMinutesLeft?: number;
@@ -525,6 +531,8 @@ export const buildPlayerUiState = (s: ScreenState): PlayerUiState => {
     subtitleTracks: trackOptions(s.currentStream?.subtitleTracks),
     selectedAudioIndex: s.selectedAudioTrackIndex ?? null,
     selectedSubtitleIndex: s.selectedSubtitleTrackIndex ?? null,
+    selectedBitrate: s.selectedBitrate,
+    preferredMaxBitrate: s.preferredMaxBitrate,
     chapters: (s.item.chapters ?? []).map((chapter) => ({
       name: chapter.name,
       startSec: chapter.startPositionTicks / s.ticksPerSecond,
