@@ -377,14 +377,27 @@ export const PlayerScreen = ({
       serverUrl,
     });
   }
+  const statsFallbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const statsFinished = useRef(false);
+  const finishStats = useCallback((handle?: object) => {
+    if (statsFinished.current) return;
+    statsFinished.current = true;
+    if (statsFallbackTimer.current !== null) {
+      clearTimeout(statsFallbackTimer.current);
+      statsFallbackTimer.current = null;
+    }
+    endPlayback(handle);
+  }, []);
   useEffect(() => {
     const handle = statsPlayback.current;
     // stopPlayback ends it once the last session's totals are in; this only
     // covers an unmount that never stopped.
     return () => {
-      setTimeout(() => endPlayback(handle), 5000);
+      if (!statsFinished.current) {
+        statsFallbackTimer.current = setTimeout(() => finishStats(handle), 5000);
+      }
     };
-  }, []);
+  }, [finishStats]);
   const episodePreferences = useRef<
     Pick<
       UserPreferences,
@@ -864,10 +877,10 @@ export const PlayerScreen = ({
       );
       void Promise.resolve(disposed)
         .catch(() => undefined)
-        .then(() => endPlayback(handle));
+        .then(() => finishStats(handle));
       return disposed;
     },
-    [currentPositionTicks, releaseMedia],
+    [currentPositionTicks, finishStats, releaseMedia],
   );
   stopPlaybackRef.current = stopPlayback;
 

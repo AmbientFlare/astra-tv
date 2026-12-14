@@ -3,6 +3,7 @@ jest.mock('../src/services/deviceIdentity', () => ({
   getDeviceId: () => 'test-installation',
 }));
 
+import {trimMemory} from '../src/services/memoryTrim';
 import {
   nextInCollection,
   resetCollectionCache,
@@ -99,6 +100,62 @@ describe('nextInCollection', () => {
       throw new Error('offline');
     }) as unknown as typeof fetch;
     expect(await next('x')).toBeNull();
+  });
+
+  it('keeps the smallest match across batches and the first alphabetical tie', async () => {
+    const sets = Array.from({length: 9}, (_, i) => ({Id: String(i)}));
+    mockFetch(sets, {
+      '0': [film('x'), film('wrong'), film('third')],
+      '4': [film('x'), film('right')],
+      '8': [film('x'), film('tie')],
+    });
+    expect(await next('x')).toBe('right');
+  });
+
+  it('releases the index on memory pressure and on a changed sign-in', async () => {
+    const calls = mockFetch([], {});
+    await next('x');
+    await next('x');
+    expect(calls).toHaveLength(1);
+    trimMemory('critical');
+    await next('x');
+    await nextInCollection('http://example.test', 'renewed', 'u', 'x');
+    expect(calls).toHaveLength(3);
+  });
+
+  it('stops a 500-set scan after cancellation without caching a partial result', async () => {
+    const calls = mockFetch(films('set', 500), {});
+    const request = new AbortController();
+    const pending = nextInCollection(
+      'http://example.test',
+      't',
+      'u',
+      'x',
+      request.signal,
+    );
+    request.abort();
+    expect(await pending).toBeNull();
+    expect(calls.length).toBeLessThanOrEqual(1);
+    const retry = mockFetch([], {});
+    await next('x');
+    expect(retry).toHaveLength(1);
+  });
+
+  it('lets another player finish a shared scan when the first reader exits', async () => {
+    const calls = mockFetch([{Id: 'set'}], {set: [film('x'), film('y')]});
+    const request = new AbortController();
+    const exiting = nextInCollection(
+      'http://example.test',
+      't',
+      'u',
+      'x',
+      request.signal,
+    );
+    const staying = next('x');
+    request.abort();
+    expect(await exiting).toBeNull();
+    expect(await staying).toBe('y');
+    expect(calls).toHaveLength(3);
   });
 
   it('the box-set list is read once', async () => {

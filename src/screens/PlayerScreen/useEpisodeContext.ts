@@ -79,6 +79,7 @@ export const useEpisodeContext = ({
 
   useEffect(() => {
     let mounted = true;
+    let collectionRequest: AbortController | undefined;
     let collectionTimer: ReturnType<typeof setTimeout> | undefined;
 
     getUserPreferences()
@@ -233,8 +234,16 @@ export const useEpisodeContext = ({
       // Reading every collection is many requests; it waits until the
       // stream has started.
       collectionTimer = setTimeout(() => {
-        nextInCollection(serverUrl, accessToken, userId, itemId)
+        collectionRequest = new AbortController();
+        nextInCollection(
+          serverUrl,
+          accessToken,
+          userId,
+          itemId,
+          collectionRequest.signal,
+        )
           .then(async (nextId) => {
+            if (!mounted) return;
             if (!nextId) {
               trace('nextEpisode.collection', 'none');
               return;
@@ -270,6 +279,7 @@ export const useEpisodeContext = ({
     return () => {
       mounted = false;
       clearTimeout(collectionTimer);
+      collectionRequest?.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessToken, itemId, itemType, seasonId, seriesId, serverUrl, userId]);
