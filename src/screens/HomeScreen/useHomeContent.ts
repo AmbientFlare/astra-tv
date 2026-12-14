@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {t} from '../../i18n';
 import {
+  dedupeItems,
   getItemDetails,
   getItems,
   getLatestItems,
@@ -33,6 +34,7 @@ type HomeItems = Partial<Record<HomeRowId, JellyfinMediaItem[]>>;
 const EMPTY_IDS: ReadonlySet<string> = new Set();
 const NO_HIDDEN: readonly string[] = [];
 const ROW_LIMIT = 24;
+const EXTRA_ROW_CONCURRENCY = 4;
 const EMPTY_PROGRAMS: OnNowProgram[] = [];
 const LIVE_REFRESH_MS = 30_000;
 
@@ -57,6 +59,7 @@ export const useHomeContent = (
   hiddenIds: readonly string[] = NO_HIDDEN,
   librariesReady = true,
   rowHiddenIds: readonly string[] = NO_HIDDEN,
+  musicEnabled = true,
 ) => {
   // With libraries hidden, nothing loads until the library list is known:
   // an unscoped request would show the hidden ones' titles for a moment.
@@ -80,8 +83,11 @@ export const useHomeContent = (
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [libraries, hiddenKey, rowHiddenKey]);
   // Albums are asked for only while a music library is there to show.
-  const hasMusic = scope.visible.some(
-    ({type}) => type?.toLowerCase() === 'music',
+  const hasMusic =
+    scope.visible.some(({type}) => type?.toLowerCase() === 'music') &&
+    musicEnabled;
+  const visibleLibrariesKey = JSON.stringify(
+    scope.visible.map(({id, name, type}) => [id, name, type]),
   );
   const scopeKey = JSON.stringify([
     scope.all,
@@ -280,26 +286,27 @@ export const useHomeContent = (
     const hidden = new Set(
       settings.filter(({visible}) => !visible).map(({id}) => id),
     );
-    const generated = selectExtraLibraryRows(scope.visible).flatMap(
-      ({libraryId, title}) => {
-        const id: HomeRowId = `lib:${libraryId}`;
-        return hidden.has(id)
-          ? []
-          : [
-              {
-                id,
-                title,
-                load: () =>
-                  getLatestItemsInLibrary(
-                    serverUrl,
-                    accessToken,
-                    userId,
-                    libraryId,
-                  ),
-              },
-            ];
-      },
-    );
+    const generated = selectExtraLibraryRows(
+      scope.visible,
+      musicEnabled,
+    ).flatMap(({libraryId, title}) => {
+      const id: HomeRowId = `lib:${libraryId}`;
+      return hidden.has(id)
+        ? []
+        : [
+            {
+              id,
+              title,
+              load: () =>
+                getLatestItemsInLibrary(
+                  serverUrl,
+                  accessToken,
+                  userId,
+                  libraryId,
+                ),
+            },
+          ];
+    });
     const pins = settings.flatMap(({id, visible}) => {
       if (!visible || !id.startsWith('pin:')) {
         return [];
@@ -309,44 +316,70 @@ export const useHomeContent = (
         return [];
       }
       return [
-        Promise.all([
-          getItemDetails(serverUrl, accessToken, userId, itemId),
-          getItems(serverUrl, accessToken, itemId, userId, {
-            limit: 24,
-            recursive: false,
-            includeItemTypes: null,
-          }),
-        ]).then(
-          ([pin, items]): HomeRowModel => ({
-            id,
-            title: pin.name,
-            shape: 'poster',
-            items,
-          }),
-        ),
+        async (): Promise<HomeRowModel> => {
+          const [pin, items] = await Promise.all([
+            getItemDetails(serverUrl, accessToken, userId, itemId),
+            getItems(serverUrl, accessToken, itemId, userId, {
+              limit: 24,
+              recursive: false,
+              includeItemTypes: null,
+            }),
+          ]);
+          return {id, title: pin.name, shape: 'poster', items};
+        },
       ];
     });
-    Promise.allSettled([
+    const jobs: Array<() => Promise<HomeRowModel>> = [
       ...generated.map(
-        async ({id, title, load}): Promise<HomeRowModel> => ({
-          id,
-          title,
-          shape: 'poster',
-          items: await load(),
-        }),
+        ({id, title, load}): (() => Promise<HomeRowModel>) =>
+          async () => ({
+            id,
+            title,
+            shape: 'poster',
+            items: dedupeItems(await load()),
+          }),
       ),
       ...pins,
-    ]).then((results) => {
-      if (active) {
-        setExtra({
-          profile,
-          scopeKey,
-          rows: results.flatMap((result) =>
-            result.status === 'fulfilled' ? [result.value] : [],
-          ),
-        });
+    ];
+    // Let Home reveal its ready rows immediately. Additional library and
+    // pinned rows arrive progressively, with only a small number of requests
+    // in flight even when a server exposes many libraries.
+    const loaded: Array<HomeRowModel | undefined> = new Array(jobs.length);
+    const finished = new Array(jobs.length).fill(false);
+    setExtra({profile, scopeKey, rows: []});
+    let nextJob = 0;
+    let ready = 0;
+    const worker = async () => {
+      while (active) {
+        const index = nextJob++;
+        const job = jobs[index];
+        if (!job) return;
+        try {
+          const row = await job();
+          if (row.items.length > 0) loaded[index] = row;
+        } catch {
+          // One unavailable library or collection leaves the other rows up.
+        } finally {
+          finished[index] = true;
+          if (active && index === ready) {
+            // Reveal only a completed prefix so a slower earlier library does
+            // not make later rows jump around under focus as responses land.
+            while (ready < finished.length && finished[ready]) ready += 1;
+            setExtra({
+              profile,
+              scopeKey,
+              rows: loaded
+                .slice(0, ready)
+                .filter((row): row is HomeRowModel => Boolean(row)),
+            });
+          }
+        }
       }
-    });
+    };
+    const concurrency = Math.min(EXTRA_ROW_CONCURRENCY, jobs.length);
+    for (let i = 0; i < concurrency; i += 1) {
+      worker();
+    }
     return () => {
       active = false;
     };
@@ -354,7 +387,7 @@ export const useHomeContent = (
     // scope.visible covers libraries and the hidden ids.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    scope.visible,
+    visibleLibrariesKey,
     scopeKey,
     locale,
     profile,
@@ -362,6 +395,7 @@ export const useHomeContent = (
     settings,
     scopeReady,
     librariesReady,
+    musicEnabled,
   ]);
 
   const onNowEnabled =

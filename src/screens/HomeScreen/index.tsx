@@ -122,6 +122,7 @@ export const HomeScreen = ({
     hiddenLibraryIds,
     librariesReady,
     rowHiddenLibraryIds,
+    preferences.musicEnabled,
   );
   // Keep requests parallel, but mount the focusable rows and hero together.
   // Never cover a screen the viewer is already navigating during a refresh.

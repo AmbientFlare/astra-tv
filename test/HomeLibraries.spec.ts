@@ -18,6 +18,7 @@ import {
 import type {ServerProfile} from '../src/services/storage';
 
 jest.mock('../src/services/jellyfin', () => ({
+  dedupeItems: jest.requireActual('../src/services/jellyfin/dedupe').dedupeItems,
   getItems: jest.fn(async () => []),
   getItemDetails: jest.fn(),
   getLatestItems: jest.fn(async () => []),
@@ -92,14 +93,18 @@ describe('rowHiddenIds', () => {
   it('builds no lib: row for a library that is off', async () => {
     const {result} = run(['L4']);
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(getLatestItemsInLibrary).not.toHaveBeenCalled();
+    expect(
+      jest.mocked(getLatestItemsInLibrary).mock.calls.map((call) => call[3]),
+    ).toEqual(['L1', 'L2', 'L3']);
     expect(result.current.rows.map(({id}) => id)).not.toContain('lib:L4');
   });
 
   it('still builds the lib: row when it is not off', async () => {
     const {result} = run([]);
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(getLatestItemsInLibrary).toHaveBeenCalled();
+    expect(
+      jest.mocked(getLatestItemsInLibrary).mock.calls.map((call) => call[3]),
+    ).toEqual(['L1', 'L2', 'L3', 'L4']);
   });
 
   it('leaves hero candidates to the rail-hidden ids only', async () => {
