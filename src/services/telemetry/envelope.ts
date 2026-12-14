@@ -8,11 +8,11 @@ export interface TelemetryEvent {
   ts: number;
   sid?: string;
   inst: string;
-  app: string;
+  app?: string;
   build: string;
   /** Fire TV model code (e.g. AFTCR001) and OS release, '' when unknown. */
-  model: string;
-  os: string;
+  model?: string;
+  os?: string;
   ev: string;
   d?: Record<string, unknown>;
 }

@@ -1,3 +1,11 @@
+import {
+  validationBuild,
+  validationSampleMs,
+  installMetricSink,
+  drainRequests,
+} from './metrics';
+import {validationEvent} from './validation';
+import {readJsHeap} from './jsHeap';
 import {initializeDeviceIdentity} from '../deviceIdentity';
 import {getCapturedLogs} from '../logging';
 import {setTraceSink, trace} from '../logging/trace';
@@ -28,6 +36,23 @@ import {
 } from './crashTail';
 
 export {getTelemetrySession, setTelemetrySession, scrubUrl} from './envelope';
+let sampleTimer: ReturnType<typeof setInterval> | undefined;
+const snapshot = () => {
+  if (!validationBuild || !transport) return;
+  drainRequests();
+  const {queued, sent, dropped, failed} = transport.counters;
+  emit('resources', {
+    ...readJsHeap(),
+    queued,
+    sent,
+    dropped,
+    failedBatches: failed,
+  });
+};
+const scheduleSnapshots = (active: boolean) => {
+  if (sampleTimer !== undefined) clearInterval(sampleTimer);
+  sampleTimer = active ? setInterval(snapshot, validationSampleMs) : undefined;
+};
 let transport: TelemetryTransport | undefined;
 let bootstrap: Promise<void> | undefined;
 let reason = 'not-initialized';
@@ -61,7 +86,7 @@ export const telemetryStatus = () => ({
   armed: isTelemetryArmed(),
   reason,
   counters: transport?.counters,
-  gate: 'manual',
+  gate: validationBuild ? 'validation' : 'manual',
   interfaceDetail: [] as Array<{status: number}>,
 });
 const immediate = new Set([
@@ -77,6 +102,16 @@ export const emit = (
   detail?: Record<string, unknown>,
   urgent = false,
 ): void => {
+  if (validationBuild) {
+    try {
+      if (!transport) return;
+      const record = validationEvent(validationBuild, ev, detail);
+      if (record) transport.enqueue(record, urgent);
+    } catch {
+      /* Ignore sampling failures. */
+    }
+    return;
+  }
   if (!transport) {
     if (held && held.length < HELD_MAX) {
       held.push({ev, detail, urgent, ts: Date.now()});
@@ -97,6 +132,10 @@ export const emitError = (
     return;
   }
   try {
+    if (validationBuild) {
+      emit(ev, detail, true);
+      return;
+    }
     emit(ev, {...detail, logs: getCapturedLogs().slice(-30)}, true);
   } catch {
     /* isolated */
@@ -114,6 +153,19 @@ let capture: Promise<LaunchCapture> | undefined;
 
 const launchCapture = (): Promise<LaunchCapture> => {
   if (capture) {
+    return capture;
+  }
+  if (validationBuild && TELEMETRY_ENABLED) {
+    reason = 'validation';
+    transport = new TelemetryTransport();
+    installMetricSink(emit);
+    setTraceSink(({label, detail}) => {
+      if (label === 'home.fullyDrawn') emit(label, {capped: detail === 'cap'});
+      else emit(label);
+    });
+    emit('app.start');
+    scheduleSnapshots(true);
+    capture = Promise.resolve({mode: 'off'});
     return capture;
   }
   installJsErrorCapture(persistNow);
@@ -253,6 +305,8 @@ export const bootstrapTelemetry = (): Promise<void> => {
 };
 
 export const stopTelemetry = (): void => {
+  scheduleSnapshots(false);
+  installMetricSink();
   generation += 1;
   crashReports = false;
   earlyCapture = false;
@@ -294,6 +348,13 @@ export const configureCrashReports = async (
 export {readCrashReportsEnabled} from './crashReports';
 
 export const telemetryAppState = (active: boolean): void => {
+  if (validationBuild) {
+    if (!transport) return;
+    snapshot();
+    scheduleSnapshots(active);
+    emit(active ? 'app.foreground' : 'app.background', undefined, !active);
+    return;
+  }
   trace('app.state', active ? 'foreground' : 'background');
   if (!transport) {
     // Crash reports, or the launch before telemetry has started: the tail
