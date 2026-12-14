@@ -428,9 +428,10 @@ describe('OnboardingScreen', () => {
       interviewCompleted: true,
     });
     const prefs = await stored(USER_PREFS);
+    // The upgrader's own Home order is kept: no starting order over it.
     expect(prefs.homeRows.map((r: {id: string}) => r.id)).toEqual([
-      'continue',
       'latestMusic',
+      'continue',
     ]);
     expect(prefs.homeRowHiddenLibraries).toEqual({[KEY]: ['music']});
     expect(await storage.getItem(ONBOARDING_KEY)).toBe('done');

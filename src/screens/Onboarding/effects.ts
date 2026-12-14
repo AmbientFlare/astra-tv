@@ -458,8 +458,9 @@ export const finishOnboarding = async ({
         patch,
         withHomeLibraries(prefs, key, s.homeHiddenLibraries),
       );
-      // A starting order only: the first time Home's rows are set up.
-      if (asksPersonal) {
+      // A starting order only, for a fresh install whose Home is set up
+      // here: an upgrader's own order (Settings) is kept as it is.
+      if (s.flow === 'fresh') {
         patch.homeRows = musicLast(
           prefs.homeRows,
           s.libraries
