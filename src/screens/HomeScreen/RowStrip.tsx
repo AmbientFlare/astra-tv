@@ -141,7 +141,7 @@ const WideLayer = ({
   testID: string;
   children: React.ReactNode;
 }) => {
-  const fade = useRef(new Animated.Value(0)).current;
+  const [fade] = useState(() => new Animated.Value(0));
   useEffect(() => {
     Animated.timing(fade, {
       toValue: 1,
@@ -298,7 +298,7 @@ export const RowStrip = React.memo(function RowStrip({
   }, [column]);
 
   // The belt position: the column the spot holds, slid natively.
-  const position = useRef(new Animated.Value(column)).current;
+  const [position] = useState(() => new Animated.Value(column));
   useEffect(() => {
     Animated.timing(position, {
       toValue: column,

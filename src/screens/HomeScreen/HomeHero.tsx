@@ -51,11 +51,6 @@ export interface HomeHeroProps {
   onFullyDrawn(): void;
 }
 
-const artUrlOf = (item: JellyfinMediaItem | undefined) => {
-  const art = item ? chooseHeroArt(item) : null;
-  return art ? stageImageUrl(art.url) : undefined;
-};
-
 const useAppActive = () => {
   const [active, setActive] = useState(AppState.currentState !== 'background');
   useEffect(() => {
@@ -85,8 +80,8 @@ export const HomeHero = React.memo(function HomeHero({
 }: HomeHeroProps) {
   const appActive = useAppActive();
   const count = items.length;
-  const ready = useRef(new Set<number>([entry.index % Math.max(count, 1)]));
-  const isReady = useCallback((index: number) => ready.current.has(index), []);
+  const [ready] = useState(() => new Set([entry.index % Math.max(count, 1)]));
+  const isReady = useCallback((index: number) => ready.has(index), [ready]);
   const {index, next, touch, markReady} = useHeroRotation(count, {
     active: shown && appActive,
     isReady,
@@ -99,25 +94,35 @@ export const HomeHero = React.memo(function HomeHero({
   // Fetch the next title's art ahead; a failed fetch still lets the rotation
   // move on, so one broken image cannot stop it.
   const following = count > 1 ? (index + 1) % count : index;
-  const followingUrl = artUrlOf(items[following]);
+  const followingItem = items[following];
+  const prefetchUrls = useMemo(() => {
+    if (!shown || !appActive || following === index || !followingItem) return [];
+    const art = chooseHeroArt(followingItem);
+    return art ? [art.url] : [];
+  }, [appActive, following, followingItem, index, shown]);
+  const followingUrl = prefetchUrls.length ? stageImageUrl(prefetchUrls[0]) : undefined;
   useEffect(() => {
-    if (!followingUrl || ready.current.has(following)) {
+    if (!shown || !appActive || following === index || ready.has(following)) {
       return;
     }
     let live = true;
     const done = () => {
       if (live) {
-        ready.current.add(following);
+        ready.add(following);
         markReady(following);
       }
     };
+    if (!followingUrl) {
+      done();
+      return;
+    }
     Promise.resolve()
       .then(() => Image.prefetch(followingUrl))
       .then(done, done);
     return () => {
       live = false;
     };
-  }, [following, followingUrl, markReady]);
+  }, [appActive, following, followingUrl, index, markReady, ready, shown]);
 
   const item = items[index];
   const stageItem = useMemo(
@@ -125,11 +130,6 @@ export const HomeHero = React.memo(function HomeHero({
       item ? toHeroStageItem(item, chooseHeroArt(item), {index, count}) : null,
     [count, index, item],
   );
-  const prefetchUrls = useMemo(() => {
-    const art = items[following] ? chooseHeroArt(items[following]) : null;
-    return art && following !== index ? [art.url] : [];
-  }, [following, index, items]);
-
   const [focused, setFocused] = useState(false);
   const hasFocus = useRef(false);
   const latest = useRef({next, touch, onLeft, onDown});

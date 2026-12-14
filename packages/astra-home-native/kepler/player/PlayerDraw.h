@@ -198,10 +198,14 @@ class Painter {
   Ptr<IPath> arc(float radiusPx, float sweep) const;
 
  private:
-  Ptr<IPath> iconPath(char const* id, float sizePx) const;
+  struct Icon {
+    Ptr<IPath> path;
+    bool filled;
+  };
+  Icon const* iconPath(char const* id, float sizePx) const;
 
   Ptr<IGraphicsModule> graphics_;
-  mutable std::unordered_map<std::string, Ptr<IPath>> icons_;
+  mutable std::unordered_map<std::string, Icon> icons_;
 };
 
 // ---- Text views -----------------------------------------------------------
