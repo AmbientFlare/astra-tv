@@ -404,6 +404,11 @@ export interface FinishInput {
   playbackBefore: PlaybackPreferences;
   /** Whether the video card, sound and libraries pages were shown. */
   serverAnswered: boolean;
+  /**
+   * Whether the libraries page loaded this server's libraries. Until it has,
+   * `homeHiddenLibraries` is not the server's list and is never written.
+   */
+  librariesLoaded: boolean;
 }
 
 const personal = (flow: OnboardingState['flow']) =>
@@ -425,6 +430,7 @@ export const finishOnboarding = async ({
   capabilities,
   playbackBefore,
   serverAnswered,
+  librariesLoaded,
 }: FinishInput): Promise<void> => {
   const key = serverUrl ? serverCapabilityKey(serverUrl) : '';
   const asksPersonal = personal(s.flow);
@@ -460,10 +466,12 @@ export const finishOnboarding = async ({
       });
     }
     if (serverAnswered && key) {
-      Object.assign(
-        patch,
-        withHomeLibraries(prefs, key, s.homeHiddenLibraries),
-      );
+      if (librariesLoaded) {
+        Object.assign(
+          patch,
+          withHomeLibraries(prefs, key, s.homeHiddenLibraries),
+        );
+      }
       // A starting order only, for a fresh install whose Home is set up
       // here: an order someone already arranged (Settings) is kept, even
       // when a former user's launch counts as fresh.

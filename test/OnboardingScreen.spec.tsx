@@ -640,6 +640,38 @@ describe('OnboardingScreen', () => {
     expect(await storage.getItem(ONBOARDING_KEY)).toBe('done');
   }, 15000);
 
+  it('keeps a server’s hidden libraries when Done comes before they load', async () => {
+    await storage.setItem(
+      USER_PREFS,
+      JSON.stringify({
+        appearanceMigrated: true,
+        homeRowHiddenLibraries: {[KEY]: ['music']},
+      }),
+    );
+    jest.mocked(getLibraries).mockReturnValue(new Promise(() => undefined));
+    const {screen, onFinished} = renderFlow('pickServer', {
+      savedProfiles: [SAVED],
+    });
+    await onPage(screen, 'server');
+    await press(screen, 'select');
+    await onPage(screen, 'videoCard');
+    await press(screen, 'select');
+    await onPage(screen, 'sound');
+    await press(screen, 'select');
+    await onPage(screen, 'libraries');
+    // Nothing listed yet: Done is the only entry.
+    await press(screen, 'select');
+    await waitFor(() => expect(onFinished).toHaveBeenCalled(), {
+      timeout: 4000,
+    });
+    expect((await stored(USER_PREFS)).homeRowHiddenLibraries).toEqual({
+      [KEY]: ['music'],
+    });
+    expect((await stored(CAPABILITIES)).servers[KEY].serverSetupDone).toBe(
+      true,
+    );
+  }, 10000);
+
   it('keeps the http:// caution on the address and sign-in pages', async () => {
     const caution =
       'Playback from an unencrypted (http://) server may not be supported on this device. If your server also has an https:// address, try adding it that way.';
@@ -939,6 +971,7 @@ describe('finishOnboarding', () => {
       capabilities: defaultServerCapabilities,
       playbackBefore: defaultPlaybackPrefs,
       serverAnswered: true,
+      librariesLoaded: true,
     });
 
   beforeEach(async () => {

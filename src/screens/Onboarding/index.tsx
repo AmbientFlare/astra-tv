@@ -134,6 +134,8 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
     playback: PlaybackPreferences;
     capabilities: ServerCapabilities;
     librariesFor?: string;
+    /** The server whose libraries the libraries page has listed. */
+    librariesLoadedFor?: string;
   }>({
     prefs: defaultUserPreferences,
     playback: defaultPlaybackPrefs,
@@ -402,16 +404,14 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
       .then((libraries) => {
         const current = stateRef.current;
         if (!mounted.current || !current) return;
+        session.current.librariesLoadedFor = signed.serverUrl;
         update({...current, libraries, homeHiddenLibraries: hidden});
       })
       .catch(() => {
-        // Coming back to the page tries again. The server's hidden list is
-        // still kept, so Done never clears it.
+        // Coming back to the page tries again. Nothing loaded, so Done
+        // leaves the server's hidden list as it is (librariesLoaded).
         session.current.librariesFor = undefined;
-        const current = stateRef.current;
-        if (!mounted.current || !current) return;
-        update({...current, homeHiddenLibraries: hidden});
-        if (current.page === 'libraries') {
+        if (mounted.current && stateRef.current?.page === 'libraries') {
           patchExtra({error: t('home.loadLibrariesFailed')});
         }
       });
@@ -428,6 +428,9 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
       capabilities: session.current.capabilities,
       playbackBefore: session.current.playback,
       serverAnswered: current.history.includes('videoCard'),
+      librariesLoaded:
+        !!session.current.librariesLoadedFor &&
+        session.current.librariesLoadedFor === signedInProfile()?.serverUrl,
     })
       // Never strand anyone here: a failed write is asked again next time.
       .catch((error) => {
