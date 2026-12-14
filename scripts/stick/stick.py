@@ -109,8 +109,10 @@ class Stats:
 
 
 class Stick:
-    def __init__(self, serial: Optional[str], out_dir: str):
+    def __init__(self, serial: Optional[str], out_dir: str,
+                 app_id: str = APP):
         self.serial = serial or self._only_device()
+        self.app_id = app_id
         self.out_dir = out_dir
         os.makedirs(out_dir, exist_ok=True)
         self._shots = 0
@@ -161,24 +163,24 @@ class Stick:
         """
         for line in self.cmd('vlcm list').splitlines():
             fields = line.split()
-            if len(fields) >= 5 and fields[0] == APP and fields[2].isdigit():
+            if len(fields) >= 5 and fields[0] == self.app_id and fields[2].isdigit():
                 return int(fields[2]), fields[4]
         return None, None
 
     def launch(self) -> None:
         """Starts Astra. The CLI restarts the app if it is already running."""
-        self.vega('launch-app', '-a', APP)
+        self.vega('launch-app', '-a', self.app_id)
 
     def bring_forward(self) -> None:
         """Returns to a running Astra, as picking its tile on Home does."""
-        self.cmd('vlcm launch-app pkg://' + APP)
+        self.cmd('vlcm launch-app pkg://' + self.app_id)
 
     def send_home(self) -> None:
         # KEY_HOME is accepted and does nothing; KEY_HOMEPAGE is the button.
         self.press('HOMEPAGE')
 
     def terminate(self) -> None:
-        self.vega('terminate-app', '-a', APP)
+        self.vega('terminate-app', '-a', self.app_id)
 
     def install(self, package_path: str) -> None:
         output = self.vega('install-app', '-p', package_path, timeout=300)

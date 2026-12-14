@@ -626,8 +626,25 @@ STEPS: List[Tuple[str, str]] = [
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--install', metavar='VPKG', help='install this package first')
+    parser.add_argument('--app-id', default='com.astra.tv.main',
+                        help='application id to inspect or launch')
+    parser.add_argument('--observe', action='store_true',
+                        help='sample app and system memory without input or lifecycle changes')
+    parser.add_argument('--count', type=int, default=12,
+                        help='number of read-only samples in --observe mode')
+    parser.add_argument('--interval', type=float, default=5.0,
+                        help='seconds between samples in --observe mode')
     parser.add_argument('--list', action='store_true', help='list the steps and exit')
     args = parser.parse_args()
+    from observe import valid_app_id
+    if not valid_app_id(args.app_id):
+        parser.error('--app-id must be a package/component identifier')
+    if args.count <= 0 or args.interval <= 0:
+        parser.error('--count and --interval must be positive')
+    if args.observe:
+        from observe import run_observer
+        return run_observer(os.environ.get('ASTRA_STICK'), args.app_id,
+                            args.count, args.interval)
     if args.list:
         for name, title in STEPS:
             print('%-18s %s' % (name, title))
@@ -636,18 +653,22 @@ def main() -> int:
     out_dir = os.path.join(
         REPO, 'tmp', 'stick-test', time.strftime('%Y%m%d-%H%M%S')
     )
+    selected_serial = os.environ.get('ASTRA_STICK')
     try:
-        stick = Stick(os.environ.get('ASTRA_STICK'), out_dir)
+        stick = Stick(selected_serial, out_dir, args.app_id)
         if args.install:
             print('Installing %s' % args.install)
             stick.install(args.install)
     except StickError as error:
-        print(error, file=sys.stderr)
+        message = str(error)
+        if selected_serial:
+            message = message.replace(selected_serial, '[device]')
+        print(message, file=sys.stderr)
         return 2
     item_path = os.environ.get('ASTRA_STICK_ITEM_PATH', DEFAULT_ITEM_PATH)
     session = Session(stick, [key.strip() for key in item_path.split(',')])
 
-    print('Stick %s, build %s' % (stick.serial, expected_build()))
+    print('Stick selected, build %s' % expected_build())
     print('Screenshots: %s\n' % out_dir)
     stick.start_log()
     try:
@@ -688,7 +709,8 @@ def run_steps(stick: Stick, session: Session) -> int:
             continue
         except (Failed, StickError) as error:
             print('FAIL  %s' % title)
-            print('      %s' % str(error).replace('\n', '\n      '))
+            message = str(error).replace(stick.serial, '[device]')
+            print('      %s' % message.replace('\n', '\n      '))
             try:
                 stick.shot('FAILED-' + name)
                 session.leave_player()
