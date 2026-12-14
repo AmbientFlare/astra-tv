@@ -1,3 +1,4 @@
+import {librarySessions} from '../src/screens/LibraryScreen/librarySessions';
 /**
  * Backing out of an item must land on the card it was opened from.
  *
@@ -544,4 +545,39 @@ describe('LibraryScreen deep restore', () => {
       limit: LIBRARY_RESTORE_LIMIT,
     });
   }, 20_000);
+
+  it('continues at the retained offset if the restore refresh fails', async () => {
+    const first = renderLibrary();
+    await settle();
+    await scrollDeep(first);
+    first.unmount();
+    const [deep] = librarySessions.values();
+    const cursors = {movies: {next: 600, total: 700}};
+    librarySessions.set('deep-split', {...deep, cursors});
+    librarySessions.set('short-split', {
+      ...deep,
+      items: deep.items.slice(0, 100),
+      cursors: {movies: {next: 100, total: 700}},
+      nextPageStartIndex: 100,
+    });
+    trimMemory('background');
+    expect(librarySessions.has('deep-split')).toBe(false);
+    expect(librarySessions.get('short-split')?.cursors?.movies.next).toBe(100);
+
+    pages().mockRejectedValueOnce(new Error('server unreachable'));
+    const second = renderLibrary();
+    await settle();
+    expect(second.UNSAFE_getByType(FlatList).props.data).toHaveLength(
+      LIBRARY_RESTORE_LIMIT,
+    );
+
+    pages().mockClear();
+    await focusAt(second, LIBRARY_RESTORE_LIMIT - 1);
+
+    expect(pages().mock.calls[0][4]).toMatchObject({
+      startIndex: LIBRARY_RESTORE_LIMIT,
+      limit: 100,
+    });
+  }, 20_000);
+
 });
