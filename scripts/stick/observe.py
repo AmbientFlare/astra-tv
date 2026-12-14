@@ -18,10 +18,11 @@ def valid_app_id(app_id: str) -> bool:
 
 
 def parse_smaps_rollup(text: str) -> Dict[str, Optional[int]]:
-    wanted = {"Rss", "Pss", "Private_Clean", "Private_Dirty", "Threads"}
+    wanted = {"Rss", "Pss", "Private_Clean", "Private_Dirty", "Threads",
+              "Pss_Anon", "Pss_File", "Pss_Shmem", "SwapPss"}
     result: Dict[str, Optional[int]] = {key: None for key in wanted}
     for line in text.splitlines():
-        match = re.match(r"^(Rss|Pss|Private_Clean|Private_Dirty|Threads):\s+(\d+)(?:\s+kB)?$", line)
+        match = re.match(r"^(Rss|Pss|Private_Clean|Private_Dirty|Threads|Pss_Anon|Pss_File|Pss_Shmem|SwapPss):\s+(\d+)(?:\s+kB)?$", line)
         if match:
             result[match.group(1)] = int(match.group(2))
     return result
@@ -59,21 +60,43 @@ def parse_status(text: str) -> Dict[str, Optional[int]]:
     return {"Threads": int(match.group(1)) if match else None}
 
 
+# Approximate thread roles from known platform comm prefixes. Unknown names
+# never leave the parser. These are thread counts, not instance counts.
+ROLES = {k: re.compile(pattern, re.I) for k, pattern in {
+    'audio': 'audio',
+    'decoder': 'viddec|gst_loop|multiqueu|demux|mpv2|mediacodec',
+    'network': 'curl|network|http|dns|socket|cronet',
+    'render': 'gwsi|skthread|render|compositor|bq-session|vulkan',
+    'js': 'jsthread|hermes|react|javascript',
+}.items()}
+
+
+def thread_counts(lines):
+    totals = dict.fromkeys([*ROLES, 'other'], 0)
+    for line in lines.splitlines()[:256]:
+        if line.strip():
+            role = next((k for k, rx in ROLES.items() if rx.search(line)), 'other')
+            totals[role] += 1
+    return totals
+
+
 def parse_snapshot(text: str) -> Dict[str, object]:
     sections = {"smaps_rollup": "", "stat": "", "meminfo": "", "status": ""}
     current = None
     for line in text.splitlines():
-        if line in ("__ASTRA_SMAPS_ROLLUP__", "__ASTRA_STAT__", "__ASTRA_MEMINFO__", "__ASTRA_STATUS__"):
+        if line in ("__ASTRA_SMAPS_ROLLUP__", "__ASTRA_STAT__", "__ASTRA_MEMINFO__", "__ASTRA_STATUS__", "__ASTRA_THREADS__"):
             current = line.removeprefix("__ASTRA_").removesuffix("__").lower()
         elif current:
-            sections[current] += line + "\n"
+            sections[current] = sections.get(current, "") + line + "\n"
     app = parse_smaps_rollup(sections["smaps_rollup"])
     app.update(parse_proc_stat(sections["stat"]))
     app.update(parse_status(sections["status"]))
+    if sections.get("threads", "").strip():
+        app.update(thread_counts(sections["threads"]))
     return {"app": app, "system": parse_meminfo(sections["meminfo"])}
 
 
-def sample(serial: str, app_id: str, timeout: int = 30) -> Dict[str, object]:
+def sample(serial: str, app_id: str, timeout: int = 30, extended: bool = False) -> Dict[str, object]:
     # Component shell is read-only; no app lifecycle or input commands are issued.
     remote = (
         "echo __ASTRA_SMAPS_ROLLUP__; cat /proc/2/smaps_rollup 2>/dev/null; "
@@ -81,6 +104,8 @@ def sample(serial: str, app_id: str, timeout: int = 30) -> Dict[str, object]:
         "echo __ASTRA_STATUS__; cat /proc/2/status 2>/dev/null; "
         "echo __ASTRA_MEMINFO__; cat /proc/meminfo 2>/dev/null"
     )
+    if extended:
+        remote += "; echo __ASTRA_THREADS__; cat /proc/2/task/*/comm 2>/dev/null | head -n 256"
     started = time.monotonic_ns()
     proc = subprocess.run(["vda", "-s", serial, "shell", "-c", app_id, remote],
                           capture_output=True, text=True, timeout=timeout, check=False)
@@ -98,7 +123,7 @@ def sample(serial: str, app_id: str, timeout: int = 30) -> Dict[str, object]:
 
 
 def run_observer(serial: Optional[str], app_id: str, count: int = 12,
-                 interval: float = 5.0, output_path: Optional[str] = None) -> int:
+                 interval: float = 5.0, output_path: Optional[str] = None, extended: bool = False) -> int:
     if not serial:
         print("--observe requires ASTRA_STICK", file=sys.stderr)
         return 2
@@ -119,24 +144,23 @@ def run_observer(serial: Optional[str], app_id: str, count: int = 12,
     print("Read-only samples for %s; JSONL: %s" % (app_id, path))
     print("Sampling %d times, %.1f seconds apart; Ctrl-C stops sampling." % (count, interval))
     try:
-        return main_loop(serial, app_id, path, count=count, interval=interval)
+        return main_loop(serial, app_id, path, count=count, interval=interval, extended=extended)
     except KeyboardInterrupt:
         return 130
 
 
 def main_loop(serial: str, app_id: str, path: str, count: int = 12,
-              interval: float = 5.0) -> int:
+              interval: float = 5.0, extended: bool = False) -> int:
     available = 0
-    with open(path, "a", encoding="utf-8") as out:
+    with open(path, "a", encoding="utf-8",
+              opener=lambda name, flags: os.open(name, flags, 0o600)) as out:
         for index in range(count):
             try:
-                row = sample(serial, app_id)
+                row = sample(serial, app_id, extended=extended)
                 row["sample"] = index + 1
             except (RuntimeError, subprocess.TimeoutExpired) as exc:
                 row = {"sample": index + 1, "app_id": app_id,
-                       "monotonic_ns": time.monotonic_ns(), "error": str(exc)}
-                if serial:
-                    row["error"] = row["error"].replace(serial, "[device]")
+                       "monotonic_ns": time.monotonic_ns(), "error": "[device] " + type(exc).__name__}
             if row.get("app", {}).get("available"):
                 available += 1
             out.write(json.dumps(row, sort_keys=True) + "\n")
@@ -159,6 +183,7 @@ def main() -> int:
     parser.add_argument("--app-id", default=DEFAULT_APP_ID)
     parser.add_argument("--count", type=int, default=12)
     parser.add_argument("--interval", type=float, default=5.0)
+    parser.add_argument("--extended", action="store_true", help="aggregate bounded thread roles")
     parser.add_argument("--output", help="JSONL output path")
     args = parser.parse_args()
     if not valid_app_id(args.app_id):
@@ -166,7 +191,7 @@ def main() -> int:
     if args.count <= 0 or args.interval <= 0:
         parser.error("--count and --interval must be positive")
     return run_observer(args.serial, args.app_id, args.count, args.interval,
-                        args.output)
+                        args.output, args.extended)
 
 
 if __name__ == "__main__":

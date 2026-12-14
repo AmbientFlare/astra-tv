@@ -223,3 +223,27 @@ package. The public usage and crash routes are separate and are not used.
 vda -s "$ASTRA_STICK" reverse --remove tcp:8788
 node scripts/prepare-telemetry.cjs
 ```
+
+## Offline comparisons
+
+```sh
+npm run test:stick -- --observe --extended --app-id com.astra.validation.main --count 60 --interval 20
+python3 scripts/stick/analyze.py "$CAPTURE" --baseline "$EARLIER_CAPTURE"
+```
+
+The optional extended observer adds Linux thread role counts. Names are
+classified in memory, limited to 256 entries and discarded. Kernel PSS
+breakdowns are used directly when available. An anonymous mapping can hold
+JS, native or other allocations. These values cannot identify GPU residency.
+
+Analyze one capture type at a time. For private playback polls use elapsed
+seconds, a local integer clip ordinal, position in seconds, paused and method.
+Do not record server object IDs or titles. Clip transitions bridge empty polls.
+The polling window measures uncertainty, while handoff_to_playing_ms uses
+device events. Session startup includes preparation and decoder work.
+Compare matched builds and conditions only. The analyzer uses 8,192 retained
+samples per metric, exact extrema, nearest-rank percentiles and chronological
+fifths. Counts include events, so error signals may describe the same failure.
+A median increase over 15% with five samples on each side is a review prompt.
+Growth thresholds are 8 MiB for PSS, private dirty or JS external memory and
+two threads. These checks cannot establish a leak or statistical significance.
