@@ -856,12 +856,35 @@ describe('OnboardingScreen', () => {
     expect(input.props).toMatchObject({showSoftInputOnFocus: true});
   });
 
+  it('says so when the libraries cannot be loaded, and still finishes', async () => {
+    jest.mocked(getLibraries).mockRejectedValue(new Error('offline'));
+    const {screen, onFinished} = renderFlow('serverQuestions', {
+      profile: PROFILE,
+    });
+    await onPage(screen, 'videoCard');
+    await press(screen, 'select');
+    await onPage(screen, 'sound');
+    await press(screen, 'select');
+    await onPage(screen, 'libraries');
+    await waitFor(() =>
+      expect(statusLine(screen)?.slice(2)).toEqual([
+        'Unable to load libraries.',
+        'error',
+      ]),
+    );
+    await press(screen, 'select');
+    await waitFor(() => expect(onFinished).toHaveBeenCalled(), {
+      timeout: 4000,
+    });
+  }, 10000);
+
   it('finishes even when an answer cannot be saved, so nobody is stranded', async () => {
     const setItem = storage.setItem.getMockImplementation()!;
     storage.setItem.mockImplementation(async (key: string, value: string) => {
       if (key === CAPABILITIES) throw new Error('storage gone');
       return setItem(key, value);
     });
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const {screen, onFinished} = renderFlow('serverQuestions', {
         profile: PROFILE,
@@ -878,8 +901,14 @@ describe('OnboardingScreen', () => {
       await waitFor(() => expect(onFinished).toHaveBeenCalled(), {
         timeout: 4000,
       });
+      // Logged, so a failed write is not silent.
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('onboarding'),
+        expect.any(Error),
+      );
     } finally {
       storage.setItem.mockImplementation(setItem);
+      warn.mockRestore();
     }
   }, 10000);
 });

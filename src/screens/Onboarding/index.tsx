@@ -399,11 +399,21 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
     session.current.librariesFor = signed.serverUrl;
     const hidden = hiddenLibrariesFor(session.current.prefs, signed.serverUrl);
     loadLibraries(signed)
-      .catch(() => [])
       .then((libraries) => {
         const current = stateRef.current;
         if (!mounted.current || !current) return;
         update({...current, libraries, homeHiddenLibraries: hidden});
+      })
+      .catch(() => {
+        // Coming back to the page tries again. The server's hidden list is
+        // still kept, so Done never clears it.
+        session.current.librariesFor = undefined;
+        const current = stateRef.current;
+        if (!mounted.current || !current) return;
+        update({...current, homeHiddenLibraries: hidden});
+        if (current.page === 'libraries') {
+          patchExtra({error: t('home.loadLibrariesFailed')});
+        }
       });
   };
 
@@ -420,7 +430,9 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
       serverAnswered: current.history.includes('videoCard'),
     })
       // Never strand anyone here: a failed write is asked again next time.
-      .catch(() => undefined)
+      .catch((error) => {
+        console.warn('[Astra] Could not save the onboarding answers:', error);
+      })
       .then(() => {
         if (!mounted.current) return;
         if (hold) {

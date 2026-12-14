@@ -381,6 +381,8 @@ const pageRecords = (
         ),
         button(t('onboarding.done')),
         text(t('onboarding.librariesBody')),
+        // A list that could not be loaded says so; Done still moves on.
+        ...statusLines(x),
       ];
     case 'done':
       return [header(t('onboarding.doneTitle'), t('onboarding.doneBody'), '')];
