@@ -7,8 +7,8 @@ See the [Astra 2.0 architecture issue register](ASTRA_2_ARCHITECTURE.md) for mer
 ## Fire TV engineering validation
 
 The [hardware checkpoint](ASTRA_2_ARCHITECTURE.md#fire-tv-checkpoint-2026-12-14)
-covers the first physical observations and PRs #116–120. Build 2026121415
-passed 2,520 tests in 252 suites, TypeScript, ESLint, native ARMv7 compilation
+covers the physical observations and subsequent grid correction. Build 2026121417
+passed 2,521 tests in 252 suites, TypeScript, ESLint, native ARMv7 compilation
 and Release package checks. Hardware results below are revision-specific.
 
 ## Card artwork edges

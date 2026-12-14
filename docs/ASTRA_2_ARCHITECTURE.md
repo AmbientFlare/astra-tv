@@ -272,3 +272,13 @@ Down presses kept focus on the bottom row. Genres screenshots before and
 after rapid navigation showed no obvious side strips. Intermittent
 artwork failures and larger libraries remain open. A selected poster's
 outline visibly crossed the title text in the final grid row.
+
+### Library caption clearance
+
+**Verified on the device.** On build 2026121416 the bottom outline crossed
+the first line of text at item 111/111. The grid reserved only 4 dp although
+the native art expands by 6% around the center with a further 5 dp of outline
+and gap. Build 2026121418 reserved that extent plus 2 dp for every grid cell.
+The same first and final rows now show the title completely below the ring.
+This check concerns text clearance only. It does not close intermittent
+artwork edge or texture-memory investigations.
