@@ -628,6 +628,7 @@ def main() -> int:
     parser.add_argument('--install', metavar='VPKG', help='install this package first')
     parser.add_argument('--app-id', default='com.astra.tv.main',
                         help='application id to inspect or launch')
+    parser.add_argument('--extended', action='store_true', help='include thread roles with --observe')
     parser.add_argument('--observe', action='store_true',
                         help='sample app and system memory without input or lifecycle changes')
     parser.add_argument('--count', type=int, default=12,
@@ -641,10 +642,12 @@ def main() -> int:
         parser.error('--app-id must be a package/component identifier')
     if args.count <= 0 or args.interval <= 0:
         parser.error('--count and --interval must be positive')
+    if args.extended and not args.observe:
+        parser.error('--extended requires --observe')
     if args.observe:
         from observe import run_observer
         return run_observer(os.environ.get('ASTRA_STICK'), args.app_id,
-                            args.count, args.interval)
+                            args.count, args.interval, extended=args.extended)
     if args.list:
         for name, title in STEPS:
             print('%-18s %s' % (name, title))
