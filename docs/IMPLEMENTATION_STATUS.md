@@ -2,6 +2,8 @@
 
 Last updated: 2026-12-13
 
+See the [Astra 2.0 architecture issue register](ASTRA_2_ARCHITECTURE.md) for the combined review of PRs #101–105 and pending hardware checks.
+
 ## Card artwork edges
 
 - On the Fire TV Stick 4K Select, cold-start Genres captures showed a 40 px
