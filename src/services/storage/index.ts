@@ -215,18 +215,24 @@ interface ParsedServerProfiles extends ServerProfilesConfig {
   invalid: unknown[];
 }
 
-let profileMutationQueue: Promise<void> = Promise.resolve();
-
-const serializeProfileMutation = <T>(operation: () => Promise<T>): Promise<T> => {
-  const result = profileMutationQueue.then(operation);
-  // Keep the queue usable after a failed read or write, while preserving the
-  // failure for the caller that initiated this operation.
-  profileMutationQueue = result.then(
-    () => undefined,
-    () => undefined,
-  );
-  return result;
+// Serialize read-modify-write operations per key. A failed write rejects
+// its caller without poisoning later writes or blocking other records.
+const mutationQueue = () => {
+  let tail = Promise.resolve();
+  return <T>(operation: () => Promise<T>): Promise<T> => {
+    const result = tail.then(operation);
+    tail = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  };
 };
+
+const serializeProfileMutation = mutationQueue();
+const updateState = mutationQueue();
+const updatePreferences = mutationQueue();
+const updatePlayback = mutationQueue();
 
 const isServerProfile = (value: unknown): value is ServerProfile => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -332,8 +338,10 @@ export const upsertServerProfile = async (
     const nextProfiles = profiles.filter(
       (server) =>
         server.id !== profile.id &&
-        !(normalizeServerUrl(server.serverUrl) === normalizedUrl &&
-          server.userId === profile.userId),
+        !(
+          normalizeServerUrl(server.serverUrl) === normalizedUrl &&
+          server.userId === profile.userId
+        ),
     );
     return [
       ...nextProfiles,
@@ -391,50 +399,48 @@ export const readAppState = async (): Promise<AppStateConfig> => {
   return parseAppState(rawState);
 };
 
-export const writeAppState = async (
-  state: Partial<AppStateConfig>,
-): Promise<AppStateConfig> => {
-  const currentState = await readAppState();
-  const nextState: AppStateConfig = {
-    ...currentState,
-    ...state,
-    acknowledgedNoticeId:
-      state.acknowledgedNoticeId ?? currentState.acknowledgedNoticeId,
-    isPro: Boolean(state.isPro ?? currentState.isPro),
-    launchCount: Number(state.launchCount ?? currentState.launchCount) || 0,
-    playbackCount:
-      Number(state.playbackCount ?? currentState.playbackCount) || 0,
-    supportCardShown: Boolean(
-      state.supportCardShown ?? currentState.supportCardShown,
-    ),
-    version: 1,
-  };
+const patchAppState = (
+  patch: (current: AppStateConfig) => Partial<AppStateConfig>,
+): Promise<AppStateConfig> =>
+  updateState(async () => {
+    const currentState = await readAppState();
+    const state = patch(currentState);
+    const nextState: AppStateConfig = {
+      ...currentState,
+      ...state,
+      acknowledgedNoticeId:
+        state.acknowledgedNoticeId ?? currentState.acknowledgedNoticeId,
+      isPro: Boolean(state.isPro ?? currentState.isPro),
+      launchCount: Number(state.launchCount ?? currentState.launchCount) || 0,
+      playbackCount:
+        Number(state.playbackCount ?? currentState.playbackCount) || 0,
+      supportCardShown: Boolean(
+        state.supportCardShown ?? currentState.supportCardShown,
+      ),
+      version: 1,
+    };
 
-  await AsyncStorage.setItem(APP_STATE_KEY, JSON.stringify(nextState));
+    await AsyncStorage.setItem(APP_STATE_KEY, JSON.stringify(nextState));
 
-  return nextState;
-};
+    return nextState;
+  });
 
-export const incrementLaunchCount = async (): Promise<number> => {
-  const currentState = await readAppState();
-  const launchCount = currentState.launchCount + 1;
+export const writeAppState = (state: Partial<AppStateConfig>) =>
+  patchAppState(() => state);
 
-  await writeAppState({launchCount});
-
-  return launchCount;
-};
+export const incrementLaunchCount = async (): Promise<number> =>
+  (await patchAppState(({launchCount}) => ({launchCount: launchCount + 1})))
+    .launchCount;
 
 /** Playbacks after which Astra shows the Ko-fi card, once. */
 export const SUPPORT_CARD_AFTER_PLAYBACKS = 25;
 
-export const recordPlayback = async (): Promise<number> => {
-  const currentState = await readAppState();
-  const playbackCount = currentState.playbackCount + 1;
-
-  await writeAppState({playbackCount});
-
-  return playbackCount;
-};
+export const recordPlayback = async (): Promise<number> =>
+  (
+    await patchAppState(({playbackCount}) => ({
+      playbackCount: playbackCount + 1,
+    }))
+  ).playbackCount;
 
 export const shouldShowSupportCard = (state: AppStateConfig): boolean =>
   !state.isPro &&
@@ -546,42 +552,48 @@ const parseUserPreferences = (
   }
 };
 
-export const getUserPreferences = async (): Promise<UserPreferences> => {
-  const rawPreferences = await AsyncStorage.getItem(USER_PREFERENCES_KEY);
-  const preferences = parseUserPreferences(rawPreferences);
-
-  // Settings saved before the appearance settings existed are converted
-  // once and written back, so the old Home toggles are read only once.
-  if (rawPreferences && !rawPreferences.includes('"appearanceMigrated"')) {
-    await setUserPreferences(preferences);
-  }
-
-  return preferences;
-};
-
-export const setUserPreferences = async (
-  preferences: UserPreferences,
-): Promise<void> => {
+const saveUserPreferences = async (preferences: UserPreferences) => {
   await AsyncStorage.setItem(USER_PREFERENCES_KEY, JSON.stringify(preferences));
 };
 
-export const updateUserPreferences = async (
-  patch: Partial<UserPreferences>,
-): Promise<UserPreferences> => {
-  const current = await getUserPreferences();
-  const next: UserPreferences = {
-    ...current,
-    ...patch,
-    homeSections: {
-      ...current.homeSections,
-      ...(patch.homeSections ?? {}),
-    },
-  };
-
-  await setUserPreferences(next);
-
-  return next;
+export const getUserPreferences = async (): Promise<UserPreferences> => {
+  const raw = await AsyncStorage.getItem(USER_PREFERENCES_KEY);
+  if (!raw || raw.includes('"appearanceMigrated"'))
+    return parseUserPreferences(raw);
+  // A concurrent Settings write may have already migrated this record.
+  return updatePreferences(async () => {
+    const latest = await AsyncStorage.getItem(USER_PREFERENCES_KEY);
+    const preferences = parseUserPreferences(latest);
+    if (latest && !latest.includes('"appearanceMigrated"')) {
+      await saveUserPreferences(preferences);
+    }
+    return preferences;
+  });
 };
+
+export const setUserPreferences = (preferences: UserPreferences) =>
+  updatePreferences(() => saveUserPreferences(preferences));
+
+export const updateUserPreferences = (
+  patch: Partial<UserPreferences>,
+): Promise<UserPreferences> =>
+  updatePreferences(async () => {
+    const current = parseUserPreferences(
+      await AsyncStorage.getItem(USER_PREFERENCES_KEY),
+    );
+    const next: UserPreferences = {
+      ...current,
+      ...patch,
+      homeSections: {
+        ...current.homeSections,
+        ...(patch.homeSections ?? {}),
+      },
+    };
+
+    await saveUserPreferences(next);
+
+    return next;
+  });
 
 const coercePlaybackPrefs = (parsed: Partial<PlaybackPreferences>) => {
   const hlsSegmentLengthSeconds = Number(parsed.hlsSegmentLengthSeconds);
@@ -652,10 +664,9 @@ const migrateLegacyPlaybackPreferences =
   async (): Promise<PlaybackPreferences> => {
     // A fresh install has nothing to carry over and starts on the defaults,
     // including following the Jellyfin account's audio language.
-    if (!(await AsyncStorage.getItem(USER_PREFERENCES_KEY))) {
-      return defaultPlaybackPrefs;
-    }
-    const legacy = await getUserPreferences();
+    const raw = await AsyncStorage.getItem(USER_PREFERENCES_KEY);
+    if (raw === null) return defaultPlaybackPrefs;
+    const legacy = parseUserPreferences(raw);
     const migrated = coercePlaybackPrefs({
       maxBitrateBps:
         legacy.maxStreamingBitrate === 'auto'
@@ -673,24 +684,24 @@ const migrateLegacyPlaybackPreferences =
     return migrated;
   };
 
-export const readPlaybackPreferences =
-  async (): Promise<PlaybackPreferences> => {
-    const rawPreferences = await AsyncStorage.getItem(PLAYBACK_PREFS_KEY);
-    const parsed = parsePlaybackPreferences(rawPreferences);
-
-    return parsed ?? migrateLegacyPlaybackPreferences();
-  };
-
-export const writePlaybackPreferences = async (
-  prefs: Partial<PlaybackPreferences>,
-): Promise<PlaybackPreferences> => {
-  const current = await readPlaybackPreferences();
-  const next = coercePlaybackPrefs({...current, ...prefs, version: 1});
-
-  await AsyncStorage.setItem(PLAYBACK_PREFS_KEY, JSON.stringify(next));
-
-  return next;
+const readOrMigratePlayback = async () => {
+  const raw = await AsyncStorage.getItem(PLAYBACK_PREFS_KEY);
+  return parsePlaybackPreferences(raw) ?? migrateLegacyPlaybackPreferences();
 };
+
+// The first read may itself write a migration. Queue it with patches.
+export const readPlaybackPreferences = (): Promise<PlaybackPreferences> =>
+  updatePlayback(readOrMigratePlayback);
+
+export const writePlaybackPreferences = (
+  prefs: Partial<PlaybackPreferences>,
+): Promise<PlaybackPreferences> =>
+  updatePlayback(async () => {
+    const current = await readOrMigratePlayback();
+    const next = coercePlaybackPrefs({...current, ...prefs, version: 1});
+    await AsyncStorage.setItem(PLAYBACK_PREFS_KEY, JSON.stringify(next));
+    return next;
+  });
 
 export const signOutServerProfile = async (
   profileId: string,
