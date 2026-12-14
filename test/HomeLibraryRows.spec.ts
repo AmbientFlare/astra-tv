@@ -11,6 +11,22 @@ const library = (id: string, name: string, type?: string): JellyfinLibrary => ({
 });
 
 describe('per-library Home rows', () => {
+  it.each([
+    ['Movies', false],
+    ['TVShows', false],
+    ['Music', false],
+    ['Playlists', true],
+    ['LiveTV', true],
+    ['homevideos', false],
+    ['boxsets', false],
+    ['books', false],
+    ['somethingnew', false],
+  ] as const)('classifies the %s view for Home', (type, excluded) => {
+    expect(isExcludedFromLibraryRows(library('id', 'Name', type))).toBe(
+      excluded,
+    );
+  });
+
   it('gives selected movie, show and collection libraries named rows', () => {
     expect(
       selectExtraLibraryRows([
