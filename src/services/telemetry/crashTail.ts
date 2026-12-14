@@ -170,7 +170,7 @@ export const startCrashTailPersistence = (
     return;
   }
   timer = setInterval(() => {
-    void persistCrashTail(sessionProvider?.()?.sid);
+    persistCrashTail(sessionProvider?.()?.sid);
   }, INTERVAL);
 };
 export const stopCrashTailPersistence = (): void => {

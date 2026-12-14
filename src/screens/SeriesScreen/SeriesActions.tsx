@@ -54,7 +54,7 @@ type ButtonId =
  * The Resume pill, then dice, shuffle, mark season, heart, trailer, tracks.
  * Memoised: the page draws again each time an episode takes focus.
  */
-export const SeriesActions = React.memo(function SeriesActions({
+export const SeriesActions = React.memo(function SeriesActionsView({
   nextUp,
   seasonNumber,
   seasonPlayed,

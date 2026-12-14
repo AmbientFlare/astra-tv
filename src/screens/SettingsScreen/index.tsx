@@ -278,7 +278,7 @@ export const SettingsScreen = ({
           : t('tailscale.starting'),
       );
     };
-    void refresh();
+    refresh();
     const timer = setInterval(refresh, 3000);
     return () => {
       active = false;
@@ -624,9 +624,9 @@ export const SettingsScreen = ({
         return (
           <View
             testID="settings-screen"
-            style={{flex: 1, backgroundColor: colors.surface.screen}}>
+            style={styles.nativeScreen}>
             <AstraSettings
-              style={{flex: 1}}
+              style={styles.nativeContent}
               palette={palette}
               model={encodeSettings(
                 context,

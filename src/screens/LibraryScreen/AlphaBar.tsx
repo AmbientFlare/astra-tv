@@ -22,7 +22,7 @@ interface AlphaBarProps {
  * move, and drawing all the letters each time cost the stick most of the
  * time between two rows of a held key.
  */
-export const AlphaBar = React.memo(function AlphaBar({
+export const AlphaBar = React.memo(function AlphaBarView({
   activeLetter,
   keyRefs,
   focusedRef,

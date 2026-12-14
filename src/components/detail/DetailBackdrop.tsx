@@ -12,7 +12,7 @@ interface DetailBackdropProps {
  * The page's backdrop, sharp and full screen, darkened at the left and
  * bottom under the page's text. Without art it is the plain dark fill.
  */
-export const DetailBackdrop = React.memo(function DetailBackdrop({
+export const DetailBackdrop = React.memo(function DetailBackdropView({
   backdropUrl,
 }: DetailBackdropProps) {
   return (

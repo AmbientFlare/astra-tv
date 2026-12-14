@@ -43,7 +43,7 @@ const mockRequestFocus = jest.fn();
 
 jest.mock('react-native/Libraries/Components/Pressable/Pressable', () => {
   const MockReact = require('react');
-  const {View} = require('react-native');
+  const {View: MockView} = require('react-native');
   return {
     __esModule: true,
     default: MockReact.forwardRef((props: any, ref: any) => {
@@ -51,7 +51,7 @@ jest.mock('react-native/Libraries/Components/Pressable/Pressable', () => {
         requestTVFocus: mockRequestFocus,
       }));
       return MockReact.createElement(
-        View,
+        MockView,
         {...props, accessible: true},
         props.children,
       );

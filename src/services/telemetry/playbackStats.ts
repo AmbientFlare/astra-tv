@@ -152,7 +152,7 @@ const save = (): void => {
     clearTimeout(saveTimer);
   }
   saveTimer = undefined;
-  void setItem(QUEUE_KEY, JSON.stringify(queue)).catch(() => undefined);
+  setItem(QUEUE_KEY, JSON.stringify(queue)).catch(() => undefined);
 };
 const saveSoon = (): void => {
   if (saveTimer === undefined) {
@@ -217,7 +217,7 @@ const enqueue = (
   }
   saveSoon();
   if (queue.length - inFlight >= SEND_AT) {
-    void flushStats();
+    flushStats();
   }
 };
 
@@ -312,7 +312,7 @@ export const backgroundStats = (): void => {
     snapshotPlayback(playback);
   }
   save();
-  void flushStats();
+  flushStats();
 };
 
 export const setupFailKind = (error: unknown): SetupFailKind => {
@@ -431,7 +431,7 @@ export const beginPlayback = (options: {
   countUsage(options.live ? 'play.live' : 'play.video');
   if (enabled) {
     const record = playback;
-    void readServerVersion(options.serverUrl).then((version) => {
+    readServerVersion(options.serverUrl).then((version) => {
       record.serverVersion = version;
     });
   }

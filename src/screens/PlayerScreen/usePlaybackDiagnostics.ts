@@ -94,7 +94,7 @@ export const usePlaybackDiagnostics = ({
         decodedFramesThisSession.current > 0
       ) {
         transcodeSuccessRecorded.current = true;
-        void getServerCapabilities(serverKey)
+        getServerCapabilities(serverKey)
           .then((capabilities) =>
             recordTranscodeSuccess(serverKey, capabilities.videoTranscode),
           )

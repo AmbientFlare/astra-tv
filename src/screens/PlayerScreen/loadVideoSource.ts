@@ -162,7 +162,7 @@ export const loadVideoSource = async (
   const shakaPlayer = new ShakaPlayer(video, settings);
   shakaPlayerRef.current = shakaPlayer;
   const cancel = () => {
-    void shakaPlayer.cancelLoad().catch(() => undefined);
+    shakaPlayer.cancelLoad().catch(() => undefined);
   };
   context?.signal.addEventListener('abort', cancel, {once: true});
   try {

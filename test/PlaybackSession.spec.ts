@@ -85,8 +85,8 @@ describe('ordered Jellyfin reports', () => {
       },
     );
     await reporter.progress(0);
-    void reporter.start(0);
-    void reporter.progress(1);
+    reporter.start(0);
+    reporter.progress(1);
     const latest = reporter.progress(2);
     await Promise.resolve();
     expect(sent).toEqual(['start:0']);
@@ -106,9 +106,9 @@ describe('ordered Jellyfin reports', () => {
       },
     );
     await reporter.start(0);
-    void reporter.progress(1);
+    reporter.progress(1);
     await Promise.resolve();
-    void reporter.progress(2);
+    reporter.progress(2);
     const stop = reporter.stop(3);
     gate.resolve();
     await stop;

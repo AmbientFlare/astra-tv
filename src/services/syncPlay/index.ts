@@ -223,7 +223,7 @@ export class SyncPlayManager {
         offMessage();
         offState?.();
       };
-      void this.loadMembership(target as SyncPlayTarget);
+      this.loadMembership(target as SyncPlayTarget);
     }
   }
 
@@ -368,13 +368,13 @@ export class SyncPlayManager {
   /** Local pause/play while in a group asks the group instead. */
   requestPause(): void {
     if (this.takePlayPauseTurn()) {
-      void this.api?.pause().catch(() => this.fail(t('syncPlay.pauseFailed')));
+      this.api?.pause().catch(() => this.fail(t('syncPlay.pauseFailed')));
     }
   }
 
   requestUnpause(): void {
     if (this.takePlayPauseTurn()) {
-      void this.api?.unpause().catch(() => this.fail(t('syncPlay.playFailed')));
+      this.api?.unpause().catch(() => this.fail(t('syncPlay.playFailed')));
     }
   }
 
@@ -388,7 +388,7 @@ export class SyncPlayManager {
   }
 
   requestSeek(ticks: number): void {
-    void this.api
+    this.api
       ?.seek(Math.max(0, ticks))
       .catch(() => this.fail(t('syncPlay.seekFailed')));
   }
@@ -439,7 +439,7 @@ export class SyncPlayManager {
       return;
     }
     if (this.isInGroup()) {
-      void this.leave().catch(() => undefined);
+      this.leave().catch(() => undefined);
     }
   }
 
@@ -509,7 +509,7 @@ export class SyncPlayManager {
         return;
       }
       this.reportedBuffering = true;
-      void this.api
+      this.api
         ?.buffering(this.report(!player.isPaused()))
         .catch(() => undefined);
     }, BUFFERING_REPORT_DELAY_MS);
@@ -565,7 +565,7 @@ export class SyncPlayManager {
   }
 
   private reportReady(isPlaying: boolean): void {
-    void this.api
+    this.api
       ?.ready(this.report(isPlaying))
       .catch(() => this.fail(t('syncPlay.readyFailed')));
   }
@@ -601,7 +601,7 @@ export class SyncPlayManager {
       return;
     }
     this.update({clockOffsetMs: best.offset, pingMs: best.rtt});
-    void api.ping(best.rtt).catch(() => undefined);
+    api.ping(best.rtt).catch(() => undefined);
   }
 
   private startClockRefresh(): void {
@@ -609,7 +609,7 @@ export class SyncPlayManager {
       return;
     }
     this.timeSyncTimer = this.timers.setInterval(() => {
-      void this.syncClock();
+      this.syncClock();
     }, TIME_SYNC_INTERVAL_MS);
   }
 
@@ -786,12 +786,12 @@ export class SyncPlayManager {
     switch (command.Command) {
       case 'Unpause':
         if (delayMs > 0) {
-          void this.seekIfOff(player, command.PositionTicks).then(() =>
+          this.seekIfOff(player, command.PositionTicks).then(() =>
             later(() => player.play()),
           );
         } else {
           player.play();
-          void this.seekIfOff(
+          this.seekIfOff(
             player,
             this.estimateTicks(command.PositionTicks, command.When),
           );
@@ -800,13 +800,13 @@ export class SyncPlayManager {
       case 'Pause':
         later(() => {
           player.pause();
-          void this.seekIfOff(player, command.PositionTicks);
+          this.seekIfOff(player, command.PositionTicks);
         });
         break;
       case 'Seek':
         later(() => {
           player.pause();
-          void this.seekIfOff(player, command.PositionTicks, true).then(() => {
+          this.seekIfOff(player, command.PositionTicks, true).then(() => {
             if (this.player === player) {
               this.reportReady(false);
             }

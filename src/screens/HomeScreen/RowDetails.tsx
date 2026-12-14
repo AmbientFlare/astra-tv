@@ -4,7 +4,7 @@ import {colors} from '../../theme';
 import type {RowDetailsItem} from './rowDetailsItem';
 
 /** The block under the focused row: logo or title, facts, badges, synopsis. */
-export const RowDetails = React.memo(function RowDetails({
+export const RowDetails = React.memo(function RowDetailsView({
   details,
   testID,
 }: {

@@ -128,9 +128,10 @@ describe('actual Shaka wrapper error and cancellation channels', () => {
   it('cancels before native/Shaka construction without creating an orphan player', async () => {
     const wrapper = new ShakaPlayer(null, settings);
     const load = wrapper.load(content, false);
-    const rejected = expect(load).rejects.toThrow('cancelled');
-    await wrapper.cancelLoad();
-    await rejected;
+    await Promise.all([
+      expect(load).rejects.toThrow('cancelled'),
+      wrapper.cancelLoad(),
+    ]);
     await wrapper.unload();
     expect(mockPlayers).toHaveLength(0);
   });
@@ -142,13 +143,14 @@ describe('actual Shaka wrapper error and cancellation channels', () => {
       });
     const wrapper = new ShakaPlayer(null, settings);
     const load = wrapper.load(content, false);
-    const rejected = expect(load).rejects.toThrow('cancelled');
     for (let n = 0; n < 15; n++) await Promise.resolve();
     mockPlayers[0].unload.mockImplementation(async () => {
       fail(new Error('cancelled'));
     });
-    await wrapper.cancelLoad();
-    await rejected;
+    await Promise.all([
+      expect(load).rejects.toThrow('cancelled'),
+      wrapper.cancelLoad(),
+    ]);
     await wrapper.unload();
     expect(mockPlayers[0].unload).toHaveBeenCalledTimes(1);
     expect(mockPlayers[0].destroy).toHaveBeenCalledTimes(1);

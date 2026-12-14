@@ -46,7 +46,7 @@ interface EpisodeRowProps {
   cards?: React.MutableRefObject<Map<string, EpisodeTarget>>;
 }
 
-const EpisodeCard = React.memo(function EpisodeCard({
+const EpisodeCard = React.memo(function EpisodeCardView({
   episode,
   preferredFocus,
   onFocusEpisode,

@@ -162,7 +162,7 @@ const StripRow = ({
   );
 };
 
-export const HomeRow = React.memo(function HomeRow(props: HomeRowProps) {
+export const HomeRow = React.memo(function HomeRowView(props: HomeRowProps) {
   // The row list recycles cells across rows; a new row starts fresh.
   return usesStrip(props.row) ? (
     <StripRow key={props.row.id} {...props} />

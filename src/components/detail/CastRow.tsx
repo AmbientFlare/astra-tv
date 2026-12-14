@@ -55,7 +55,7 @@ interface CastRowProps {
   onLayout?(event: LayoutChangeEvent): void;
 }
 
-const CastCard = React.memo(function CastCard({
+const CastCard = React.memo(function CastCardView({
   person,
   onSelectPerson,
   onFocusArea,

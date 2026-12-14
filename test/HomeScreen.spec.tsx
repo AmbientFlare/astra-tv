@@ -116,7 +116,9 @@ describe('the hero and the rows', () => {
       .mockImplementation((handler: (event: never) => void) => {
         const id = useRef({}).current;
         handlers.set(id, handler);
-        useEffect(() => () => void handlers.delete(id), [id]);
+        useEffect(() => () => {
+          handlers.delete(id);
+        }, [id]);
       });
     (
       View as unknown as {prototype: {requestTVFocus?: () => void}}

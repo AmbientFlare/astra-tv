@@ -146,7 +146,7 @@ const launchCapture = (): Promise<LaunchCapture> => {
       if (operator) {
         emit(entry.label, {detail: entry.detail}, immediate.has(entry.label));
       }
-      void persistNow();
+      persistNow();
     });
     startCrashTailPersistence(() => ({sid: getTelemetrySession()}));
     return {mode: operator ? 'operator' : 'crash-reports', prior};
@@ -168,7 +168,7 @@ export const startCrashCapture = (): Promise<void> =>
 
 const startCrashReports = (prior: PriorTail): void => {
   crashReports = true;
-  void startStats({cleanExit: prior ? prior.cleanExit : null});
+  startStats({cleanExit: prior ? prior.cleanExit : null});
   if (!prior) {
     return;
   }
@@ -179,9 +179,9 @@ const startCrashReports = (prior: PriorTail): void => {
         (inst) => sendCrashReport(prior, inst),
         () => sendCrashReport(prior),
       );
-  void delivered.then((ok) => {
+  delivered.then((ok) => {
     if (ok) {
-      void acknowledgeCrashTail(prior.savedAtMs);
+      acknowledgeCrashTail(prior.savedAtMs);
     }
   });
 };
@@ -216,7 +216,7 @@ export const bootstrapTelemetry = (): Promise<void> => {
             event.ev === 'app.crashtail' &&
             typeof event.d?.savedAtMs === 'number'
           ) {
-            void acknowledgeCrashTail(event.d.savedAtMs);
+            acknowledgeCrashTail(event.d.savedAtMs);
           }
         }
       },
@@ -302,12 +302,12 @@ export const telemetryAppState = (active: boolean): void => {
       return;
     }
     if (active) {
-      void markActive();
+      markActive();
       startCrashTailPersistence(() => ({sid: getTelemetrySession()}));
     } else {
       stopCrashTailPersistence();
-      void persistCrashTail(getTelemetrySession());
-      void markCleanExit();
+      persistCrashTail(getTelemetrySession());
+      markCleanExit();
       if (crashReports) {
         backgroundStats();
       }
@@ -315,14 +315,14 @@ export const telemetryAppState = (active: boolean): void => {
     return;
   }
   if (active) {
-    void markActive();
+    markActive();
     startCrashTailPersistence(() => ({sid: getTelemetrySession()}));
     emit('app.foreground');
   } else {
     stopCrashTailPersistence();
     emit('app.background', undefined, true);
-    void persistCrashTail(getTelemetrySession());
-    void markCleanExit();
-    void flushTelemetry();
+    persistCrashTail(getTelemetrySession());
+    markCleanExit();
+    flushTelemetry();
   }
 };

@@ -65,11 +65,9 @@ describe('ShakaPlayer native buffer tracking', () => {
         },
         true,
       );
-      const failure = expect(tracker.waitForComplete()).rejects.toBeInstanceOf(
-        BufferOperationTimeoutError,
-      );
+      const pending = tracker.waitForComplete();
       jest.advanceTimersByTime(30000);
-      await failure;
+      await expect(pending).rejects.toBeInstanceOf(BufferOperationTimeoutError);
       expect(tracker.hasPendingOperations()).toBe(false);
     } finally {
       jest.useRealTimers();
