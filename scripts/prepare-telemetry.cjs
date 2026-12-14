@@ -15,7 +15,23 @@ const envFile =
   process.env.ASTRA_TELEMETRY_ENV ??
   (fs.existsSync(localEnv) ? localEnv : undefined);
 let config = {endpoint: '', token: ''};
-if (envFile) {
+const validationBuild = process.env.ASTRA_VALIDATION_BUILD;
+if (validationBuild) {
+  const manifest = fs.readFileSync(path.join(__dirname, '../manifest.toml'), 'utf8');
+  const port = Number(process.env.ASTRA_VALIDATION_PORT);
+  const sampleSeconds = Number(process.env.ASTRA_VALIDATION_SECONDS ?? 15);
+  if (!Number.isInteger(sampleSeconds) || sampleSeconds < 5 || sampleSeconds > 300) {
+    throw new Error('Validation sample interval must be 5 to 300 seconds');
+  }
+  if (!/^\d{10}$/.test(validationBuild) || !Number.isInteger(port) ||
+      port < 1024 || port > 65535 ||
+      require('../app.json').name !== 'com.astra.validation.main' ||
+      !/^id = "com\.astra\.validation"$/m.test(manifest) ||
+      !/^id = "com\.astra\.validation\.main"$/m.test(manifest)) {
+    throw new Error('Validation requires isolated package identity, build and loopback port');
+  }
+  config = {endpoint: `http://127.0.0.1:${port}/ingest`, token: '', validationBuild, sampleSeconds};
+} else if (envFile) {
   const content = fs.readFileSync(envFile, 'utf8');
   const read = (name) => {
     const match = content.match(new RegExp('^' + name + '=(.+)$', 'm'));
@@ -28,7 +44,7 @@ if (envFile) {
   const url = new URL(config.endpoint);
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('Invalid operator configuration');
 }
-if (source) {
+if (source && !validationBuild) {
   const input = JSON.parse(fs.readFileSync(source, 'utf8'));
   const url = new URL(input.endpoint);
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
@@ -40,4 +56,4 @@ if (source) {
 const target = path.join(__dirname, '../src/services/telemetry/operator.generated.ts');
 fs.mkdirSync(path.dirname(target), {recursive: true});
 fs.writeFileSync(target, '// Generated; do not commit. Default configuration sends nothing.\nexport default ' + JSON.stringify(config) + ';\n', {mode: 0o600});
-console.log(config.endpoint ? 'Telemetry operator configuration embedded (inert until armed on device).' : 'No telemetry operator configuration found; this build can never be armed.');
+console.log(validationBuild ? 'Isolated validation diagnostics enabled on loopback.' : config.endpoint ? 'Telemetry operator configuration embedded (inert until armed on device).' : 'No telemetry operator configuration found; this build can never be armed.');

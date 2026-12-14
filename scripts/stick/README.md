@@ -172,3 +172,54 @@ Things learned the hard way:
 - The stick keeps only its last few seconds of log. The run records it as it
   goes and saves it as `stick.log` beside the screenshots; without that
   there is nothing to say why Astra went away.
+
+## Isolated diagnostics
+
+Use only the separate validation checkout with the validation package and
+component IDs in manifest.toml and app.json, and a dedicated test profile.
+The normal app rejects the validation build flag. The default build remains
+unchanged. No production operator configuration is needed on the device.
+
+On the collector host, check the existing private service with a loopback
+GET to /health. Start the temporary relay with ASTRA_COLLECTOR_TOKEN supplied
+by the host secret manager. Never put it in a command argument or bundle.
+Use a fresh private capture file for each run.
+
+```sh
+umask 077
+python3 -B scripts/stick/bridge.py --port 8788 --output "$CAPTURE" --max-output-bytes 8388608
+```
+
+The relay serializes short requests and validates both event names and scalar
+fields against src/services/telemetry/validation-schema.json. It forwards to
+the existing authenticated /ingest handler on loopback only. The optional
+local JSONL contains one event per line with no network metadata. The relay
+stops accepting records at the output bound. Keep that file private.
+
+In another terminal, establish the per-device reverse forward and build the
+isolated package. BUILD must match the ten-digit package build number.
+
+```sh
+vda -s "$ASTRA_STICK" reverse tcp:8788 tcp:8788
+ASTRA_VALIDATION_BUILD="$BUILD" ASTRA_VALIDATION_PORT=8788 ASTRA_VALIDATION_SECONDS=15 \
+  npm run build:release -- --build-number "$BUILD"
+```
+
+The interval controls foreground heap and request summaries (5–300 seconds).
+Playback uses the existing adaptive heartbeat. Transport bounds are 400 queued
+events and 40 per batch with backoff. No screen overlay or manual operator
+gate is required in this isolated mode. No trace strings, session IDs, media
+names, log tails or device identity are sent. Request timings aggregate JSON
+requests only. The maximum is one request, total duration can include overlap.
+The application start event marks the React mount effect. Home fully drawn
+reports the splash gate and whether its cap fired, not a GPU presentation time.
+The playing event marks the player callback, not the audible first sample.
+
+After testing remove the forward, stop the relay and regenerate the ordinary
+blank operator module in the isolated checkout. Never distribute the test
+package. The public usage and crash routes are separate and are not used.
+
+```sh
+vda -s "$ASTRA_STICK" reverse --remove tcp:8788
+node scripts/prepare-telemetry.cjs
+```

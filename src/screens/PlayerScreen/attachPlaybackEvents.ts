@@ -1,3 +1,4 @@
+import {metric} from '../../services/telemetry/metrics';
 import type {VideoPlayer} from '@amazon-devices/react-native-w3cmedia';
 
 import {t} from '../../i18n';
@@ -125,6 +126,7 @@ export const attachPlaybackEvents = (
       wakeFromSleepRef.current();
       return;
     }
+    metric('playback.playing');
     recordPlaybackEvent('playing');
     stallArmed = true;
     syncPlay.notifyPlayerPlaying(syncPlayPlayer.current);

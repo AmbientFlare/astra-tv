@@ -1,3 +1,4 @@
+import {metric, validationBuild} from '../telemetry/metrics';
 import AsyncStorage from '@amazon-devices/react-native-async-storage__async-storage';
 import * as native from '@astra/tailnet';
 import type {TailnetStatus} from '@astra/tailnet';
@@ -71,6 +72,7 @@ const startNative = () => {
     listenPort: TAILNET_LISTEN_PORT,
     hostname: TAILNET_DEVICE_NAME,
   });
+  if (validationBuild) metric('tailnet.start', {result});
   if (result === -3) {
     // The last run is still shutting down: try again once it has.
     restartTimer = setTimeout(() => {
@@ -88,6 +90,7 @@ export const setTailnetEnabled = async (value: boolean): Promise<void> => {
   } else {
     cancelPendingStart();
     native.stop();
+    metric('tailnet.stop');
   }
   setEnabledInMemory(value);
   try {
@@ -114,6 +117,7 @@ export const startTailnetIfEnabled = async (): Promise<void> => {
   if (!value) {
     cancelPendingStart();
     native.stop();
+    metric('tailnet.stop');
   }
   setEnabledInMemory(value);
 };
@@ -141,8 +145,13 @@ export const connectTailnet = async (): Promise<void> => {
   ensureStarted();
 };
 
+let reportedState: number | undefined;
 export const tailnetStatus = (): TailnetStatus | null => {
   const status = native.status();
+  if (validationBuild && reportedState !== status?.state) {
+    reportedState = status?.state;
+    metric('tailnet.state', {state: reportedState});
+  }
   if (status?.state === 2) {
     rememberJoined();
   }

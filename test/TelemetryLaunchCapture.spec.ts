@@ -50,6 +50,7 @@ jest.mock('../src/services/telemetry/envelope', () => ({
 jest.mock('../src/services/telemetry/transport', () => ({
   TelemetryTransport: jest.fn().mockImplementation(() => {
     const transport = {
+      counters: {queued: 0, sent: 0, dropped: 0, failed: 0},
       enqueue: jest.fn((event: {ev: string; ts: number}) =>
         mockEnqueued.push(event),
       ),
@@ -180,4 +181,47 @@ describe('crash capture at launch', () => {
     expect(m.crashTail.persistCrashTail).not.toHaveBeenCalled();
     expect(mockTransports).toHaveLength(0);
   });
+});
+
+it('keeps validation anonymous, samples without a visible overlay and stops in background', async () => {
+  jest.useFakeTimers();
+  jest.doMock('../src/services/telemetry/operator.generated', () => ({
+    validationBuild: '2026121420',
+  }));
+  const m = load();
+  try {
+    await m.telemetry.startCrashCapture();
+    await m.telemetry.bootstrapTelemetry();
+    m.trace.trace('home.fullyDrawn', 'ready');
+    m.telemetry.emit('playback.decision', {
+      title: 'sensitive',
+      itemId: 'private',
+      width: 1280,
+    });
+    m.telemetry.emit('app.crashtail', {logs: ['sensitive']});
+    jest.advanceTimersByTime(15000);
+    expect(mockEnqueued.map((x) => x.ev)).toEqual([
+      'app.start',
+      'home.fullyDrawn',
+      'playback.decision',
+      'resources',
+    ]);
+    expect(JSON.stringify(mockEnqueued)).not.toMatch(
+      /sensitive|private|session-1/,
+    );
+    expect(m.identity.initializeDeviceIdentity).not.toHaveBeenCalled();
+    expect(m.crashTail.prepareCrashTail).not.toHaveBeenCalled();
+    expect(m.stats.startStats).not.toHaveBeenCalled();
+    m.telemetry.telemetryAppState(false);
+    const pausedCount = mockEnqueued.length;
+    jest.advanceTimersByTime(60000);
+    expect(mockEnqueued).toHaveLength(pausedCount);
+    m.telemetry.telemetryAppState(true);
+    jest.advanceTimersByTime(15000);
+    expect(mockEnqueued.at(-1)?.ev).toBe('resources');
+  } finally {
+    m.telemetry.stopTelemetry();
+    jest.dontMock('../src/services/telemetry/operator.generated');
+    jest.useRealTimers();
+  }
 });

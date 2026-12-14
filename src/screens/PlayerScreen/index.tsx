@@ -1,3 +1,4 @@
+import {metric, validationBuild} from '../../services/telemetry/metrics';
 import React, {
   useCallback,
   useEffect,
@@ -818,6 +819,7 @@ export const PlayerScreen = ({
         clearTimeout(initialSeekTimer.current);
         initialSeekTimer.current = null;
       }
+      const releaseStart = validationBuild && video ? Date.now() : undefined;
       const unloaded = releaseNativePlayer(
         video,
         shaka,
@@ -835,6 +837,9 @@ export const PlayerScreen = ({
       // a new player to attach to resources whose lifetime is still unresolved.
       cleanup.then(
         () => {
+          if (releaseStart !== undefined) {
+            metric('decoder.release', {elapsedMs: Date.now() - releaseStart, immediate});
+          }
           if (releasePromise.current === cleanup) {
             releasePromise.current = null;
           }
@@ -1915,6 +1920,8 @@ export const PlayerScreen = ({
       if (reason !== 'seek') {
         seekController.current?.cancel();
       }
+      const initStart = validationBuild ? Date.now() : 0;
+      metric('session.request');
       const priorSourceId = streamInfo.current?.mediaSourceId;
       const priorAudioDelivery = streamInfo.current?.audioDeliveryMethod;
       reportStopped();
@@ -2082,6 +2089,9 @@ export const PlayerScreen = ({
           startStage = 'load';
           await loadVideoSource(video, stream, target, context);
           context.assertCurrent();
+          if (validationBuild) {
+            metric('decoder.ready', {elapsedMs: Date.now() - initStart});
+          }
           sessionReady.current = true;
           startStage = 'play';
           // The sleep timer ran out while this was loading: hold the picture
