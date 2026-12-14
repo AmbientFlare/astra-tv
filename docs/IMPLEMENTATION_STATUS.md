@@ -7,7 +7,7 @@ Last updated: 2026-12-13
 Start remaining 2.0 work from `integration/2.0`. The integrated application source is
 `cbd90a51ccf26051f57e453a04921c5dda763e4f`. Stable `main` stayed at
 `1fa92214847c07dca6c57b049a7b0495ea976226`. No release or device deployment was made.
-Onboarding requirements and implementation are pending.
+Onboarding is implemented on `feat/onboarding-v2` (see below), pending review.
 
 | PR | Audited head before integration | Merge on integration/2.0 |
 | --- | --- | --- |
@@ -72,6 +72,48 @@ retained Player's storage, appearance migration and networking code unchanged.
   built again with the exact committed library. Internal build metadata reports
   1.7.1 build 2026121301 via CLI overrides. The manifest default remains 1.7.0
   and About retains its previous build marker. Align these at release preparation.
+
+## Astra 2.0 onboarding
+
+Branch `feat/onboarding-v2`, PR into `integration/2.0`. Design:
+`docs/superpowers/specs/2026-12-13-onboarding-design.md`; plan:
+`docs/superpowers/plans/2026-12-13-onboarding.md`.
+
+- Splash on every launch. The system splash (`assets/raw/SplashScreenImages.zip`)
+  shows the same 1920×1080 picture as the native `AstraSplash` view
+  (`src/assets/splash_1080.jpg`), which adds a caption ("Getting Astra ready for
+  the first time" or "Loading Astra") and fades once Home, a startup library or
+  onboarding has drawn. A 15 s cap per launch attempt leads to Retry.
+- Fresh installs: language (each written in its own language, the TV language
+  preselected) → Tailscale (default No) → server (LAN scan plus tailnet search)
+  → Quick Connect or password → questions with live previews (video card,
+  sound, subtitles, caption look, audio language, accent, autoplay and skips) →
+  libraries on Home → Home. Drawn natively by `AstraOnboarding`; the flow and
+  key rules are pure TS (`src/screens/Onboarding/flow.ts`, `dispatch.ts`).
+- Upgraders keep sign-in, servers and settings. They see the questions and the
+  library picker once, preselected with their current values, never language,
+  Tailscale, server or sign-in. Marker: `astra.onboarding.v2`; per server:
+  `ServerCapabilities.serverSetupDone`. A failed storage read is never a fresh
+  install.
+- "No video card": Astra never asks for conversion, the weekly re-test is off,
+  and a "server is converting on its processor" warning shows if Jellyfin
+  converts anyway.
+- Per-server Home row library exclusions with a Settings toggle group.
+- Tailnet server search: new `startServerSearch`/`serverSearchResult` in
+  `packages/astra-tailnet` (see its README for the rebuild).
+- The old Setup, LanguagePicker and ServerCapabilities screens are removed.
+
+Checks: 251 suites / 2480 tests / 1 snapshot, TypeScript clean, touched-file
+ESLint with no new errors (the missing `@react-native/no-deep-imports` rule
+definition is the known config issue), ARMv7 native library and Release
+package built (package contains the splash zip and JPEG).
+
+Left for stabilization: device checks of the splash hand-off (identical scaling
+and colours), caption legibility and German/French fit, hidden keyboard field
+events, tailnet search on a real tailnet, redraw cost on armv7. Known issue:
+capability records are keyed by the routed address, so all tailnet servers
+share one record and a tailnet server set up in onboarding may be asked its
+server questions again at Home.
 
 ## Astra 2.0 Settings
 
