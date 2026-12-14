@@ -34,6 +34,7 @@ import {
 } from '../../services/serverCapabilities';
 import type {ServerCapabilities} from '../../services/serverCapabilities';
 import {
+  DEFAULT_APPEARANCE,
   getUserPreferences,
   homeRowHiddenFor,
   musicLast,
@@ -408,6 +409,11 @@ export interface FinishInput {
 const personal = (flow: OnboardingState['flow']) =>
   flow === 'fresh' || flow === 'questions';
 
+/** Home's rows are still in the shipped order: nobody has arranged them. */
+const defaultRowOrder = (rows: UserPreferences['homeRows']) =>
+  rows.length === DEFAULT_APPEARANCE.homeRows.length &&
+  rows.every(({id}, i) => id === DEFAULT_APPEARANCE.homeRows[i].id);
+
 /**
  * Writes every answer once, to the stores Settings reads, then sets the
  * onboarding marker (`fresh` and `questions` only). Playback first:
@@ -459,8 +465,9 @@ export const finishOnboarding = async ({
         withHomeLibraries(prefs, key, s.homeHiddenLibraries),
       );
       // A starting order only, for a fresh install whose Home is set up
-      // here: an upgrader's own order (Settings) is kept as it is.
-      if (s.flow === 'fresh') {
+      // here: an order someone already arranged (Settings) is kept, even
+      // when a former user's launch counts as fresh.
+      if (s.flow === 'fresh' && defaultRowOrder(prefs.homeRows)) {
         patch.homeRows = musicLast(
           prefs.homeRows,
           s.libraries

@@ -5,7 +5,14 @@ import {
   useKeplerBackHandler,
 } from '@amazon-devices/react-native-kepler';
 import {OnboardingScreen} from '../src/screens/Onboarding';
+import {initialState} from '../src/screens/Onboarding/flow';
 import type {OnboardingFlow} from '../src/screens/Onboarding/flow';
+import {finishOnboarding} from '../src/screens/Onboarding/effects';
+import {
+  defaultPlaybackPrefs,
+  defaultUserPreferences,
+} from '../src/services/storage';
+import {defaultServerCapabilities} from '../src/services/serverCapabilities/defaults';
 import {
   authenticate,
   authenticateWithQuickConnect,
@@ -911,4 +918,55 @@ describe('OnboardingScreen', () => {
       warn.mockRestore();
     }
   }, 10000);
+});
+
+describe('finishOnboarding', () => {
+  const freshState = () => ({
+    ...initialState('fresh', {
+      prefs: defaultUserPreferences,
+      playback: defaultPlaybackPrefs,
+      capabilities: defaultServerCapabilities,
+      systemLocale: 'en',
+      hiddenLibraries: [],
+      onboardingDone: false,
+    }),
+    libraries: [{id: 'music', name: 'Music', type: 'music'}],
+  });
+  const finish = () =>
+    finishOnboarding({
+      state: freshState(),
+      serverUrl: INFO.baseUrl,
+      capabilities: defaultServerCapabilities,
+      playbackBefore: defaultPlaybackPrefs,
+      serverAnswered: true,
+    });
+
+  beforeEach(async () => {
+    await storage.clear();
+  });
+
+  it('keeps a Home order someone already set, even on a fresh run', async () => {
+    await storage.setItem(
+      USER_PREFS,
+      JSON.stringify({
+        appearanceMigrated: true,
+        homeRows: [
+          {id: 'latestMusic', visible: true},
+          {id: 'continue', visible: true},
+        ],
+      }),
+    );
+    await finish();
+    expect(
+      (await stored(USER_PREFS)).homeRows.map((r: {id: string}) => r.id),
+    ).toEqual(['latestMusic', 'continue']);
+  });
+
+  it('sets the starting order on a fresh run with Home still on defaults', async () => {
+    await finish();
+    const rows = (await stored(USER_PREFS)).homeRows.map(
+      (r: {id: string}) => r.id,
+    );
+    expect(rows.at(-1)).toBe('latestMusic');
+  });
 });
