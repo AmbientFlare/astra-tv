@@ -1,26 +1,14 @@
+import {cardMetrics} from '../../services/telemetry/cardMetrics';
 import React, {useState} from 'react';
 import {StyleSheet, Text} from 'react-native';
 import {
   AstraCardArt,
-  type AstraCardArtProps,
   AstraPressTarget,
   type AstraPressTargetRef,
   cardImageUrl,
 } from '@astra/home-native';
 import {audioIdleGate} from '../../services/audioIdleGate';
 import {colors} from '../../theme';
-
-import {metric, validationBuild} from '../../services/telemetry/metrics';
-
-const diagnostics: Pick<
-  AstraCardArtProps,
-  'diagnosticsEnabled' | 'onCardMetrics'
-> = validationBuild
-  ? {
-      diagnosticsEnabled: true,
-      onCardMetrics: (event) => metric('card.summary', {...event.nativeEvent}),
-    }
-  : {};
 
 export const CARD_SIZES = {
   landscape: {width: 176, height: 99},
@@ -121,7 +109,7 @@ export const HomeCard = React.memo(function HomeCardView({
       style={{width}}
       testID={testID ?? `home-card-${id}`}>
       <AstraCardArt
-        {...diagnostics}
+        {...cardMetrics}
         width={width}
         height={height}
         focused={focusedId === id}

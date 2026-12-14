@@ -1,3 +1,4 @@
+import {cardMetrics} from '../../services/telemetry/cardMetrics';
 /**
  * A Home row that expands where focus sits: a dimmed sliver of the previous
  * item, the selected item wide (16:9) with its details underneath, then the
@@ -225,6 +226,7 @@ const BeltCell = React.memo(function BeltCellView({
           <SeeAllTile width={NARROW.width} />
         ) : (
           <AstraCardArt
+            {...cardMetrics}
             imageUrl={posterUrl}
             width={NARROW.width}
             height={NARROW.height}
@@ -377,6 +379,7 @@ export const RowStrip = React.memo(function RowStripView({
               : `row-wide-art-${row.id}-${index}`
           }>
           <AstraCardArt
+            {...cardMetrics}
             imageUrl={art.imageUrl}
             fit={art.fit}
             fillUrl={art.fillUrl}

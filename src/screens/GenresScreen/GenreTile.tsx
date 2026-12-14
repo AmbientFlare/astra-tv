@@ -1,3 +1,4 @@
+import {cardMetrics} from '../../services/telemetry/cardMetrics';
 import React, {useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {
@@ -60,6 +61,7 @@ export const GenreTile = React.memo(function GenreTileView({
       style={{width, height}}
       testID={`genre-tile-${genre.name}`}>
       <AstraCardArt
+        {...cardMetrics}
         width={width}
         height={height}
         focused={focused}
