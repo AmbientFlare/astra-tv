@@ -579,6 +579,28 @@ describe('PlayerScreen native session integration', () => {
     });
   });
 
+  it('ends stats once after teardown without a second delayed call', async () => {
+    jest.useFakeTimers();
+    const ended = jest.spyOn(playbackStats, 'endPlayback');
+    try {
+      const view = mount();
+      await start(view);
+      ended.mockClear();
+      await act(async () => {
+        view.unmount();
+        await flush();
+      });
+      expect(ended).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(5000);
+      });
+      expect(ended).toHaveBeenCalledTimes(1);
+    } finally {
+      ended.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+
   it('ignores duplicate surface creation while a session is playing', async () => {
     const view = mount();
     await start(view);

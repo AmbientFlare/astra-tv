@@ -135,7 +135,9 @@ describe('Next from a play order', () => {
         .mockResolvedValueOnce(page(['f']));
       const order = pageOrder(fetchPage);
       const first = run(film('c'), order);
-      await waitFor(() => expect(first.result.current.nextEpisode?.id).toBe('d'));
+      await waitFor(() =>
+        expect(first.result.current.nextEpisode?.id).toBe('d'),
+      );
       const second = run(film('c'), order);
       await waitFor(() =>
         expect(second.result.current.nextEpisode?.id).toBe('d'),
@@ -151,7 +153,9 @@ describe('Next from a play order', () => {
         .mockResolvedValueOnce(page(['f']));
       const order = pageOrder(fetchPage);
       const first = run(film('c'), order);
-      await waitFor(() => expect(first.result.current.nextEpisode?.id).toBe('d'));
+      await waitFor(() =>
+        expect(first.result.current.nextEpisode?.id).toBe('d'),
+      );
       first.unmount();
       const again = run(film('c'), order);
       await waitFor(() =>
@@ -168,7 +172,9 @@ describe('Next from a play order', () => {
         .mockResolvedValueOnce(page(['f']));
       const order = pageOrder(fetchPage);
       const first = run(film('c'), order);
-      await waitFor(() => expect(first.result.current.nextEpisode?.id).toBe('d'));
+      await waitFor(() =>
+        expect(first.result.current.nextEpisode?.id).toBe('d'),
+      );
       // A later player is handed the new page as its ids. At the end of
       // them it reads one more page, and asking again reads nothing.
       const chained = {ids: ['d', 'e'], source: order.source};
@@ -246,9 +252,19 @@ describe('Next from a play order', () => {
         't',
         'u',
         'm',
+        expect.objectContaining({aborted: false}),
       );
       await advance(0);
       expect(result.current.nextEpisode?.id).toBe('n');
+    });
+
+    it('aborts the active collection lookup on exit', async () => {
+      const {unmount} = run(film('m'));
+      await advance(20000);
+      const signal = (nextInCollection as jest.Mock).mock.calls[0][4];
+      expect(signal.aborted).toBe(false);
+      unmount();
+      expect(signal.aborted).toBe(true);
     });
 
     it('does not ask if the player is gone first', async () => {
