@@ -52,6 +52,16 @@ const profile = {
   userId: 'user-1',
 };
 
+afterEach(() => {
+  jest
+    .mocked(getLibraries)
+    .mockReset()
+    .mockResolvedValue([
+      {id: 'library-1', name: 'Sample Movies', type: 'movies'},
+    ]);
+  jest.mocked(getItems).mockReset().mockResolvedValue([]);
+});
+
 describe('Appearance settings', () => {
   it('renders the four appearance settings and cycles/saves the accent', async () => {
     const onPreferencesChanged = jest.fn();
@@ -110,6 +120,7 @@ describe('Appearance settings', () => {
   });
 
   it('loads collections for Home rows and shows a useful empty state', async () => {
+    jest.mocked(getLibraries).mockClear();
     const screen = render(<SettingsScreen serverProfile={profile} />);
     await openSettingsSection(screen, 2);
     await selectSetting(screen, 'Home rows');
@@ -126,7 +137,85 @@ describe('Appearance settings', () => {
       profile.userId,
       expect.objectContaining({includeItemTypes: 'BoxSet,Playlist'}),
     );
+    expect(getLibraries).toHaveBeenCalledTimes(1);
     expect(screen.queryAllByTestId(/preference-radio-/)).toHaveLength(0);
+  });
+
+  it('reuses the settings library request on Rail libraries', async () => {
+    jest.mocked(getLibraries).mockClear();
+    const screen = render(<SettingsScreen serverProfile={profile} />);
+    await openSettingsSection(screen, 2);
+    await selectSetting(screen, 'Rail libraries');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('rail-library-library-1')).toBeTruthy();
+    });
+    expect(getLibraries).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries a failed shared library load from Rail libraries', async () => {
+    jest.mocked(getLibraries).mockClear();
+    jest
+      .mocked(getLibraries)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce([
+        {id: 'library-1', name: 'Sample Movies', type: 'movies'},
+      ]);
+    const screen = render(<SettingsScreen serverProfile={profile} />);
+    await openSettingsSection(screen, 2);
+    await selectSetting(screen, 'Rail libraries');
+    fireEvent.press(await screen.findByTestId('retry-settings-libraries'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('rail-library-library-1')).toBeTruthy();
+    });
+    expect(getLibraries).toHaveBeenCalledTimes(2);
+  });
+
+  it('looks up collections once per library from Home rows', async () => {
+    const found = Array.from({length: 5}, (_, index) => ({
+      id: `library-${index}`,
+      name: `Library ${index}`,
+      type: 'movies',
+    }));
+    jest.mocked(getLibraries).mockClear().mockResolvedValue(found);
+    let activeRequests = 0;
+    let maxActiveRequests = 0;
+    jest
+      .mocked(getItems)
+      .mockClear()
+      .mockImplementation(async () => {
+        activeRequests += 1;
+        maxActiveRequests = Math.max(maxActiveRequests, activeRequests);
+        await Promise.resolve();
+        activeRequests -= 1;
+        return [];
+      });
+    const screen = render(<SettingsScreen serverProfile={profile} />);
+    await openSettingsSection(screen, 2);
+    await selectSetting(screen, 'Home rows');
+
+    await waitFor(() => expect(getItems).toHaveBeenCalledTimes(found.length));
+    expect(getLibraries).toHaveBeenCalledTimes(1);
+    expect(getItems).toHaveBeenCalledTimes(5);
+    expect(maxActiveRequests).toBeLessThanOrEqual(4);
+  });
+
+  it('aborts collection lookups when leaving Home rows', async () => {
+    let requestSignal: AbortSignal | undefined;
+    jest.mocked(getItems).mockImplementation(
+      async (_url, _token, _libraryId, _userId, options) => {
+        requestSignal = options?.signal;
+        return new Promise(() => undefined);
+      },
+    );
+    const screen = render(<SettingsScreen serverProfile={profile} />);
+    await openSettingsSection(screen, 2);
+    await selectSetting(screen, 'Home rows');
+    await waitFor(() => expect(requestSignal).toBeDefined());
+
+    fireEvent.press(screen.getByTestId('settings-back-button'));
+    await waitFor(() => expect(requestSignal?.aborted).toBe(true));
   });
 
   it('toggles a library out of Home rows for this server', async () => {

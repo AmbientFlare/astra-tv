@@ -74,6 +74,8 @@ interface SettingsScreenProps {
   capabilityKey?: string;
 }
 
+const noLibraries: JellyfinLibrary[] = [];
+
 export const SettingsScreen = ({
   onSwitchUser,
   onAddServer,
@@ -90,7 +92,12 @@ export const SettingsScreen = ({
     initialPage ? [{route: initialPage}] : [{route: 'preferences'}],
   );
   const [profiles, setProfiles] = useState<ServerProfile[]>([]);
-  const [libraries, setLibraries] = useState<JellyfinLibrary[]>([]);
+  const [libraryLoad, setLibraryLoad] = useState<{
+    profile: ServerProfile;
+    libraries: JellyfinLibrary[];
+    status: 'loaded' | 'error';
+  } | null>(null);
+  const [libraryRetry, setLibraryRetry] = useState(0);
   // The theme chosen for the next start, which may differ from the one drawn.
   const [theme, setTheme] = useState<ThemeId>(appliedTheme());
   useEffect(() => {
@@ -175,21 +182,29 @@ export const SettingsScreen = ({
 
   useEffect(() => {
     let active = true;
-    getLibraries(
-      serverProfile.serverUrl,
-      serverProfile.accessToken,
-      serverProfile.userId,
-    )
+    setLibraryLoad(null);
+    getLibraries(serverProfile.serverUrl, serverProfile.accessToken, serverProfile.userId)
       .then((items) => {
-        if (active) setLibraries(items);
+        if (active) {
+          setLibraryLoad({profile: serverProfile, libraries: items, status: 'loaded'});
+        }
       })
       .catch(() => {
-        if (active) setLibraries([]);
+        if (active) {
+          setLibraryLoad({profile: serverProfile, libraries: [], status: 'error'});
+        }
       });
     return () => {
       active = false;
     };
-  }, [serverProfile]);
+  }, [serverProfile, libraryRetry]);
+
+  const currentLibraryLoad =
+    libraryLoad?.profile === serverProfile
+      ? libraryLoad
+      : null;
+  const currentLibraries = currentLibraryLoad?.libraries ?? noLibraries;
+  const currentLibrariesState = currentLibraryLoad?.status ?? 'loading';
 
   // Kept per server: the NAS and the GPU box give different answers, and the
   // one showing here must be the one for the server currently signed in to.
@@ -277,7 +292,7 @@ export const SettingsScreen = ({
     theme,
     capabilities,
     server: serverProfile,
-    libraries,
+    libraries: currentLibraries,
     serverCount: serverGroups.length,
     tailnet: tailnetAvailable() ? tailnet ?? t('common.loading') : null,
     crash: crashReports,
@@ -523,6 +538,9 @@ export const SettingsScreen = ({
             onBack={pop}
             preferences={preferences}
             profile={serverProfile}
+            libraries={currentLibraries}
+            librariesState={currentLibrariesState}
+            retryLibraries={() => setLibraryRetry((count) => count + 1)}
             capabilityKey={capabilityKey}
             save={savePreferences}
           />
@@ -535,7 +553,9 @@ export const SettingsScreen = ({
           <RailLibrariesPage
             onBack={pop}
             preferences={preferences}
-            profile={serverProfile}
+            libraries={currentLibraries}
+            librariesState={currentLibrariesState}
+            retryLibraries={() => setLibraryRetry((count) => count + 1)}
             save={savePreferences}
           />
         );

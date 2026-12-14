@@ -2,7 +2,7 @@ import {SwitchMark} from './widgets';
 import React, {useCallback, useEffect, useState} from 'react';
 import {Text} from 'react-native';
 import {useTVEventHandler} from '@amazon-devices/react-native-kepler';
-import {getItems, getLibraries} from '../../services/jellyfin';
+import {getItems} from '../../services/jellyfin';
 import type {JellyfinLibrary, JellyfinMediaItem} from '../../services/jellyfin';
 import {homeRowHiddenFor, withHomeLibraries} from '../../services/storage';
 import type {HomeRowSetting, UserPreferences} from '../../services/storage';
@@ -27,52 +27,83 @@ export const HomeRowsPage = ({
   onBack,
   preferences,
   profile,
+  libraries,
+  librariesState,
+  retryLibraries,
   capabilityKey,
   save,
 }: {
   onBack: () => void;
   preferences: UserPreferences;
   profile: ServerProfile;
+  libraries: JellyfinLibrary[];
+  librariesState: 'loading' | 'loaded' | 'error';
+  retryLibraries: () => void;
   capabilityKey?: string;
   save: (patch: Partial<UserPreferences>) => void;
 }) => {
-  const [libraries, setLibraries] = useState<JellyfinLibrary[]>([]);
   const [collections, setCollections] = useState<JellyfinMediaItem[]>([]);
+  const [collectionsLoading, setCollectionsLoading] = useState(false);
   const [focused, setFocused] = useState<string | null>(null);
 
   useEffect(() => {
-    let active = true;
-    getLibraries(profile.serverUrl, profile.accessToken, profile.userId)
-      .then(async (found) => {
-        if (!active) return;
-        setLibraries(found);
-        const results = await Promise.all(
-          found.map((library) =>
-            getItems(
-              profile.serverUrl,
-              profile.accessToken,
-              library.id,
-              profile.userId,
-              {
-                includeItemTypes: 'BoxSet,Playlist',
-                limit: 100,
-              },
-            ).catch(() => [] as JellyfinMediaItem[]),
-          ),
-        );
-        if (active) {
-          const unique = new Map<string, JellyfinMediaItem>();
-          results.flat().forEach((item) => unique.set(item.id, item));
-          setCollections([...unique.values()]);
+    const controller = new AbortController();
+    if (librariesState !== 'loaded' || libraries.length === 0) {
+      setCollections([]);
+      setCollectionsLoading(false);
+      return () => controller.abort();
+    }
+    setCollections([]);
+    setCollectionsLoading(true);
+    const load = async () => {
+      const results: JellyfinMediaItem[][] = new Array(libraries.length);
+      let next = 0;
+      const worker = async () => {
+        while (!controller.signal.aborted) {
+          const index = next++;
+          if (index >= libraries.length) return;
+          const library = libraries[index];
+          try {
+            results[index] = (
+              await getItems(
+                profile.serverUrl,
+                profile.accessToken,
+                library.id,
+                profile.userId,
+                {
+                  includeItemTypes: 'BoxSet,Playlist',
+                  limit: 100,
+                  signal: controller.signal,
+                },
+              )
+            );
+          } catch {
+            results[index] = [];
+          }
         }
-      })
-      .catch(() => {
-        if (active) setLibraries([]);
-      });
-    return () => {
-      active = false;
+      };
+      await Promise.all(
+        Array.from({length: Math.min(4, libraries.length)}, worker),
+      );
+      if (controller.signal.aborted) return;
+      const unique = new Map<string, JellyfinMediaItem>();
+      for (const group of results) {
+        for (const item of group) unique.set(item.id, item);
+      }
+      setCollections([...unique.values()]);
+      setCollectionsLoading(false);
     };
-  }, [profile]);
+    load();
+    return () => {
+      controller.abort();
+    };
+  }, [
+    libraries,
+    librariesState,
+    profile.serverUrl,
+    profile.accessToken,
+    profile.userId,
+  ]);
 
   const saveRows = useCallback(
     (homeRows: HomeRowSetting[]) => save({homeRows}),
@@ -116,6 +147,14 @@ export const HomeRowsPage = ({
   return (
     <Page title={t('settings.homeRows')} onBack={onBack}>
       <Text style={styles.description}>{t('settings.homeRowsHint')}</Text>
+      {librariesState === 'loading' ? (
+        <Text style={styles.infoText}>{t('common.loading')}</Text>
+      ) : librariesState === 'error' ? (
+        <MenuRow
+          title={t('common.retry')}
+          onPress={retryLibraries}
+        />
+      ) : null}
       {rows.map((row) => (
         <FocusableItem
           key={row.id}
@@ -165,7 +204,9 @@ export const HomeRowsPage = ({
         </>
       ) : null}
       <Text style={styles.groupTitle}>{t('settings.pinCollections')}</Text>
-      {collections.length === 0 ? (
+      {collectionsLoading ? (
+        <Text style={styles.infoText}>{t('common.loading')}</Text>
+      ) : collections.length === 0 && librariesState === 'loaded' ? (
         <Text style={styles.infoText}>{t('settings.noCollections')}</Text>
       ) : null}
       {collections.map((item) => (

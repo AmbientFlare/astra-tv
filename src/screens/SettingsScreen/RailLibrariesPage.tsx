@@ -1,11 +1,9 @@
 import {SwitchMark} from './widgets';
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useState} from 'react';
 import {Text} from 'react-native';
 import {useTVEventHandler} from '@amazon-devices/react-native-kepler';
-import {getLibraries} from '../../services/jellyfin';
 import type {JellyfinLibrary} from '../../services/jellyfin';
 import type {UserPreferences} from '../../services/storage';
-import type {ServerProfile} from '../../services/storage';
 import {t} from '../../i18n';
 import {FocusableItem} from '../../components/FocusableItem';
 import {Page} from './widgets';
@@ -15,34 +13,23 @@ import {moveRow} from './reorder';
 export const RailLibrariesPage = ({
   onBack,
   preferences,
-  profile,
+  libraries,
+  librariesState,
+  retryLibraries,
   save,
 }: {
   onBack: () => void;
   preferences: UserPreferences;
-  profile: ServerProfile;
+  libraries: JellyfinLibrary[];
+  librariesState: 'loading' | 'loaded' | 'error';
+  retryLibraries: () => void;
   save: (patch: Partial<UserPreferences>) => void;
 }) => {
-  const [libraries, setLibraries] = useState<JellyfinLibrary[]>([]);
   const [focused, setFocused] = useState<string | null>(null);
   const availableLibraries = libraries.filter((library) => {
     const type = library.type?.toLowerCase();
     return type !== 'livetv' && type !== 'playlists';
   });
-  useEffect(() => {
-    let active = true;
-    getLibraries(profile.serverUrl, profile.accessToken, profile.userId)
-      .then((items) => {
-        if (active) setLibraries(items);
-      })
-      .catch(() => {
-        if (active) setLibraries([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [profile]);
-
   const ordered = [
     ...preferences.railLibraryOrder.filter((id) =>
       availableLibraries.some((library) => library.id === id),
@@ -82,6 +69,16 @@ export const RailLibrariesPage = ({
     <Page title={t('settings.railLibraries')} onBack={onBack}>
       <Text style={styles.description}>{t('settings.railLibrariesHint')}</Text>
       <Text style={styles.description}>{t('settings.hiddenInAstraHint')}</Text>
+      {librariesState === 'loading' ? (
+        <Text style={styles.infoText}>{t('common.loading')}</Text>
+      ) : librariesState === 'error' ? (
+        <FocusableItem
+          onPress={retryLibraries}
+          style={styles.menuRow}
+          testID="retry-settings-libraries">
+          <Text style={styles.rowText}>{t('common.retry')}</Text>
+        </FocusableItem>
+      ) : null}
       {ordered.map((library) => {
         const hidden = preferences.hiddenRailLibraryIds.includes(library.id);
         return (
@@ -108,7 +105,7 @@ export const RailLibrariesPage = ({
           </FocusableItem>
         );
       })}
-      {ordered.length === 0 ? (
+      {ordered.length === 0 && librariesState === 'loaded' ? (
         <Text style={styles.infoText}>{t('settings.noLibraries')}</Text>
       ) : null}
     </Page>

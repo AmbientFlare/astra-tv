@@ -267,6 +267,8 @@ export type JellyfinSortBy =
 export type JellyfinImageType = 'Primary' | 'Thumb' | 'Banner';
 
 export interface GetItemsOptions {
+  /** Abort a request when its owning screen is no longer active. */
+  signal?: AbortController['signal'];
   filters?: Array<'IsFavorite' | 'IsUnplayed' | 'IsPlayed'>;
   /** Only items tagged with one of these genres (ids from getLibraryGenres). */
   genreIds?: string[];

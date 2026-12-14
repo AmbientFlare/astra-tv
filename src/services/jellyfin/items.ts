@@ -195,6 +195,7 @@ export const getItemsPage = async (
     }),
     {
       headers: getAuthHeaders(accessToken),
+      signal: options.signal,
     },
   );
 
