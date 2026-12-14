@@ -7,7 +7,23 @@ a real server and the real remote, on a Fire TV stick on the bench.
 npm run test:stick                      # test the build already on the stick
 npm run test:stick -- --install build/armv7-release/astra_armv7.vpkg
 npm run test:stick -- --list
+npm run test:stick -- --observe --app-id com.astra.validation.main --count 12 --interval 5
 ```
+
+`--app-id` overrides the application id for the existing interaction suite and
+for observation; it defaults to `com.astra.tv.main`. `--observe` runs a
+read-only sampler for one minute by default (12 samples, 5 seconds apart);
+`--count` and `--interval` change that schedule. It does not
+install, launch, stop, click, or capture app content. It records monotonic and
+UTC times, app PID and process state, RSS/PSS/private clean/private dirty
+memory, thread count, CPU ticks, and process start ticks from `/proc` into
+`tmp/stick-test/observe-<time>.jsonl`. Missing process stats are written as
+null; command failures are recorded per sample. The device serial is not stored
+in samples or emitted in errors. The command exits unsuccessfully if no sample
+has app process stats. Set `ASTRA_STICK` to select a stick, as for the normal
+suite. No server or account content is read. The observer can also be run
+directly with `python3 scripts/stick/observe.py` and the same `--app-id`,
+`--count`, and `--interval` options.
 
 This run is a release gate: no version is submitted until it passes on the
 package to be uploaded (section 0 of
@@ -82,18 +98,25 @@ saved log for both and says so.
 
 - One stick connected (`vega device list`). With several, set `ASTRA_STICK`
   to a serial.
-- Astra signed in with the dedicated development test profile, with
-  **Settings → Stats for Nerds** on. This suite plays media and writes resume
-  progress, so do not run it under a personal account. The tests read
-  position, build and failure state from that panel.
-- Use the English UI labels the OCR checks. The signed-in test profile should
-  start on Home and have Continue Watching as the first row under the hero.
-  The runner does not change saved settings on the stick.
+- Finish onboarding and sign in with the dedicated development test profile.
+  A fresh install goes through language, optional Tailscale, server, sign-in,
+  playback questions and library visibility before Home. An upgrader keeps
+  their existing server and sign-in, then sees the questions and library
+  visibility selection with current values preselected. The harness does not
+  modify these saved choices.
+- Keep at least one playable test title in a visible movie or TV library and
+  enable **Settings → Stats for Nerds** for playback checks. Onboarding can
+  change which libraries and Home rows appear, so verify the test fixture is
+  visible after onboarding; do not assume Continue Watching is the first row.
+  This suite plays media and writes resume progress, so do not use a personal
+  account.
+- Use the English UI labels checked by the current OCR assertions.
 - `tesseract` and Python 3 with Pillow on this machine.
-- A playable Continue Watching card on Home. `ASTRA_STICK_ITEM_PATH` is the
-  remote presses from Row 1 (one Down from the hero) to start it; the
-  default, `ENTER`, selects the first card there. The detail-page checks
-  open that card with Menu.
+- A playable Continue Watching card on Home for the playback-specific checks.
+  `ASTRA_STICK_ITEM_PATH` is the remote presses from Row 1 to start it; the
+  default, `ENTER`, selects the first card there. Confirm focus and row order
+  on the configured Home before running because row visibility and ordering
+  can vary by profile. The detail-page checks open that card with Menu.
 
 ## Bench connection layout
 
