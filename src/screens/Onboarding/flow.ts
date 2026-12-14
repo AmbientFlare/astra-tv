@@ -16,7 +16,6 @@ import type {LaunchFlow} from '../../services/onboarding';
 import {audioLanguageOptions} from '../SettingsScreen/options';
 
 export type OnboardingPage =
-  | 'welcome'
   | 'language'
   | 'tailscale'
   | 'tailscaleSignIn'
@@ -74,7 +73,6 @@ export const pagesFor = (flow: OnboardingFlow): OnboardingPage[] => {
   switch (flow) {
     case 'fresh':
       return [
-        'welcome',
         'language',
         'tailscale',
         'tailscaleSignIn',

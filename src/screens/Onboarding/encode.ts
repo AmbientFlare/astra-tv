@@ -105,7 +105,6 @@ const STEP_OF: Partial<Record<OnboardingPage, OnboardingPage>> = {
   password: 'signInMethod',
 };
 const NOT_STEPS: OnboardingPage[] = [
-  'welcome',
   'done',
   'address',
   'quickConnect',
@@ -160,11 +159,6 @@ const pageRecords = (
   const step = stepLabel(page, s);
   const serverName = x.serverName || t('setup.yourServer');
   switch (page) {
-    case 'welcome':
-      return [
-        header(t('onboarding.welcomeTitle'), t('onboarding.welcomeBody'), ''),
-        button(t('onboarding.getStarted')),
-      ];
     case 'language':
       return [
         header(

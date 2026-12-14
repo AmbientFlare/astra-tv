@@ -915,10 +915,6 @@ export const de: Messages = {
   'poster.version': 'Andere Version abspielen…',
   'poster.resumeNext': 'Fortsetzen S{season} · F{episode}',
   'poster.failed': 'Aktualisierung fehlgeschlagen. Erneut versuchen.',
-  'onboarding.welcomeTitle': 'Willkommen bei Astra',
-  'onboarding.welcomeBody':
-    'Ein paar kurze Fragen, dann ist deine Mediathek bereit.',
-  'onboarding.getStarted': 'Los geht’s',
   'onboarding.languageTitle': 'Welche Sprache soll Astra sprechen?',
   'onboarding.languageBody':
     'Du kannst sie jederzeit in den Einstellungen ändern.',

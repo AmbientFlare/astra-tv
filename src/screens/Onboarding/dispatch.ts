@@ -81,7 +81,6 @@ const SERVER_QUESTION_PAGES: OnboardingPage[] = [
 /** Number of focusable entries on the current page. */
 export const choiceCount = (s: OnboardingState): number => {
   switch (s.page) {
-    case 'welcome':
     case 'tailscaleSignIn':
       return 1;
     case 'language':
@@ -358,7 +357,7 @@ const select = (s: OnboardingState): OnboardingResult => {
       return {state: s, effect: {kind: 'finish'}};
     case 'quickConnect':
       return {state: s};
-    default: // welcome, subtitleLook, watching
+    default: // subtitleLook, watching
       return advance(s);
   }
 };

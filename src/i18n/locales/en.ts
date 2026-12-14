@@ -892,10 +892,6 @@ export const en = {
   'poster.version': 'Play another version…',
   'poster.resumeNext': 'Resume S{season} · E{episode}',
   'poster.failed': "Couldn't update. Try again.",
-  'onboarding.welcomeTitle': 'Welcome to Astra',
-  'onboarding.welcomeBody':
-    'A few quick questions and your library is ready to watch.',
-  'onboarding.getStarted': 'Get started',
   'onboarding.languageTitle': 'Which language should Astra speak?',
   'onboarding.languageBody': 'You can change it any time in Settings.',
   'onboarding.yes': 'Yes',

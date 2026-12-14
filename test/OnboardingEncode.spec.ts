@@ -178,7 +178,6 @@ describe('encodeOnboarding', () => {
 
   it('encodes every page without blank or malformed records', () => {
     const pages: OnboardingPage[] = [
-      'welcome',
       'language',
       'tailscale',
       'tailscaleSignIn',

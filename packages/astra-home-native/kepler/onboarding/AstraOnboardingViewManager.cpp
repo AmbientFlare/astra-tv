@@ -382,7 +382,7 @@ void AstraOnboardingViewManager::layout(OnboardingViewState& s,
       Rect{0, 0, 0, 0};
   L.qrSize = 0;
   L.statusColor = {0, 0, 0, 0};
-  L.hero = L.page == "welcome" || L.page == "done";
+  L.hero = L.page == "done";
   L.progress = L.hero ? -1 : stepFraction(d.step);
   if (!d.valid) {
     while (used < L.text.size()) L.text[used++]->hide();
@@ -406,7 +406,7 @@ void AstraOnboardingViewManager::layout(OnboardingViewState& s,
   if (!L.hero && !d.step.empty())
     label(d.step, kLeft + 22, 41, 400, 11.5f, accentText, Weight::Bold,
           Align::Left, 1);
-  float y = L.hero ? (L.page == "done" ? 226 : 214) : kTop;
+  float y = L.hero ? 226 : kTop;
   auto const title = label(d.title, colL, y, colR - colL, L.hero ? 36 : 28,
                            primary, Weight::Heavy, align, 3);
   y += title.height + (d.subtitle.empty() ? 0 : 10);

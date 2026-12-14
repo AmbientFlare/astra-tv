@@ -577,7 +577,7 @@ describe('App', () => {
         screen
           .getAllByTestId('native-host')
           .find(({props}) => props.page !== undefined)?.props.page,
-      ).toBe('welcome'),
+      ).toBe('language'),
     );
   });
 

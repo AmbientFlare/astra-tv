@@ -907,10 +907,6 @@ export const pt: Messages = {
   'poster.version': 'Reproduzir outra versão…',
   'poster.resumeNext': 'Continuar T{season} · E{episode}',
   'poster.failed': 'Não foi possível atualizar. Tente de novo.',
-  'onboarding.welcomeTitle': 'Bem-vindo ao Astra',
-  'onboarding.welcomeBody':
-    'Algumas perguntas rápidas e a sua biblioteca fica pronta.',
-  'onboarding.getStarted': 'Começar',
   'onboarding.languageTitle': 'Em que idioma o Astra deve falar?',
   'onboarding.languageBody':
     'Pode alterá-lo a qualquer momento nas Definições.',

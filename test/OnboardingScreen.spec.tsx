@@ -184,8 +184,6 @@ beforeEach(async () => {
 describe('OnboardingScreen', () => {
   it('runs a fresh install end to end and writes every store once', async () => {
     const {screen, onConnected, onFinished, onLocale} = renderFlow('fresh');
-    await onPage(screen, 'welcome');
-    await press(screen, 'select');
     await onPage(screen, 'language');
 
     // Language: moving switches the UI live; Select confirms and moves on.
@@ -404,7 +402,6 @@ describe('OnboardingScreen', () => {
     });
 
     for (const page of [
-      'welcome',
       'language',
       'tailscale',
       'tailscaleSignIn',

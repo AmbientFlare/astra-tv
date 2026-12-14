@@ -41,7 +41,8 @@ const press = (
 
 describe('pagesFor', () => {
   it('lists pages per flow', () => {
-    expect(pagesFor('fresh')[0]).toBe('welcome');
+    // The splash hands straight to the language page.
+    expect(pagesFor('fresh')[0]).toBe('language');
     expect(pagesFor('fresh')).toContain('tailscaleSignIn');
     expect(pagesFor('questions')).toEqual([
       'videoCard',
@@ -111,9 +112,9 @@ describe('audio language upgrade', () => {
 
 describe('dispatchOnboardingKey', () => {
   it('language down and select emit setLocale', () => {
-    let r = press(start('fresh'), 'select'); // welcome -> language
-    expect(r.state.page).toBe('language');
-    r = dispatchOnboardingKey(r.state, 'down');
+    const first = start('fresh');
+    expect(first.page).toBe('language');
+    let r = dispatchOnboardingKey(first, 'down');
     expect(r.effect).toEqual({kind: 'setLocale', locale: r.state.locale});
     expect(r.state.locale).not.toBe('en');
     const sel = dispatchOnboardingKey(r.state, 'select');
@@ -122,7 +123,7 @@ describe('dispatchOnboardingKey', () => {
   });
 
   it('tailscale defaults to No and No skips sign-in', () => {
-    const s = press(start('fresh'), 'select', 'select').state;
+    const s = press(start('fresh'), 'select').state;
     expect(s.page).toBe('tailscale');
     expect(s.focus).toBe(1);
     expect(s.useTailscale).toBe(false);
