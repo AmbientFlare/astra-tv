@@ -59,30 +59,14 @@ actually answered is persisted as `ServerProfile.serverUrl`. Every other API
 call just uses the stored value. This is the right default — no per-request
 scheme probing.
 
-**The gap.** Resolution happens _only_ at connect/setup. If a server later moves
-from HTTP to HTTPS (or a reverse proxy starts redirecting), an already-saved
-profile keeps the stale scheme and every request fails. The only current
-recovery is deleting and re-adding the server, which is not discoverable.
+**Current recovery.** Settings supports editing the saved server address.
+EditServerAddressPage verifies the new endpoint with verifyServerAddress
+and updates the server's profiles together. ChangeServerAddress and
+ServerProfilesStorage cover account preservation and concurrent changes.
 
-This is exactly the situation the old hardcode was papering over, so it is a real
-scenario, not a hypothetical.
-
-**Why it was left out.** Fixing it properly means adding scheme-recovery to the
-boot-restore path in `src/navigation/index.tsx` and deciding what happens when a
-request fails mid-session — which touches every API call in
-`src/services/jellyfin/index.ts`. That is a much larger change than the hardcode
-removal warranted.
-
-**Suggested approach when picked up.**
-
-1. On boot restore (`navigation/index.tsx:194` area), probe the stored profile
-   with a cheap `/System/Info/Public` call before trusting it.
-2. On failure, re-run `getServerUrlCandidates(profile.serverUrl)` and retry.
-3. If an alternate scheme answers, persist the corrected URL via
-   `upsertServerProfile` so the fix is permanent and silent.
-4. Only surface an error if every candidate fails.
-
-Keep the probe off the hot path — it should not delay a profile that works.
-
-**Related:** `test/ServerUrl.spec.ts` already covers candidate generation, so
-this work only needs coverage for the recovery/persistence behavior.
+**Remaining gap.** Automatic recovery after a scheme change is still open.
+A public endpoint answering at the same hostname is insufficient evidence
+that it is the saved server. Do not send credentials to a guessed endpoint,
+downgrade HTTPS automatically or block startup on a speculative probe. A future
+automatic migration needs a reliable server identity and a user-visible
+fallback for legacy profiles without one. Keep manual editing available.

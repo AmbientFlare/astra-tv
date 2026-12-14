@@ -1,22 +1,65 @@
 # Astra 2.0 architecture issue register
 
-Reviewed 2026-12-13 against integration/2.0 at 74e0bd96023786a8f6ffbfdc1d3b048dba09f4e4.
-The evidence below applies to the five proposed changes together. Check each PR's
-merge state before assuming a fix is present on the integration branch.
+Reviewed 2026-12-13 on integration/2.0. PRs #101–106 landed in order.
+Each remote merge tree matched the local computation. At 16e5a59 the
+combined tree exactly matched the prior validation checkout. A fresh run
+passed 2,502 tests across 251 suites, TypeScript, lint (103 warnings), native
+compilation and ARMv7 Release package checks for build 2026121404.
 
-| PR | Tested head | Area |
+The follow-ups below each started from the previous integrated revision.
+The latest implementation revision is fee7a5ab2071cf83d3cdb7f899c877f6133e21a5.
+
+| PR | Merge | Area |
 | --- | --- | --- |
-| #101 | f942310 | Native cards, stage, player icons and Home scheduling |
-| #102 | e6977ba | ESLint, guide invalidation and media compatibility code |
-| #103 | 3601d3c | Library session identity and restoration |
-| #104 | 7272149 | Settings library requests and cancellation |
-| #105 | fe94ecb | Playback teardown and collection indexing |
+| #101 | acbf83a | Native cards, stage, player icons and Home scheduling |
+| #102 | 5fab6ae | ESLint, guide invalidation and media compatibility code |
+| #103 | 907fbc8 | Library session identity and restoration |
+| #104 | 4ea43d8 | Settings library requests and cancellation |
+| #105 | fd8c91f | Playback teardown and collection indexing |
+| #106 | 16e5a59 | Initial architecture register |
+| #107 | c05ad42 | Pagination after background trim |
+| #108 | 12575c8 | Launch routing and restart timers |
+| #109 | c1f71ba | Profile recovery and concurrent account changes |
+| #110 | f3158e6 | Native stage fades, fills and resource cleanup |
+| #111 | d63f12d | SyncPlay clock and reconnect handling |
+| #112 | 18542c5 | Lint and Jest configuration cleanup |
+| #113 | fee7a5a | Concurrent preference and app state updates |
+
+## Integrated implementation validation
+
+At fee7a5a, all 2,515 tests in 252 suites and one snapshot passed.
+TypeScript, dependency validation, ESLint (zero warnings and errors) and
+the whitespace check passed. Vega SDK 2.0.15159 rebuilt the native Home
+module for ARMv7 Release. Internal verification build 2026121406 passed
+the packaged library, ARM ELF, Hermes, splash, metadata and 15-view
+registration checks. The SHA-256 of this local package was
+20fe6a8fc772fcaf24e56d671f77871aadb857e6e1f69b56bee4d2a1d032eb66.
+No package was installed or distributed.
 
 ## Resolved in automated coverage
 
-- ESLint failed before analysis on the Jest environment. A clean lockfile install
-  and compatible TypeScript and Jest plugins restore analysis. The combined run
-  completes with zero errors and 103 warnings. Warning cleanup remains open.
+- ESLint runs with zero warnings or errors. Jest transformer settings moved
+  out of deprecated globals with diagnostics still enabled. Static Settings
+  and grid styles are shared. No lint rules or tests were disabled.
+- LibrarySessionRestore exercises a failed refresh after trimming a 600-item
+  grid to 500. Paging now resumes at offset 500. Oversized split-library
+  sessions restart on the next visit because merged items cannot reconstruct
+  source offsets. Short split sessions retain their cursors.
+- TailnetRouting exercises native shutdown retries, switch-off cancellation
+  and stale preference reads. LaunchDeferral and LaunchFlow cover starting
+  routing reads alongside profile reads before selecting the first server.
+  The navigator waits on local preferences, never a tunnel handshake.
+- ServerProfilesStorage covers simultaneous address and sign-out updates,
+  recovery after a failed write and mixed valid and unreadable v1 profiles.
+  Usable profiles remain available. The next mutation preserves unreadable
+  entries in the same record under unreadableServers.
+- Two UserPreferencesStorage cases reproduced lost counter increments,
+  notice state and autoplay choices before #113. They pass with independent
+  per-key queues. Four counter and notice mutations use four storage reads.
+- SyncPlay tests reject invalid timestamps, prevent an old join completing on
+  a different account, retry failed automatic joins after a socket reconnect
+  and refresh an active group's clock once per reconnect. ServerSocket and
+  SyncPlay passed 37 tests. This covers group timing only.
 - The guide had unused focus state. Removing a seemingly redundant memo dependency
   also hid exhausted retries during development. Publishing block revisions keeps
   the fallback visible. LiveTvGuideLoading passes the original three-attempt and
@@ -37,10 +80,16 @@ merge state before assuming a fix is present on the integration branch.
   Folding each batch reduces retained JS data. A complete scan still needs one
   list request and up to 500 child reads, plus a release-order lookup for a hit.
   A server-side alternative must preserve the smallest-set and alphabetical rules.
-- Profile scoping fixes cross-account restoration. Background trimming still
-  shortens a deep grid to 500 without recomputing all paging cursors. A successful
-  refresh normally replaces them. Exercise a failed refresh and split-library
-  paging before changing offsets, since raw server offsets include duplicates.
+- **Storage recovery** remains partial. All-invalid and unknown profile formats
+  still stop at Retry to prevent accidental replacement. Repairing such data
+  requires a separate recovery path. Onboarding still writes multiple keys
+  independently with the completion marker last. The queues protect concurrent
+  changes inside this JS process only.
+- **Native stage** now reverses an interrupted fade-out when the same image
+  returns, updates the fit of reused images, drops unused blur fills and releases
+  parked listeners and animators. Build 2026121405 passed ARMv7 package checks
+  and 84 related JS tests passed. Verify native fade timing, failed poster
+  requests, and rapid park/remount sequences on Vega before closing.
 - Native focus-only updates skip text and geometry work. Parking releases the
   animator and remount settles focus. The stage drops obsolete fill requests and
   avoids copying unchanged URL state. Player icon paths retain fill mode.
@@ -67,17 +116,20 @@ especially #96 navigation, #97 playback, #99 onboarding and #100 artwork.
 - The private tailnet implementation is supplied as a binary. Package and wrapper
   checks cannot establish internal Rust thread or socket lifetimes. Verify discovery
   cancellation, server-specific preferences and reconnect after suspend on hardware.
-- Keep Direct Play selection, transcode fallbacks, Shaka release order and seek
-  safeguards. Prior long-run drift occurred even with ample bandwidth. Retain
-  the current 10-second forward and 30-second back buffer until starvation is
-  measured. Recheck drift, audio and subtitle switching, live and shuffle transitions,
-  network recovery and native resources after repeated playback exits.
+- **Long-run A/V drift** has historical device evidence. Build 20260822.2
+  drifted with adequate buffering and bounded source timestamps. Build
+  20260822.3 passed the one-hour check with AC3 on the HEVC/MPEG-TS path.
+  JellyfinStreamPolicy covers the capability-dependent workaround and fallback.
+  Keep the 10-second forward and 30-second back buffer. Repeat the hour-long
+  run on this revision and compare seeks, direct play, transcode, live streams,
+  track changes and playback recovery. Check active group membership if a
+  network interruption outlasts the server session.
 - Repeat the #100 cold Genres and first-row captures with the changed focus path.
   Check poster-to-cover transitions, remote latency, dropped frames, texture
   residency and memory after background trim. The earlier 250 clear tile checks
   and historical playback memory samples apply to older builds only.
 
-## Reproduction and build evidence
+## Original pre-merge benchmark and build evidence
 
 The combined Git tree was 0f12d827931e8dea08c1c5d215bff6d5af774a2b.
 Jest passed 2,502 tests in 251 suites and one snapshot. TypeScript with
