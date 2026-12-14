@@ -7,7 +7,7 @@ passed 2,502 tests across 251 suites, TypeScript, lint (103 warnings), native
 compilation and ARMv7 Release package checks for build 2026121404.
 
 The follow-ups below each started from the previous integrated revision.
-The latest implementation revision is fee7a5ab2071cf83d3cdb7f899c877f6133e21a5.
+The implementation revision at that checkpoint was fee7a5ab2071cf83d3cdb7f899c877f6133e21a5.
 
 | PR | Merge | Area |
 | --- | --- | --- |
@@ -158,3 +158,117 @@ titles, absent target, forced GC. Median heap growth in bytes follows.
 
 These are retained V8 heap samples. Peak allocations, Hermes heap, native RSS,
 texture memory, latency and Fire TV performance remain unmeasured.
+
+## Fire TV checkpoint 2026-12-14
+
+Fire TV Stick 4K Select, Vega OS 2.1 TV Ship 534N release 28, 998,540 KiB
+system RAM. The regular app was updated in place. A second application ID
+kept the test profile and playback history separate. Its bundle has a
+distinct registration name. Profile and server identifiers, captures and raw
+logs remain outside the public repository.
+
+| Change | Evidence | Status |
+| --- | --- | --- |
+| #116 eed3c34 process observer | The component shell returned RSS, PSS, dirty pages, thread count, process start time and CPU ticks. | Verified on device. These values do not isolate JS, decoder or GPU memory. |
+| #117 f139c1e VOD bitrate picker | On isolated build 2026121413, selecting 2 Mbps from an 80 Mbps default produced a 1280×720 server transcode at 1,872,000 bps. The picker retained the check and the paused player resumed. | Verified on demand. Live TV keeps its previous limit. The server reported 14.183 s before switching and 12.012 s after reload. Check segment alignment during longer seeks. |
+| #118 d91847d Home libraries | The Stick showed named movie, music, recording, show, clip and Trakt rows. Four excluded libraries remained off. Hook tests exercise selected movie and show libraries, server exclusions, empty results and more than four folders. Four workers bound simultaneous loads. | Verified beyond the fourth row. Slow sources and reordering still need checks. Aggregate rows can share titles with named rows. |
+| #119 b07db9b picker clarity | The original panel showed source dimensions even after downscaling. Source text is now labeled and the control uses rising bars. | Checked source label, rising bars and selected 2 Mbps mark on build 2026121416. |
+| #120 0977f5d Home row labels | A device capture showed remote instructions touching row titles. The shared stacked label layout separates them. | Verified separate lines in English on build 2026121416. Check long translations. |
+
+Regular ARMv7 Release build 2026121415, source
+`0977f5d729edb32abaafa92e60516b2dbb1ad606`, package SHA-256
+`182232a514c2b585b784cf69bc4d3d8a537eb145b297a396aaad377ed3f2cdbb`.
+Installed successfully. All 2,520 tests in 252 suites passed. TypeScript
+and ESLint were clean. The package verifier checked native libraries against
+Git, ARM ELF headers, 15 native view registrations, Hermes and splash assets.
+
+### Remaining checks
+
+- The rotating hero uses rail exclusions. Home row exclusions alone do not
+  hide titles from the hero, Continue Watching or Favorites. Treat these
+  settings as presentation preferences, not access restrictions.
+- Eight idle samples on the earlier isolated build after profile changes
+  ranged from 130,874 to 130,911 KiB PSS. A single sample after navigating
+  rows on build 2026121413 was 107,946 KiB. These are different workloads
+  and do not establish an improvement.
+- Tailscale pairing and recovery, perceptual sync, artwork strips, focus
+  latency, precise startup timings, texture residency and GPU/frame timing
+  still require evidence. The normal HTTPS route did not exercise Tailscale.
+
+### Shuffle and resource recovery
+
+Isolated ARMv7 build 2026121413 on d91847d, existing eight-clip library,
+dedicated account, stereo output. After a separate manual quality change
+and pause/resume exercise, a fresh observation window followed the ongoing
+random order without further player input. The first sample was mid-title.
+Jellyfin session polls counted only changes to another known clip with
+positive position and unpaused playback. Component counters were sampled
+alongside them every five seconds.
+
+- 100 automatic transitions over 8,690 seconds. All eight clips appeared.
+  There were 1,739 valid process samples with one process start time.
+  All 29 polls without a matching title fell between distinct clips.
+  No two consecutive active samples reported a frozen position.
+  No manual skips counted. Polling cannot rule out short stalls or measure
+  the gap between the last and first decoded frames.
+- PSS median 164,518 KiB, peak 203,443 KiB. RSS median 226,104 KiB,
+  peak 264,040 KiB. App user plus system CPU averaged 17.93 ticks/s.
+  The tick frequency was not independently established. No GPU attribution.
+- Median PSS in successive fifths rose from 158,933 to 167,651 KiB.
+  Private dirty pages rose from 108,760 to 122,924 KiB and thread medians
+  from 68 to 70. **Open** — repeat the test and compare allocation and
+  thread lifetimes across complete stop/start cycles before claiming a
+  plateau or a leak.
+- Just before stopping, PSS was 155,609 KiB with 70 threads. Four seconds
+  after exit it was 121,879 KiB with 49 threads. The later library sample
+  was 121,984 KiB with 48 threads. The video decoder, audio callback and
+  demux thread names were absent in the post-stop snapshot.
+- The in-app diagnostic build label comes from a static source constant.
+  Use the verified package build number for test attribution. These were
+  internal development builds with unchanged application version metadata.
+
+### Hour-long playback and active bitrate switching
+
+Isolated build 2026121416 from 0977f5d, dedicated profile on HTTPS, 84-minute
+SDR source. Jellyfin confirmed HEVC video copy and AC3 stereo conversion in
+MPEG-TS. The capability-dependent audio workaround and buffer settings were
+unchanged. All 362 observations over 3,610 seconds had an advancing session
+on one process with no reported pauses or route changes. Median PSS was
+169,453 KiB and peak PSS 197,525 KiB.
+
+| Player elapsed | JS heap used | External | Buffer | Dropped | Stalls / errors |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0:40 | 7 MB | 12 MB | 23.5 s | 0.00% | 0 / 0 |
+| 28:53 | 7 MB | 14 MB | 26.3 s | 0.00% | 0 / 0 |
+| 60:31 | 10 MB | 27 MB | 18.6 s | 0.00% | 0 / 0 |
+
+One startup wait and 1.6 seconds cumulative buffering at all three checks.
+**Partial** — playback continuity passed. Neither session position nor dropped
+frames measure audio against visible lip movement. Perceptual sync needs an
+observer or synchronized audio/video capture. Repeat the external-memory
+measurement to distinguish buffering from retention.
+
+After the hour the remote opened the bitrate panel during playback. The
+2 Mbps choice delivered 1280×705 at 1,872,000 bps and position continued
+advancing. Returning to the saved limit restored 1920×1058 video copy at
+4,197,583 bps. Suspending dropped PSS from 151,552 KiB at the capped-stream
+sample to 115,234 KiB in the background. Warm return used the same process
+and showed the title page with Resume.
+
+### Launch and library samples
+
+Three cold launches of the isolated app after termination and three warm
+returns after Home used device uptime around screenshot commands. The first
+capture showing the active Home rail fell in 6.50–8.46, 6.38–8.12 and
+6.56–8.20 seconds cold. The first warm captures already showed it at
+0.10–1.55, 0.11–1.82 and 0.08–2.05 seconds. The first cold sequence
+showed launcher, splash and Home in order. These are screenshot windows,
+not first-frame, transition-gap or input-readiness timings. Capture itself
+adds load. Cold Home PSS after sampling was 95,503–97,191 KiB and warm
+PSS was 92,969–93,383 KiB.
+
+Movies reached 111 of 111 beyond the 100-item page boundary. Additional
+Down presses kept focus on the bottom row. Genres screenshots before and
+after rapid navigation showed no obvious side strips. Intermittent
+artwork failures and larger libraries remain open. A selected poster's
+outline visibly crossed the title text in the final grid row.
