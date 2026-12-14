@@ -22,13 +22,13 @@ class MiscPolyfill {
         console.log("Installing misc polyfills");
         global.navigator.userAgent = "AFTCA001";
         global.window.fetch = fetch;
-        global.window.addEventListener = (type: any, listener: any, options?: any) => {
+        global.window.addEventListener = (type: any, _listener: any, _options?: any) => {
             console.log(`adding window listener ${type}`);
         }
         global.window.removeEventListener = (
           type: any,
-          listener: any,
-          options?: any
+          _listener: any,
+          _options?: any
         ) => {
           console.log(`removing window listener ${type}`);
         };

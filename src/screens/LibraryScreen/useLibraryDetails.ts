@@ -100,7 +100,7 @@ export const useLibraryDetails = ({
             }
             return next;
           });
-        } catch (error) {
+        } catch {
           // Nothing to show the user: the card and the panel's first pass
           // are already on screen and stay correct without this.
         }
