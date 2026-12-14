@@ -33,13 +33,17 @@ export interface ServerCapabilities {
    */
   maxAudioChannels: 2 | 6;
   maxAudioChannelsSource: CapabilitySource;
-  /** Whether the first-run questions have been answered for this server. */
   /**
    * When a forced re-encode was last actually attempted against this server.
    * 0 means never, which is why a brand new suppressed answer still gets one
    * try: a stated answer is a guess until something measures it.
    */
   lastTranscodeProbeAtMs: number;
+  /**
+   * Whether the old first-run interview was answered for this server. Kept
+   * for compatibility: still written, no longer read (`serverSetupDone` and
+   * the onboarding marker decide what is asked).
+   */
   interviewCompleted: boolean;
   /**
    * Whether the video card, sound and libraries pages have been answered for
