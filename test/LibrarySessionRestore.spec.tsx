@@ -112,7 +112,7 @@ const settle = async () => {
   });
 };
 
-const renderLibrary = () =>
+const renderLibrary = (serverProfile = profile) =>
   render(
     <LibraryScreen
       libraryId="library-1"
@@ -120,7 +120,7 @@ const renderLibrary = () =>
       libraryType="movies"
       menuVisible={false}
       onMenuVisibleChange={() => undefined}
-      serverProfile={profile}
+      serverProfile={serverProfile}
     />,
   );
 
@@ -165,6 +165,29 @@ describe('LibraryScreen session restore', () => {
     // already reads the remembered card, so there is nothing to wait behind.
     expect(second.queryByText('Loading items...')).toBeNull();
     expect(second.getByText('28 / 60')).toBeTruthy();
+  });
+
+  it('keeps the same library id isolated across account and server profiles', async () => {
+    const first = renderLibrary();
+    await settle();
+    await focusCard(first, 27);
+    first.unmount();
+
+    const otherProfiles: ServerProfile[] = [
+      {...profile, userId: 'user-2'},
+      {...profile, serverUrl: 'https://other.example.com'},
+      {...profile, id: 'different-profile'},
+    ];
+    for (const otherProfile of otherProfiles) {
+      const other = renderLibrary(otherProfile);
+      expect(other.queryByText('28 / 60')).toBeNull();
+      await settle();
+      expect(other.getByText('1 / 60')).toBeTruthy();
+      other.unmount();
+    }
+
+    const returned = renderLibrary();
+    expect(returned.getByText('28 / 60')).toBeTruthy();
   });
 
   it('hands first focus to the remembered card rather than the first one', async () => {
