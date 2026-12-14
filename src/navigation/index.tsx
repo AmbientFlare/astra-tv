@@ -802,9 +802,14 @@ export const RootNavigator = () => {
     : '';
   // Another server's answers never stand in for this one's while they load:
   // Home would show before a server that is not set up asks its questions.
-  const [capabilitiesFor, setCapabilitiesFor] = useState(serverId);
-  if (capabilitiesFor !== serverId) {
-    setCapabilitiesFor(serverId);
+  // Keyed on the saved address, so a Tailscale routing change (same server)
+  // keeps Home on screen.
+  const savedServer = savedProfile
+    ? serverCapabilityKey(savedProfile.serverUrl)
+    : '';
+  const [capabilitiesFor, setCapabilitiesFor] = useState(savedServer);
+  if (capabilitiesFor !== savedServer) {
+    setCapabilitiesFor(savedServer);
     setCapabilities(null);
   }
 
