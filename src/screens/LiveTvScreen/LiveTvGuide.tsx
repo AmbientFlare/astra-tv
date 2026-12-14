@@ -137,12 +137,6 @@ export const LiveTvGuide = ({
   );
   const rangeRef = useRef(range);
   rangeRef.current = range;
-  const [focusedChannelIndex, setFocusedChannelIndex] = useState(() =>
-    Math.max(
-      0,
-      channels.findIndex(({id}) => id === initialChannelId),
-    ),
-  );
   const [preview, setPreview] = useState<PreviewState>({
     channel: null,
     program: null,
@@ -152,8 +146,14 @@ export const LiveTvGuide = ({
     channel: LiveTvChannel;
     program: LiveTvProgram;
   } | null>(null);
-  const [refreshCount, setRefreshCount] = useState(0);
   const blocks = useRef(new Map<string, BlockState>());
+  // Publish cache changes even when no programmes arrived (retry exhaustion).
+  // A new wrapper invalidates the visible cells without copying the block map.
+  const [blockRevision, refreshBlocks] = React.useReducer(
+    () => ({states: blocks.current}),
+    blocks,
+    (cache) => ({states: cache.current}),
+  );
   const retryTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const mounted = useRef(true);
   const gridRef = useRef<AstraGuideGridHandle | null>(null);
@@ -191,12 +191,6 @@ export const LiveTvGuide = ({
           initialChannelId,
           guideStart,
           guideEnd,
-        ),
-      );
-      setFocusedChannelIndex(
-        Math.max(
-          0,
-          channels.findIndex(({id}) => id === initialChannelId),
         ),
       );
       return;
@@ -318,13 +312,13 @@ export const LiveTvGuide = ({
               });
               const timer = setTimeout(() => {
                 retryTimers.current.delete(timer);
-                setRefreshCount((count) => count + 1);
+                refreshBlocks();
               }, delay);
               retryTimers.current.add(timer);
             }
           })
           .finally(() => {
-            if (mounted.current) setRefreshCount((count) => count + 1);
+            if (mounted.current) refreshBlocks();
           });
       }
     });
@@ -334,7 +328,7 @@ export const LiveTvGuide = ({
     guideStart,
     range.channelEnd,
     range.channelStart,
-    refreshCount,
+    blockRevision,
     session,
     timeBlocks,
   ]);
@@ -402,7 +396,7 @@ export const LiveTvGuide = ({
       Math.min(range.channelEnd, channels.length),
     )) {
       const loaded = timeBlocks.filter((blockStart) => {
-        const status = blocks.current.get(
+        const status = blockRevision.states.get(
           blockKey(channel.id, blockStart),
         )?.status;
         return status === 'done' || status === 'givenUp';
@@ -423,9 +417,9 @@ export const LiveTvGuide = ({
     guideEnd,
     guideStart,
     programs,
+    blockRevision,
     range.channelEnd,
     range.channelStart,
-    refreshCount,
     timeBlocks,
   ]);
 
@@ -568,7 +562,6 @@ export const LiveTvGuide = ({
   );
 
   const updatePreview = useCallback((event: GuideGridProgramEvent) => {
-    setFocusedChannelIndex(event.channelIndex);
     if (previewTimer.current) clearTimeout(previewTimer.current);
     const channel = channelsRef.current[event.channelIndex];
     const cell = cellMapRef.current.get(event.cellId);
@@ -650,7 +643,7 @@ export const LiveTvGuide = ({
         );
       }
       blocks.current.clear();
-      setRefreshCount((count) => count + 1);
+      refreshBlocks();
       closeRecordPanel();
     },
     [closeRecordPanel, onSelectChannel, recordTarget, session],

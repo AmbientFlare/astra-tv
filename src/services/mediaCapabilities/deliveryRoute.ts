@@ -262,7 +262,7 @@ export const probeDeliveryRouteSupport = async (
         const result = await probeDecodingInfo!({type: 'media-source', video});
         configurationShape = 'video';
         return result;
-      } catch (videoOnlyError) {
+      } catch {
         const result = await probeDecodingInfo!({
           type: 'media-source',
           video,

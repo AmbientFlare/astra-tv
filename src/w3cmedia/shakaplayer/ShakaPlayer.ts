@@ -495,7 +495,7 @@ export class ShakaPlayer implements PlayerInterface {
 
         try {
           const playlist = describeUnprobedVariants(
-            new TextDecoder('utf-8').decode(response.data),
+            new global.window.TextDecoder('utf-8').decode(response.data),
             unprobedAttributes,
             UNPROBED_SOURCE_MAX_BANDWIDTH,
           );
@@ -534,7 +534,9 @@ export class ShakaPlayer implements PlayerInterface {
 
         try {
           const decodeStart = Date.now();
-          const body = new TextDecoder('utf-8').decode(response.data);
+          const body = new global.window.TextDecoder('utf-8').decode(
+            response.data,
+          );
           const decodeMs = Date.now() - decodeStart;
           trace(
             'manifest.decode',
@@ -614,7 +616,7 @@ export class ShakaPlayer implements PlayerInterface {
     }
 
     // This filter is needed for Axinom streams.
-    if (content.hasOwnProperty('drm_license_header')) {
+    if (Object.prototype.hasOwnProperty.call(content, 'drm_license_header')) {
       let header_map: Map<string, string> = new Map();
 
       content.drm_license_header.map((values) => {
@@ -633,7 +635,7 @@ export class ShakaPlayer implements PlayerInterface {
       netEngine.registerRequestFilter(filter);
     }
 
-    if (content.hasOwnProperty('manifest_header')) {
+    if (Object.prototype.hasOwnProperty.call(content, 'manifest_header')) {
       let header_map: Map<string, string> = new Map();
 
       content.manifest_header.map((values) => {
