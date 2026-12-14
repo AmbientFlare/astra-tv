@@ -70,3 +70,15 @@ it('drains only request counts and times once per interval', () => {
     installMetricSink();
   }
 });
+
+it('keeps native card counters without view identity or artwork details', () => {
+  expect(
+    validationEvent('2026121422', 'card.summary', {
+      loadAttempts: 3,
+      staleCallbacks: 1,
+      target: 42,
+      imageUrl: 'private',
+      activeCards: Infinity,
+    })?.d,
+  ).toEqual({loadAttempts: 3, staleCallbacks: 1});
+});

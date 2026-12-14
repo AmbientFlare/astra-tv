@@ -210,6 +210,7 @@ export const attachPlaybackEvents = (
     if (!isCurrentPlayer()) {
       return;
     }
+    metric('playback.waiting');
     recordPlaybackEvent('waiting', 'waitingEventCount');
     if (
       stallArmed &&
@@ -230,6 +231,7 @@ export const attachPlaybackEvents = (
     if (!isCurrentPlayer()) {
       return;
     }
+    metric('playback.stalled');
     recordPlaybackEvent('stalled');
     controlsAwaitingProgress.current = true;
     setBuffering(true);

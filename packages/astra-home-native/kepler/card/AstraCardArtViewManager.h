@@ -3,8 +3,10 @@
 #include <cstdint>
 #include <deque>
 #include <memory>
+#include <functional>
 #include <string>
 #include <unordered_map>
+#include <chrono>
 
 #include <apmf/apmf_base.h>
 #include <apmf/iface/com/amazon/apmf/ISubscription.h>
@@ -14,6 +16,8 @@
 #include <apmf/iface/com/amazon/kepler/uitoolkit/react/ILayout.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/react/ILayoutDelegate.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/react/IJsObject.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/react/IContext.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/react/IContextDelegate.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/react/IPropsDelegate.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/react/IPropsRegistry.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/react/IPropsRegistryBuilder.h>
@@ -84,14 +88,16 @@ struct CardState {
   float focusT{0};  // 0 resting, 1 fully focused
   bool imageShown{false};
   bool parked{false};
+  bool diagnosticsEnabled{false};
 };
 
 // Native view manager for <AstraCardArt>; see src/AstraCardArtSpec.ts.
 struct AstraCardArtViewManager
     : apmf::ApmfBase<AstraCardArtViewManager, IViewManager, IPropsDelegate,
-                     ILayoutDelegate> {
+                     ILayoutDelegate, IContextDelegate> {
   AstraCardArtViewManager(View<IViewModule> viewModule,
                           View<IGraphicsModule> graphicsModule);
+  void updateContext(View<IContext> context);
 
   Ptr<IView> makeView();
   Ptr<IPropsRegistry> registerProps(View<IPropsRegistryBuilder> builder);
@@ -121,12 +127,27 @@ struct AstraCardArtViewManager
   void cancelBacking(CardState& s);
   void park(IView* key);
   void sweepParked();
+  void emitMetrics();
   Ptr<ITextLayout> pillText(std::string const& label, float fontPx);
 
   Ptr<IViewModule> viewModule_;
   Ptr<IGraphicsModule> graphicsModule_;
+  Ptr<IContext> context_;
   std::unordered_map<IView*, std::unique_ptr<CardState>> cards_;
   std::deque<IView*> parked_;
+  struct Metrics {
+    std::uint64_t loadAttempts{0};
+    std::uint64_t loadSuccesses{0};
+    std::uint64_t loadFailures{0};
+    std::uint64_t staleCallbacks{0};
+    std::uint64_t cancelAttempts{0};
+    std::uint64_t focusChanges{0};
+    std::uint64_t mounts{0};
+    std::uint64_t unmounts{0};
+    std::uint64_t evictions{0};
+  } metrics_;
+  std::size_t diagnosticCards_{0};
+  std::chrono::steady_clock::time_point lastMetricsEmission_{};
 };
 
 }  // namespace astrahome

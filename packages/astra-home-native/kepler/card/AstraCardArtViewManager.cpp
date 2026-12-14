@@ -5,6 +5,9 @@
 
 
 #include <apmf/array.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/react/IEventEmitter.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/react/IJsObjectBuilder.h>
+#include <apmf/iface/com/amazon/kepler/uitoolkit/react/IPayloadDelegate.h>
 #include <apmf/iface/com/amazon/apmf/MonotonicDuration.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/AffineMatrix.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/graphics/FontSlant.h>
@@ -53,6 +56,16 @@ namespace astrahome {
 using namespace apmf::log_levels;
 
 namespace {
+
+struct CardMetricsPayload : apmf::ApmfBase<CardMetricsPayload, IPayloadDelegate> {
+  explicit CardMetricsPayload(std::function<void(View<IJsObjectBuilder>)> fill)
+      : fill_(std::move(fill)) {}
+  Ptr<IJsObject> getPayload(View<IJsObjectBuilder> builder) {
+    fill_(builder);
+    return builder->build();
+  }
+  std::function<void(View<IJsObjectBuilder>)> fill_;
+};
 
 // Sizes in dp; multiplied by the card's dp-to-pixel scale when drawn.
 constexpr float kRadius = 4.0f;
@@ -169,6 +182,10 @@ AstraCardArtViewManager::AstraCardArtViewManager(
     View<IViewModule> viewModule, View<IGraphicsModule> graphicsModule)
     : viewModule_(viewModule), graphicsModule_(graphicsModule) {}
 
+void AstraCardArtViewManager::updateContext(View<IContext> context) {
+  context_ = context;
+}
+
 Ptr<IView> AstraCardArtViewManager::makeView() {
   auto s = std::make_unique<CardState>();
   s->root = viewModule_->makeView();
@@ -246,6 +263,7 @@ Ptr<IPropsRegistry> AstraCardArtViewManager::registerProps(
   builder->stringPropWithDefault("fit", "cover");
   builder->stringPropWithDefault("fillUrl", "");
   builder->boolPropWithDefault("dim", false);
+  builder->boolPropWithDefault("diagnosticsEnabled", false);
   return builder->build();
 }
 
@@ -264,7 +282,14 @@ void AstraCardArtViewManager::updateProps(View<IView> view,
   for (auto const& key : props->getAllKeys()) {
     // A prop JS stopped sending arrives as null: back to its default.
     bool const unset = props->isNull(key) || props->isUndefined(key);
-    if (key == "imageUrl") {
+    if (key == "diagnosticsEnabled") {
+      bool const enabled = !unset && props->getBool(key);
+      if (enabled != s->diagnosticsEnabled) {
+        if (enabled) ++diagnosticCards_;
+        else --diagnosticCards_;
+        s->diagnosticsEnabled = enabled;
+      }
+    } else if (key == "imageUrl") {
       auto url = unset ? std::string() : std::string(props->getString(key));
       imageChanged = url != s->imageUrl;
       if (imageChanged) s->imageUrl = std::move(url);
@@ -324,6 +349,7 @@ void AstraCardArtViewManager::updateProps(View<IView> view,
   if (layoutChanged || scaleChanged) layout(*s);
   if (blurChanged || scaleChanged) applyBlur(*s);
   if (scaleChanged && s->size.width > 0) applyShadow(*s);
+  if (focusChanged && diagnosticCards_) ++metrics_.focusChanges;
   if (focusChanged && !s->parked) animateFocus(*s);
 }
 
@@ -536,6 +562,7 @@ void AstraCardArtViewManager::applyBlur(CardState& s) {
 
 void AstraCardArtViewManager::cancelImage(CardState& s) {
   if (s.imageRequest) {
+    if (diagnosticCards_) ++metrics_.cancelAttempts;
     s.imageRequest->tryCancel();
     s.imageRequest = nullptr;
   }
@@ -550,6 +577,7 @@ void AstraCardArtViewManager::loadImage(CardState& s) {
   }
   s.image->setVisibility(ViewVisibility::INVISIBLE);
   if (s.imageUrl.empty() || s.parked) return;
+  if (diagnosticCards_) ++metrics_.loadAttempts;
   s.imageListener =
       Ptr<CardImageListener>::Make(this, s.root.get(), s.imageUrl);
   s.imageRequest =
@@ -558,6 +586,7 @@ void AstraCardArtViewManager::loadImage(CardState& s) {
 
 void AstraCardArtViewManager::cancelBacking(CardState& s) {
   if (s.backingRequest) {
+    if (diagnosticCards_) ++metrics_.cancelAttempts;
     s.backingRequest->tryCancel();
     s.backingRequest = nullptr;
   }
@@ -572,6 +601,7 @@ void AstraCardArtViewManager::loadBacking(CardState& s) {
   }
   s.backing->setVisibility(ViewVisibility::INVISIBLE);
   if (!s.posterOnBlur || s.fillUrl.empty() || s.parked) return;
+  if (diagnosticCards_) ++metrics_.loadAttempts;
   s.backingListener =
       Ptr<CardImageListener>::Make(this, s.root.get(), s.fillUrl);
   s.backingRequest = viewModule_->makeImageLoader()->load(
@@ -581,30 +611,40 @@ void AstraCardArtViewManager::loadBacking(CardState& s) {
 void AstraCardArtViewManager::onImageLoaded(IView* key, std::string const& url,
                                             View<apmf::iface::com::amazon::kepler::uitoolkit::view::IImage> image) {
   CardState* s = find(key);
-  if (!s || s->parked) return;
+  if (!s || s->parked ||
+      (s->imageUrl != url && !(s->posterOnBlur && s->fillUrl == url))) {
+    if (diagnosticCards_) ++metrics_.staleCallbacks;
+    emitMetrics();
+    return;
+  }
+  if (diagnosticCards_) ++metrics_.loadSuccesses;
   // The fill and the art may share a URL; either answer serves both.
   if (s->posterOnBlur && s->fillUrl == url && !s->backingShown) {
     s->backing->setImage(image);
     s->backingShown = true;
     s->backing->setVisibility(ViewVisibility::VISIBLE);
   }
-  // A late answer for an image the card no longer shows is dropped.
-  if (s->imageUrl != url) return;
-  s->image->setImage(image);
-  s->imageShown = true;
-  s->image->setVisibility(ViewVisibility::VISIBLE);
+  if (s->imageUrl == url) {
+    s->image->setImage(image);
+    s->imageShown = true;
+    s->image->setVisibility(ViewVisibility::VISIBLE);
+  }
+  emitMetrics();
 }
 
 void AstraCardArtViewManager::onImageFailed(IView* key,
                                             std::string const& url) {
   // The placeholder colour stays; there is never a broken-image glyph.
   APMF_LOG(AstraCardLogger, INFO) << "card art failed to load";
+  if (diagnosticCards_) ++metrics_.loadFailures;
+  emitMetrics();
 }
 
 void AstraCardArtViewManager::onMounted(IView* key) {
   CardState* s = find(key);
   if (!s || !s->parked) return;
   s->parked = false;
+  if (diagnosticCards_) ++metrics_.mounts;
   s->focusT = s->focused ? 1.0f : 0.0f;
   applyFocus(*s);
   parked_.erase(std::remove(parked_.begin(), parked_.end(), key),
@@ -620,6 +660,7 @@ void AstraCardArtViewManager::park(IView* key) {
   if (!s || s->parked) return;
   // Let go of the decoded image and anything running while off screen.
   s->parked = true;
+  if (diagnosticCards_) ++metrics_.unmounts;
   cancelImage(*s);
   cancelBacking(*s);
   s->imageShown = false;
@@ -654,8 +695,45 @@ void AstraCardArtViewManager::sweepParked() {
     if (it->second->animatorSubscription) {
       it->second->animatorSubscription->unsubscribe();
     }
+    if (diagnosticCards_) ++metrics_.evictions;
+    if (it->second->diagnosticsEnabled) --diagnosticCards_;
     cards_.erase(it);
   }
+  emitMetrics();
+}
+
+void AstraCardArtViewManager::emitMetrics() {
+  if (!diagnosticCards_ || !context_) return;
+  auto const now = std::chrono::steady_clock::now();
+  if (lastMetricsEmission_.time_since_epoch().count() != 0 &&
+      now - lastMetricsEmission_ < std::chrono::seconds(2)) return;
+  auto const emitter = context_->getEventEmitter();
+  if (!emitter) return;
+  Ptr<IView> target;
+  for (auto const& entry : cards_) {
+    if (!entry.second->parked && entry.second->diagnosticsEnabled) {
+      target = entry.second->root;
+      break;
+    }
+  }
+  if (!target) return;
+  lastMetricsEmission_ = now;
+  auto const active = cards_.size() - parked_.size();
+  auto const parked = parked_.size();
+  emitter->emitWithPayload(target, "onCardMetrics", Ptr<CardMetricsPayload>::Make(
+      [m = metrics_, active, parked](View<IJsObjectBuilder> b) {
+        b->setDouble("loadAttempts", static_cast<double>(m.loadAttempts));
+        b->setDouble("loadSuccesses", static_cast<double>(m.loadSuccesses));
+        b->setDouble("loadFailures", static_cast<double>(m.loadFailures));
+        b->setDouble("staleCallbacks", static_cast<double>(m.staleCallbacks));
+        b->setDouble("cancelAttempts", static_cast<double>(m.cancelAttempts));
+        b->setDouble("activeCards", static_cast<double>(active));
+        b->setDouble("parkedCards", static_cast<double>(parked));
+        b->setDouble("focusChanges", static_cast<double>(m.focusChanges));
+        b->setDouble("mounts", static_cast<double>(m.mounts));
+        b->setDouble("unmounts", static_cast<double>(m.unmounts));
+        b->setDouble("evictions", static_cast<double>(m.evictions));
+      }));
 }
 
 }  // namespace astrahome

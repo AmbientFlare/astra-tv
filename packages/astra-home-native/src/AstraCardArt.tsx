@@ -25,6 +25,11 @@ export interface AstraCardArtProps {
   fillUrl?: string;
   /** Darkens the art, for the sliver beside the selection. */
   dim?: boolean;
+  /** Enables rate-limited native card counters; off by default. */
+  diagnosticsEnabled?: boolean;
+  onCardMetrics?: React.ComponentProps<
+    typeof AstraCardArtNative
+  >['onCardMetrics'];
   style?: StyleProp<ViewStyle>;
 }
 

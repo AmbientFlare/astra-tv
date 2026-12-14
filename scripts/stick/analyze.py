@@ -23,6 +23,7 @@ FAILURES = ('session.failed', 'report.error', 'shaka.load.error', 'playback.erro
 KNOWN = ('app.start', 'app.background', 'app.foreground', 'home.fullyDrawn',
          'launch.splashHidden', 'decoder.release', 'decoder.ready', 'session.end',
          'playback.playing', 'playback.decision', 'handoff.navigate', 'handoff.released',
+         'handoff.start', 'card.summary', 'playback.waiting',
          'shaka.load.start', 'shaka.load.done', 'session.request', 'session.start',
          'request.summary', 'tailnet.start', 'tailnet.stop', 'tailnet.state',
          'hb', 'resources', 'app.memoryWarning', 'memory.trim') + FAILURES
@@ -98,6 +99,7 @@ def summary(path):
     last_pos = last_poll = None
     empty = 0
     playing = False
+    card_snapshot = None
     for row in records(path):
         if row is None:
             counts['malformed'] += 1
@@ -161,6 +163,7 @@ def summary(path):
             values['playing_heapMb' if playing else 'idle_heapMb'].add(details['heapMb'])
         if ev == 'app.start':
             marks.clear()
+            card_snapshot = None
             playing = False
             marks['app'] = ts
         elif ev == 'home.fullyDrawn':
@@ -172,6 +175,8 @@ def summary(path):
             finish('load','shaka_load_ms')
         elif ev == 'handoff.navigate':
             marks['handoff'] = ts
+        elif ev == 'handoff.start':
+            marks['handoff_start'] = ts
         elif ev in ('session.request','session.start'):
             marks.setdefault('start', ts)
             playing = False
@@ -181,10 +186,13 @@ def summary(path):
             if not playing:
                 finish('start','startup_to_playing_ms')
                 finish('handoff','handoff_to_playing_ms')
+                finish('handoff_start','handoff_start_to_playing_ms')
             playing = True
         elif ev in ('session.end','session.failed','app.background'):
             playing = False
             marks.pop('start', None)
+            if ev != 'session.end':
+                marks.clear()
         elif ev == 'playback.decision':
             mode = details.get('playMethod')
             if mode in ('DirectPlay', 'DirectStream', 'Transcode'):
@@ -206,6 +214,15 @@ def summary(path):
             for key in ('dropped','failedBatches'):
                 if numeric(details.get(key)):
                     counts[key+'_peak'] = max(counts[key+'_peak'],details[key])
+        elif ev == 'card.summary':
+            keys = ('loadAttempts', 'loadSuccesses', 'loadFailures', 'staleCallbacks',
+                    'cancelAttempts', 'activeCards', 'parkedCards', 'focusChanges',
+                    'mounts', 'unmounts', 'evictions')
+            snapshot = {key: details[key] for key in keys if numeric(details.get(key))}
+            if snapshot:
+                # These values are cumulative within one app process. Keep only
+                # the newest snapshot; app.start clears process-local counters.
+                card_snapshot = snapshot
     if empty:
         counts['trailing_empty_polls'] += empty
     stats = {k: v.report(k in SOURCES) for k,v in values.items() if v.count}
@@ -213,7 +230,10 @@ def summary(path):
     for k, threshold in [('Pss',8192), ('Private_Dirty',8192), ('Threads',2), ('externalMb',8)]:
         if stats.get(k,{}).get('last_minus_first',0) >= threshold:
             flags.append(k+' growth warrants matched teardown samples')
-    return {'counts':dict(counts),'metrics':stats,'review':flags}
+    result = {'counts':dict(counts),'metrics':stats,'review':flags}
+    if card_snapshot is not None:
+        result['card_summary'] = card_snapshot
+    return result
 
 
 def compare(a,b):
