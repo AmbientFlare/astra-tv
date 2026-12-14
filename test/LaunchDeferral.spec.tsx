@@ -1,5 +1,6 @@
 import * as React from 'react';
 import {act, render} from '@testing-library/react-native';
+import {startLaunchReads} from '../src/services/startup/launchReads';
 import {App} from '../src/App';
 import {
   AFTER_LAUNCH_DELAY_MS,
@@ -34,6 +35,8 @@ afterEach(() => {
 });
 
 it('starts Tailscale and crash capture at once but waits for Home to draw before telemetry', () => {
+  startLaunchReads();
+  expect(startTailnetIfEnabled).toHaveBeenCalledTimes(1);
   render(<App />);
   expect(startTailnetIfEnabled).toHaveBeenCalledTimes(1);
   expect(startCrashCapture).toHaveBeenCalledTimes(1);

@@ -947,6 +947,7 @@ export const RootNavigator = () => {
           reads.storedLocale,
           reads.preferences,
           reads.onboardingDone,
+          reads.routing,
         ]);
       const lastUsedProfile =
         savedPreferences.autoSignIn === 'mostRecent'

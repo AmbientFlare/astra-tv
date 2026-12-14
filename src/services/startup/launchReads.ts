@@ -1,3 +1,4 @@
+import {startTailnetIfEnabled} from '../tailnet';
 import {Locale, readStoredLocale} from '../../i18n';
 import {readOnboardingDone} from '../onboarding';
 import {
@@ -8,6 +9,8 @@ import {
 } from '../storage';
 
 export interface LaunchReads {
+  /** Load the switch and remembered subnet routes before selecting a server. */
+  routing: Promise<void>;
   profiles: Promise<ServerProfile[]>;
   storedLocale: Promise<Locale | null>;
   preferences: Promise<UserPreferences>;
@@ -18,6 +21,7 @@ export interface LaunchReads {
 let started: LaunchReads | null = null;
 
 const read = (): LaunchReads => ({
+  routing: startTailnetIfEnabled().catch(() => undefined),
   profiles: readServerProfiles(),
   storedLocale: readStoredLocale(),
   preferences: getUserPreferences(),
@@ -50,6 +54,7 @@ export const takeLaunchReads = (): LaunchReads => {
     return read();
   }
   return {
+    routing: reads.routing,
     profiles: reads.profiles.catch(() => readServerProfiles()),
     storedLocale: reads.storedLocale,
     preferences: reads.preferences.catch(() => getUserPreferences()),
