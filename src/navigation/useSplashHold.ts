@@ -76,7 +76,8 @@ export const useSplashHold = ({
   const landing = landed.current;
   // Re-renders at each cap so a screen that never gets ready still lets go.
   const [capReached, setCapReached] = useState(false);
-  const [freshHeld, setFreshHeld] = useState(false);
+  // How long the landing has been held once its timer fired.
+  const [heldFor, setHeldFor] = useState(0);
   const [timedOut, setTimedOut] = useState(false);
   const [shown, setShown] = useState(true);
   const [mounted, setMounted] = useState(true);
@@ -94,9 +95,7 @@ export const useSplashHold = ({
       msSinceLanded:
         landedAt.current === null
           ? null
-          : freshHeld
-          ? FRESH_SPLASH_MS
-          : Date.now() - landedAt.current,
+          : Math.max(heldFor, Date.now() - landedAt.current),
     });
 
   useEffect(() => {
@@ -139,11 +138,17 @@ export const useSplashHold = ({
         ),
       );
     }
-    if (landing === 'fresh' && landedAt.current !== null) {
+    const hold =
+      landing === 'fresh'
+        ? FRESH_SPLASH_MS
+        : landing === 'library'
+        ? SPLASH_CAP_MS
+        : null;
+    if (hold !== null && landedAt.current !== null) {
       timers.push(
         setTimeout(
-          () => setFreshHeld(true),
-          Math.max(0, landedAt.current + FRESH_SPLASH_MS - Date.now()),
+          () => setHeldFor(hold),
+          Math.max(0, landedAt.current + hold - Date.now()),
         ),
       );
     }

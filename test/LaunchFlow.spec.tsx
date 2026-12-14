@@ -13,6 +13,7 @@ import {
   serverCapabilityKey,
   updateServerCapabilities,
 } from '../src/services/serverCapabilities';
+import {getLibraries} from '../src/services/jellyfin';
 import {
   ServerProfile,
   updateUserPreferences,
@@ -65,6 +66,19 @@ jest.mock('../src/screens/HomeScreen', () => {
     HomeScreen: (props: any) => {
       mockHome.props = props;
       return MockReact.createElement(View, {testID: 'home-screen'});
+    },
+  };
+});
+
+// A startup library reports when its first page is on screen, when told to.
+const mockLibrary: {props: any} = {props: null};
+jest.mock('../src/screens/LibraryScreen', () => {
+  const MockReact = require('react');
+  const {View} = require('react-native');
+  return {
+    LibraryScreen: (props: any) => {
+      mockLibrary.props = props;
+      return MockReact.createElement(View, {testID: 'library-screen'});
     },
   };
 });
@@ -180,6 +194,8 @@ beforeEach(async () => {
   mockOnboarding.props = null;
   mockOnboarding.mounts = 0;
   mockHome.props = null;
+  mockLibrary.props = null;
+  jest.mocked(getLibraries).mockResolvedValue([]);
   backHandlers = [];
   setActiveLocale('en');
   jest.mocked(readStoredLocale).mockResolvedValue('en');
@@ -371,6 +387,30 @@ describe('launch', () => {
     expect(hideSystemSplash).toHaveBeenCalled();
   });
 
+  it('gives every Retry its own 15 s before offering Retry again', async () => {
+    jest.useFakeTimers();
+    jest.mocked(readStoredLocale).mockReturnValue(new Promise(() => undefined));
+    const screen = render(<RootNavigator />);
+    act(() => {
+      jest.advanceTimersByTime(BOOTSTRAP_CAP_MS);
+    });
+    expect(screen.getByTestId('navigation-load-failed')).toBeTruthy();
+
+    // The retried read hangs too.
+    act(() => {
+      fireEvent.press(screen.getByTestId('navigation-retry'));
+    });
+    expect(screen.queryByTestId('navigation-load-failed')).toBeNull();
+    act(() => {
+      jest.advanceTimersByTime(BOOTSTRAP_CAP_MS - 1);
+    });
+    expect(screen.queryByTestId('navigation-load-failed')).toBeNull();
+    act(() => {
+      jest.advanceTimersByTime(1);
+    });
+    expect(screen.getByTestId('navigation-load-failed')).toBeTruthy();
+  });
+
   it('holds Back for onboarding, and asks to exit from its first page', async () => {
     const screen = render(<RootNavigator />);
     await waitFor(() => expect(mockOnboarding.props?.flow).toBe('fresh'));
@@ -389,6 +429,52 @@ describe('launch', () => {
     expect(screen.getByTestId('exit-confirmation')).toBeTruthy();
     // Keys belong to the prompt while it is up.
     expect(mockOnboarding.props.paused).toBe(true);
+  });
+});
+
+describe('startup screen', () => {
+  const FILMS = {id: 'films', name: 'Films', type: 'movies'};
+
+  it('keeps the splash up through the startup library until its first page is drawn', async () => {
+    await seed({profiles: [profile('den', 3)], onboarded: true});
+    await updateUserPreferences({startupScreen: 'films'});
+    let release!: (libraries: (typeof FILMS)[]) => void;
+    jest.mocked(getLibraries).mockReturnValue(
+      new Promise((resolve) => {
+        release = resolve;
+      }) as never,
+    );
+    const screen = render(<RootNavigator />);
+    await waitFor(() =>
+      expect(screen.getByTestId('navigation-startup-library')).toBeTruthy(),
+    );
+    await pass(300);
+    expect(splash(screen)?.props.shown).toBe(true);
+
+    await act(async () => release([FILMS]));
+    await waitFor(() =>
+      expect(screen.getByTestId('library-screen')).toBeTruthy(),
+    );
+    expect(mockLibrary.props.libraryId).toBe('films');
+    // The route has switched; the page has not drawn yet.
+    expect(splash(screen)?.props.shown).toBe(true);
+
+    act(() => mockLibrary.props.onReady());
+    expect(splash(screen)?.props.shown).toBe(false);
+  });
+
+  it('falls back to Home when the startup library is gone, and holds for Home', async () => {
+    await seed({profiles: [profile('den', 3)], onboarded: true});
+    await updateUserPreferences({startupScreen: 'removed'});
+    jest.mocked(getLibraries).mockResolvedValue([FILMS] as never);
+    const screen = render(<RootNavigator />);
+    await waitFor(() => expect(screen.getByTestId('home-screen')).toBeTruthy());
+    await waitFor(() => expect(mockHome.props.librariesReady).toBe(true));
+    await pass(300);
+    expect(splash(screen)?.props.shown).toBe(true);
+
+    act(() => mockHome.props.onReady({heroReady: 'none', rowsReady: true}));
+    expect(splash(screen)?.props.shown).toBe(false);
   });
 });
 
@@ -442,7 +528,9 @@ describe('launch rules', () => {
     loading: false as boolean,
     bootstrapFailed: false,
     setupFlow: null,
+    startupPending: false,
     homeShows: true,
+    libraryShows: false,
     capabilitiesKnown: true,
   };
 
@@ -452,6 +540,12 @@ describe('launch rules', () => {
       'pending',
     );
     expect(launchLanding({...landing, homeShows: false})).toBe('other');
+    expect(
+      launchLanding({...landing, homeShows: false, startupPending: true}),
+    ).toBe('pending');
+    expect(
+      launchLanding({...landing, homeShows: false, libraryShows: true}),
+    ).toBe('library');
     expect(launchLanding({...landing, loading: true})).toBe('pending');
     expect(
       launchLanding({...landing, loading: true, bootstrapFailed: true}),

@@ -54,8 +54,15 @@ export interface LandingInput {
   loading: boolean;
   bootstrapFailed: boolean;
   setupFlow: SetupFlow | null;
+  /**
+   * A startup library is still being resolved (behind a spinner); it ends on
+   * the library or, when that library is gone, on Home.
+   */
+  startupPending: boolean;
   /** Home itself would show now: signed in, at the home route, no questions. */
   homeShows: boolean;
+  /** The startup library has opened. */
+  libraryShows: boolean;
   capabilitiesKnown: boolean;
 }
 
@@ -67,7 +74,9 @@ export const launchLanding = ({
   loading,
   bootstrapFailed,
   setupFlow,
+  startupPending,
   homeShows,
+  libraryShows,
   capabilitiesKnown,
 }: LandingInput): SplashHoldInput['landing'] => {
   if (loading) {
@@ -76,10 +85,13 @@ export const launchLanding = ({
   if (setupFlow) {
     return setupFlow.flow === 'fresh' ? 'fresh' : 'other';
   }
+  if (startupPending) {
+    return 'pending';
+  }
   if (homeShows) {
     return capabilitiesKnown ? 'home' : 'pending';
   }
-  return 'other';
+  return libraryShows ? 'library' : 'other';
 };
 
 /**

@@ -50,5 +50,10 @@ export interface LibraryScreenProps {
    * the key, and then nothing starts.
    */
   onTransportKey?: () => boolean;
+  /**
+   * Once per mount, when the first page has been committed to the screen (or
+   * failed to load): the launch splash waits for it on a startup library.
+   */
+  onReady?: () => void;
   serverProfile: ServerProfile;
 }

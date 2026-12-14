@@ -37,6 +37,7 @@ const waiting: SplashHoldInput = {
   menuReady: false,
   heroReady: 'pending',
   rowsReady: false,
+  libraryReady: false,
   homeMountedAt: null,
 };
 
@@ -188,4 +189,29 @@ it('is unmounted as soon as the native fade reports it ended', () => {
   rerender({...waiting, landing: 'other'});
   act(() => result.current.onHidden());
   expect(result.current.mounted).toBe(false);
+});
+
+it('holds a startup library until it reports it has drawn', () => {
+  const {rerender, result} = hold(waiting);
+  rerender({...waiting, landing: 'library'});
+  act(() => {
+    jest.advanceTimersByTime(SPLASH_CAP_MS - 1);
+  });
+  expect(result.current.shown).toBe(true);
+  rerender({...waiting, landing: 'library', libraryReady: true});
+  expect(result.current.shown).toBe(false);
+  expect(getTraces().map(({label}) => label)).toContain('launch.splashHidden');
+});
+
+it('lets a startup library go 3 s after it lands when it never reports', () => {
+  const {rerender, result} = hold(waiting);
+  rerender({...waiting, landing: 'library'});
+  act(() => {
+    jest.advanceTimersByTime(SPLASH_CAP_MS - 1);
+  });
+  expect(result.current.shown).toBe(true);
+  act(() => {
+    jest.advanceTimersByTime(1);
+  });
+  expect(result.current.shown).toBe(false);
 });

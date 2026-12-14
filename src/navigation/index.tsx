@@ -104,6 +104,7 @@ import {buildRailItems, hasVisibleMusic} from './railItems';
 import {railIdForRoute, routeForRailItem} from './shellFocus';
 import {useShellServerData} from './useShellData';
 import {useSplashHold} from './useSplashHold';
+import {BOOTSTRAP_CAP_MS} from './splashGate';
 import {LaunchSplash} from './LaunchSplash';
 import {
   byLastUsed,
@@ -962,15 +963,26 @@ export const RootNavigator = () => {
     };
 
     setBootstrapFailed(false);
-    bootstrap().catch((error) => {
-      console.warn('[Astra] Unable to read saved settings at launch:', error);
+    // Every attempt, Retry included, gets its own cap: reads that hang end
+    // in Retry too. A late answer still opens the app.
+    const cap = setTimeout(() => {
+      console.warn('[Astra] Saved settings did not load in time at launch.');
       if (mounted) {
         setBootstrapFailed(true);
       }
-    });
+    }, BOOTSTRAP_CAP_MS);
+    bootstrap()
+      .catch((error) => {
+        console.warn('[Astra] Unable to read saved settings at launch:', error);
+        if (mounted) {
+          setBootstrapFailed(true);
+        }
+      })
+      .finally(() => clearTimeout(cap));
 
     return () => {
       mounted = false;
+      clearTimeout(cap);
     };
   }, [bootstrapAttempt, resetStack]);
 
@@ -1010,11 +1022,14 @@ export const RootNavigator = () => {
     loading: route === 'loading',
     bootstrapFailed,
     setupFlow,
+    // Questions owed at Home come before the startup library.
+    startupPending: !!startupLibrary && homeQuestions === null,
     homeShows:
       !!serverProfile &&
       current.route === 'home' &&
       !startupLibrary &&
       homeQuestions === null,
+    libraryShows: current.route === 'library',
     capabilitiesKnown: capabilities !== null,
   });
   const [homeParts, setHomeParts] = useState<HomeReadyParts | null>(null);
@@ -1034,20 +1049,17 @@ export const RootNavigator = () => {
       ),
     [],
   );
+  const [libraryReady, setLibraryReady] = useState(false);
+  const reportLibraryReady = useCallback(() => setLibraryReady(true), []);
   const splash = useSplashHold({
     landing: landingNow,
     menuReady: librariesReady,
     heroReady: homeParts?.heroReady ?? 'pending',
     rowsReady: homeParts?.rowsReady ?? false,
+    libraryReady,
     homeMountedAt,
   });
   splashUp.current = splash.shown;
-  // A launch that hangs gets the same Retry as one that failed.
-  useEffect(() => {
-    if (splash.timedOut && route === 'loading') {
-      setBootstrapFailed(true);
-    }
-  }, [route, splash.timedOut]);
   // No caption until the launch knows whether this is a fresh install.
   const launchSplash = splash.mounted ? (
     <LaunchSplash
@@ -1314,6 +1326,8 @@ export const RootNavigator = () => {
         menuVisible={libraryMenuVisible}
         onMenuVisibleChange={setLibraryMenuVisible}
         // While music is loaded the transport keys belong to it.
+        // Read by the launch splash when this is the startup library.
+        onReady={reportLibraryReady}
         onTransportKey={() => {
           if (!audioPlayback.getStatus().track) {
             return false;

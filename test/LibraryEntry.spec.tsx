@@ -226,3 +226,42 @@ describe('a cross-library view', () => {
     expect(screen.getByText('Filter 1')).toBeTruthy();
   });
 });
+
+describe('the launch splash signal', () => {
+  beforeEach(() => resetLibrarySessions());
+
+  it('reports once, after the first page has loaded', async () => {
+    let release!: (page: {items: never[]; totalRecordCount: number}) => void;
+    jest.mocked(getItemsPage).mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    const onReady = jest.fn();
+    const screen = render(
+      <LibraryScreen
+        libraryId="L1"
+        libraryName="Movies"
+        menuVisible={false}
+        onMenuVisibleChange={() => undefined}
+        onReady={onReady}
+        serverProfile={profile}
+      />,
+    );
+    await waitFor(() => expect(getItemsPage).toHaveBeenCalled());
+    expect(onReady).not.toHaveBeenCalled();
+    release({items: [], totalRecordCount: 0});
+    await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
+    screen.rerender(
+      <LibraryScreen
+        libraryId="L1"
+        libraryName="Movies"
+        menuVisible={false}
+        onMenuVisibleChange={() => undefined}
+        onReady={onReady}
+        serverProfile={profile}
+      />,
+    );
+    expect(onReady).toHaveBeenCalledTimes(1);
+  });
+});
