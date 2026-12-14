@@ -183,6 +183,25 @@ describe('SyncPlayManager', () => {
   });
   afterEach(() => jest.useRealTimers());
 
+  it('ignores invalid timestamps and never carries an offset to another server', async () => {
+    const h = harness();
+    h.api.utcTime.mockResolvedValueOnce({received: NaN, sent: NaN});
+    await h.manager.join('g1');
+    expect(h.manager.getSnapshot().clockOffsetMs).toBe(OFFSET_MS);
+    h.manager.setServer({serverUrl: 'https://other.example', accessToken: 'test'});
+    expect(h.manager.getSnapshot().clockOffsetMs).toBeNull();
+  });
+
+  it('drops a pending join and its samples if the account changes', async () => {
+    const h = harness();
+    const joining = h.manager.join('g1');
+    h.manager.setServer({serverUrl: 'https://other.example', accessToken: 'test'});
+    await joining;
+    expect(h.api.join).not.toHaveBeenCalled();
+    expect(h.api.ping).not.toHaveBeenCalled();
+    expect(h.manager.getSnapshot().clockOffsetMs).toBeNull();
+  });
+
   it('measures the server clock before joining and keeps the fastest sample', async () => {
     const h = harness();
     let call = 0;
@@ -508,6 +527,28 @@ describe('SyncPlay rejoin after a restart', () => {
     await flush();
     expect(h.api.join).toHaveBeenCalledWith('g1');
     expect(h.manager.getSnapshot().lastEvent).toBe('Rejoining Movie night');
+  });
+
+  it('retries a failed rejoin when the transport opens again', async () => {
+    const h = harness({store: saved()});
+    h.api.list.mockResolvedValue([group] as never);
+    h.api.join.mockRejectedValueOnce(new Error('offline'));
+    await flush();
+    h.setSocketStatus('waiting');
+    h.setSocketStatus('open');
+    await flush();
+    expect(h.api.join).toHaveBeenCalledTimes(2);
+  });
+
+  it('resamples the clock once when an active group reconnects', async () => {
+    const h = harness();
+    h.groupUpdate('GroupJoined', group);
+    h.setSocketStatus('waiting');
+    h.setSocketStatus('open');
+    h.setSocketStatus('open');
+    await flush();
+    expect(h.api.ping).toHaveBeenCalledTimes(1);
+    expect(h.api.join).not.toHaveBeenCalled();
   });
 
   it('forgets a group that has ended', async () => {
