@@ -1,8 +1,15 @@
 # Implementation Status
 
-Last updated: 2026-12-13
+Last updated: 2026-12-14
 
 See the [Astra 2.0 architecture issue register](ASTRA_2_ARCHITECTURE.md) for merges #101–113, verified fixes, partial recovery and pending hardware checks. Historical checkpoint results below refer to their original revisions.
+
+## Fire TV engineering validation
+
+The [hardware checkpoint](ASTRA_2_ARCHITECTURE.md#fire-tv-checkpoint-2026-12-14)
+covers the first physical observations and PRs #116–120. Build 2026121415
+passed 2,520 tests in 252 suites, TypeScript, ESLint, native ARMv7 compilation
+and Release package checks. Hardware results below are revision-specific.
 
 ## Card artwork edges
 
