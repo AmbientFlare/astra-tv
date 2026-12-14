@@ -1,37 +1,12 @@
-/**
- * Which libraries get their own "Latest in ..." row on the home screen.
- *
- * Pure so the classification can be tested without rendering or a server.
- */
-import {JellyfinLibrary} from '../../services/jellyfin';
+/** Which visible libraries get their own "Latest in ..." Home row. */
+import type {JellyfinLibrary} from '../../services/jellyfin';
 import {t} from '../../i18n';
 
-/**
- * Collection types the fixed home rows already cover. A library of one of
- * these types would only repeat Latest Movies, Latest Shows or the music
- * screens, so it does not get a row of its own. Live TV has its own channel
- * screen and nothing sensible to show as "latest".
- */
-const COVERED_COLLECTION_TYPES = [
-  'livetv',
-  'movies',
-  'tvshows',
-  'music',
-  'playlists',
-];
+/** These have dedicated routes and do not have a useful latest-item view. */
+const EXCLUDED_COLLECTION_TYPES = ['livetv', 'playlists'];
 
-export const isCoveredByBuiltInRows = (library: JellyfinLibrary) =>
-  COVERED_COLLECTION_TYPES.includes(library.type?.toLowerCase() ?? '');
-
-/**
- * How many generated rows the home screen will render.
- *
- * Every row is a horizontal list that loads and lays out on startup, and this
- * runs on modest TV hardware. A server free to expose any number of views
- * could otherwise turn the home screen into dozens of them. The libraries
- * past the cap are still one press away on the Libraries navigation.
- */
-export const MAX_EXTRA_LIBRARY_ROWS = 4;
+export const isExcludedFromLibraryRows = (library: JellyfinLibrary) =>
+  EXCLUDED_COLLECTION_TYPES.includes(library.type?.toLowerCase() ?? '');
 
 export interface ExtraLibraryRow {
   /** React key and the library id the row loads from. */
@@ -40,16 +15,31 @@ export interface ExtraLibraryRow {
 }
 
 /**
- * One row per library the fixed rows do not already cover, in the order the
- * server returned them, capped at MAX_EXTRA_LIBRARY_ROWS.
+ * A checked Home library gets a named row, including movie and show
+ * libraries. Hidden libraries are filtered by the caller before this runs.
+ * Keep the server's order and collapse duplicate library records by id.
  */
 export const selectExtraLibraryRows = (
   libraries: JellyfinLibrary[],
-): ExtraLibraryRow[] =>
-  libraries
-    .filter((library) => !isCoveredByBuiltInRows(library))
-    .slice(0, MAX_EXTRA_LIBRARY_ROWS)
-    .map((library) => ({
-      libraryId: library.id,
-      title: t('home.latestIn', {name: library.name}),
-    }));
+  musicEnabled = true,
+): ExtraLibraryRow[] => {
+  const seen = new Set<string>();
+  return libraries.flatMap((library) => {
+    const type = library.type?.toLowerCase() ?? '';
+    if (
+      !library.id ||
+      seen.has(library.id) ||
+      isExcludedFromLibraryRows(library) ||
+      (!musicEnabled && type === 'music')
+    ) {
+      return [];
+    }
+    seen.add(library.id);
+    return [
+      {
+        libraryId: library.id,
+        title: t('home.latestIn', {name: library.name}),
+      },
+    ];
+  });
+};

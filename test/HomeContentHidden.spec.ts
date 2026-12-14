@@ -1,4 +1,4 @@
-import {renderHook, waitFor} from '@testing-library/react-native';
+import {act, renderHook, waitFor} from '@testing-library/react-native';
 import {useHomeContent} from '../src/screens/HomeScreen/useHomeContent';
 import {
   getItems,
@@ -11,6 +11,7 @@ import {
 import type {HomeRowSetting, ServerProfile} from '../src/services/storage';
 
 jest.mock('../src/services/jellyfin', () => ({
+  ...jest.requireActual('../src/services/jellyfin'),
   getItems: jest.fn(async () => []),
   getItemDetails: jest.fn(),
   getLatestItems: jest.fn(async () => []),
@@ -42,6 +43,7 @@ const settings: HomeRowSetting[] = [
   {id: 'favorites', visible: true},
   {id: 'lib:L4', visible: true},
 ];
+const noHomeRows: HomeRowSetting[] = [];
 
 const lastArg = (calls: unknown[][]) => calls.map((call) => call.at(-1));
 
@@ -67,7 +69,9 @@ it('asks each visible library when one is hidden and builds no hidden rows', asy
     'L1',
     'L3',
   ]);
-  expect(getLatestItemsInLibrary).not.toHaveBeenCalled();
+  expect(
+    jest.mocked(getLatestItemsInLibrary).mock.calls.map((call) => call[3]),
+  ).toEqual(['L1', 'L3']);
   expect(result.current.rows.map(({id}) => id)).not.toContain('lib:L4');
   expect(
     result.current.rows.find(({id}) => id === 'latestMovies')?.items,
@@ -83,7 +87,128 @@ it('makes one request per row with no parent when nothing is hidden', async () =
   expect(lastArg(jest.mocked(getResumeItems).mock.calls)).toEqual([undefined]);
   expect(lastArg(jest.mocked(getLatestItems).mock.calls)).toEqual([undefined]);
   expect(jest.mocked(getItems).mock.calls.map((call) => call[2])).toEqual(['']);
-  expect(jest.mocked(getLatestItemsInLibrary).mock.calls[0][3]).toBe('L4');
+  expect(
+    jest.mocked(getLatestItemsInLibrary).mock.calls.map((call) => call[3]),
+  ).toEqual(['L1', 'L2', 'L3', 'L4']);
+});
+
+it('honors the server-specific Home library selection for individual rows', async () => {
+  const {result} = renderHook(() =>
+    useHomeContent(profile, settings, libraries, false, 'en', [], true, [
+      'L2',
+      'L4',
+    ]),
+  );
+  await waitFor(() => expect(result.current.isLoading).toBe(false));
+  await waitFor(() => expect(getLatestItemsInLibrary).toHaveBeenCalledTimes(2));
+
+  expect(
+    jest.mocked(getLatestItemsInLibrary).mock.calls.map((call) => call[3]),
+  ).toEqual(['L1', 'L3']);
+  expect(result.current.rows.map(({id}) => id)).not.toContain('lib:L2');
+  expect(result.current.rows.map(({id}) => id)).not.toContain('lib:L4');
+});
+
+it('builds named rows for selected movie, show and collection libraries, skips empty results and dedupes items', async () => {
+  const rowLibraries = [
+    ...libraries.slice(0, 3),
+    {id: 'L4', name: 'Collections', type: 'boxsets'},
+  ];
+  jest
+    .mocked(getLatestItemsInLibrary)
+    .mockImplementation(async (_u, _t, _user, id) =>
+      id === 'L1'
+        ? [
+            {id: 'same', name: 'Film', type: 'Movie'},
+            {id: 'same', name: 'Film duplicate', type: 'Movie'},
+          ]
+        : id === 'L3'
+        ? [{id: 'show', name: 'Episode', type: 'Episode'}]
+        : id === 'L4'
+        ? [{id: 'set', name: 'Collection', type: 'BoxSet'}]
+        : [],
+    );
+  const {result} = renderHook(() =>
+    useHomeContent(
+      profile,
+      noHomeRows,
+      rowLibraries,
+      false,
+      'en',
+      [],
+      true,
+      [],
+      true,
+    ),
+  );
+  await waitFor(() => expect(result.current.isLoading).toBe(false));
+  await waitFor(() =>
+    expect(result.current.rows.map(({id}) => id)).toContain('lib:L3'),
+  );
+
+  expect(result.current.rows.map(({id}) => id)).toEqual([
+    'lib:L1',
+    'lib:L3',
+    'lib:L4',
+  ]);
+  expect(result.current.rows.find(({id}) => id === 'lib:L1')?.items).toEqual([
+    {id: 'same', name: 'Film', type: 'Movie'},
+  ]);
+  expect(result.current.rows.find(({id}) => id === 'lib:L3')?.title).toBe(
+    'Latest in Shows',
+  );
+});
+
+it('bounds library row requests and does not keep Home loading for them', async () => {
+  const manyLibraries = Array.from({length: 7}, (_, index) => ({
+    id: `L${index}`,
+    name: `Films ${index}`,
+    type: 'movies',
+  }));
+  const pending: Array<() => void> = [];
+  let inFlight = 0;
+  let peak = 0;
+  jest.mocked(getLatestItemsInLibrary).mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        inFlight += 1;
+        peak = Math.max(peak, inFlight);
+        pending.push(() => {
+          inFlight -= 1;
+          resolve([
+            {id: `item-${pending.length}`, name: 'Film', type: 'Movie'},
+          ]);
+        });
+      }),
+  );
+
+  const {result} = renderHook(() =>
+    useHomeContent(
+      profile,
+      noHomeRows,
+      manyLibraries,
+      false,
+      'en',
+      [],
+      true,
+      [],
+      true,
+    ),
+  );
+  await waitFor(() => expect(getLatestItemsInLibrary).toHaveBeenCalledTimes(4));
+  await waitFor(() => expect(result.current.isLoading).toBe(false));
+  expect(peak).toBe(4);
+
+  await act(async () => {
+    pending.splice(0, 4).forEach((resolve) => resolve());
+  });
+  await waitFor(() => expect(getLatestItemsInLibrary).toHaveBeenCalledTimes(7));
+  await act(async () => {
+    pending.splice(0).forEach((resolve) => resolve());
+  });
+  await waitFor(() =>
+    expect(result.current.rows.map(({id}) => id)).toHaveLength(7),
+  );
 });
 
 it('asks nothing without a parent when the library list failed and one is hidden', async () => {
@@ -155,5 +280,29 @@ describe('the Latest Music row', () => {
     );
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(albumCalls()).toHaveLength(0);
+  });
+
+  it('does not load aggregate or per-library music rows when music is disabled', async () => {
+    const {result} = renderHook(() =>
+      useHomeContent(
+        profile,
+        musicSettings,
+        withMusic,
+        false,
+        'en',
+        [],
+        true,
+        [],
+        false,
+      ),
+    );
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(albumCalls()).toHaveLength(0);
+    expect(
+      jest.mocked(getLatestItemsInLibrary).mock.calls.map((call) => call[3]),
+    ).not.toContain('M');
+    expect(result.current.rows.map(({id}) => id)).not.toContain('latestMusic');
+    expect(result.current.rows.map(({id}) => id)).not.toContain('lib:M');
   });
 });
