@@ -176,7 +176,9 @@ export class SyncPlayManager {
   private unsubscribeSocket: (() => void) | null = null;
   private target: SyncPlayTarget | null = null;
   private pendingRejoin: SavedMembership | null = null;
-  private rejoining = false;
+  private rejoining: SavedMembership | null = null;
+  // A clock sample, join or leave can outlive the server it belongs to.
+  private epoch = 0;
   private lastPlayPauseMs = -Infinity;
 
   constructor(
@@ -192,7 +194,7 @@ export class SyncPlayManager {
 
   /** Points SyncPlay at the signed-in server; null on sign-out. */
   setServer(target: SyncPlayTarget | null): void {
-    this.reset();
+    this.reset(true);
     this.unsubscribeSocket?.();
     this.unsubscribeSocket = null;
     this.target = target;
@@ -205,10 +207,17 @@ export class SyncPlayManager {
         this.handleMessage(message),
       );
       // The server answers a join on the socket, so a rejoin waits for it.
+      let wasOpen = this.socket.getSnapshot?.().status === 'open';
       const offState = this.socket.onStateChange?.((snapshot) => {
-        if (snapshot.status === 'open') {
-          void this.tryRejoin();
+        const opened = snapshot.status === 'open';
+        if (opened && !wasOpen) {
+          if (this.snapshot.group) {
+            this.syncClock().catch(() => undefined);
+          } else {
+            this.tryRejoin().catch(() => undefined);
+          }
         }
+        wasOpen = opened;
       });
       this.unsubscribeSocket = () => {
         offMessage();
@@ -250,29 +259,29 @@ export class SyncPlayManager {
     if (
       !saved ||
       !api ||
-      this.rejoining ||
+      this.rejoining === saved ||
       this.snapshot.group ||
       (this.socket.getSnapshot && this.socket.getSnapshot().status !== 'open')
     ) {
       return;
     }
-    this.rejoining = true;
+    this.rejoining = saved;
     try {
       const groups = await api.list();
       if (this.api !== api || this.pendingRejoin !== saved) {
         return;
       }
-      this.pendingRejoin = null;
       if (!groups.some((group) => group.GroupId === saved.groupId)) {
         this.forgetMembership();
         return;
       }
       this.update({lastEvent: `Rejoining ${saved.groupName}`});
       await this.join(saved.groupId);
+      if (this.pendingRejoin === saved) this.pendingRejoin = null;
     } catch {
       // Left pending: the next time the socket opens tries again.
     } finally {
-      this.rejoining = false;
+      if (this.rejoining === saved) this.rejoining = null;
     }
   }
 
@@ -326,19 +335,25 @@ export class SyncPlayManager {
 
   /** Starts a group with this device in it; nothing plays until asked. */
   async create(groupName: string): Promise<void> {
+    const epoch = this.epoch;
+    const api = this.requireApi();
     await this.syncClock();
-    await this.requireApi().create(groupName);
+    if (epoch !== this.epoch) return;
+    await api.create(groupName);
     countUsage('syncplay.create');
   }
 
   async join(groupId: string): Promise<void> {
+    const epoch = this.epoch;
+    const api = this.requireApi();
     await this.syncClock();
-    // The server answers on the socket: GroupJoined, then the play queue.
-    await this.requireApi().join(groupId);
+    if (epoch !== this.epoch) return;
+    await api.join(groupId);
     countUsage('syncplay.join');
   }
 
   async leave(): Promise<void> {
+    const epoch = ++this.epoch;
     this.forgetMembership();
     if (!this.api) {
       return;
@@ -346,7 +361,7 @@ export class SyncPlayManager {
     try {
       await this.api.leave();
     } finally {
-      this.reset();
+      if (epoch === this.epoch) this.reset();
     }
   }
 
@@ -560,15 +575,19 @@ export class SyncPlayManager {
    * the one with the shortest network time, which is the least skewed.
    */
   private async syncClock(): Promise<void> {
+    const epoch = this.epoch;
     const api = this.requireApi();
     let best: {offset: number; rtt: number} | null = null;
     for (let sample = 0; sample < TIME_SYNC_SAMPLES; sample += 1) {
+      if (epoch !== this.epoch) return;
       try {
         const sentAt = this.now();
         const {received, sent} = await api.utcTime();
         const receivedAt = this.now();
         const rtt = receivedAt - sentAt - (sent - received);
         const offset = (received - sentAt + (sent - receivedAt)) / 2;
+        // An invalid server timestamp otherwise poisons every later sample.
+        if (!Number.isFinite(offset) || !Number.isFinite(rtt) || rtt < 0) continue;
         if (!best || rtt < best.rtt) {
           best = {offset, rtt: Math.max(0, rtt)};
         }
@@ -576,6 +595,7 @@ export class SyncPlayManager {
         // One lost sample is fine; the rest still give an estimate.
       }
     }
+    if (epoch !== this.epoch) return;
     if (!best) {
       this.fail(t('syncPlay.clockFailed'));
       return;
@@ -837,7 +857,8 @@ export class SyncPlayManager {
     this.update({lastError: message});
   }
 
-  private reset(): void {
+  private reset(changedServer = false): void {
+    this.epoch++;
     for (const timer of [this.commandTimer, this.bufferingTimer]) {
       if (timer !== null) {
         this.timers.clearTimeout(timer);
@@ -860,7 +881,9 @@ export class SyncPlayManager {
     this.applyingCommand = false;
     this.reportedBuffering = false;
     const {clockOffsetMs, pingMs} = this.snapshot;
-    this.snapshot = {...emptySnapshot(), clockOffsetMs, pingMs};
+    this.snapshot = changedServer
+      ? emptySnapshot()
+      : {...emptySnapshot(), clockOffsetMs, pingMs};
     this.emit();
   }
 
