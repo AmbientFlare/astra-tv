@@ -57,6 +57,22 @@ describe('optionsModel panels', () => {
     expect(rows[0].label).toContain('8.0 Mbps');
     expect(rows.find((r) => r.label === '8 Mbps')?.selected).toBe(false);
   });
+  it('identifies the source independently of the requested transcode cap', () => {
+    const streamInfoLine = '1920x1080  •  2.4 Mbps  •  Transcode';
+    const state = withState(pausedEpisode, {
+      selectedBitrate: 2000000,
+      streamInfoLine,
+    });
+    const m = optionsModel(state, 'bitrate');
+    expect(m.streamInfoLine).toBe(`${t('detail.source')} · ${streamInfoLine}`);
+    expect(
+      m.columns[0].rows.filter((r) => r.selected).map((r) => r.label),
+    ).toEqual(['2 Mbps']);
+    expect(
+      optionsModel(withState(state, {streamInfoLine: ''}), 'bitrate')
+        .streamInfoLine,
+    ).toBe('');
+  });
   it('track picks stay open; sleep rows close; diagnostics rows stay open', () => {
     const m = optionsModel(pausedEpisode, 'all');
     const closes = (id: string) =>
