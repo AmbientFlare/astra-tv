@@ -51,7 +51,19 @@ export const getTailnetEnabled = async (): Promise<boolean> => {
   }
 };
 
-const startNative = (): boolean => {
+let restartTimer: ReturnType<typeof setTimeout> | null = null;
+let lookupTimer: ReturnType<typeof setInterval> | null = null;
+let switchRevision = 0;
+
+const cancelPendingStart = () => {
+  if (restartTimer !== null) clearTimeout(restartTimer);
+  if (lookupTimer !== null) clearInterval(lookupTimer);
+  restartTimer = null;
+  lookupTimer = null;
+};
+
+const startNative = () => {
+  if (restartTimer !== null) return;
   answered.clear();
   const result = native.start({
     stateDir: STATE_DIR,
@@ -61,16 +73,20 @@ const startNative = (): boolean => {
   });
   if (result === -3) {
     // The last run is still shutting down: try again once it has.
-    setTimeout(startNative, 1000);
+    restartTimer = setTimeout(() => {
+      restartTimer = null;
+      if (enabled) ensureStarted();
+    }, 1000);
   }
-  return result === 0 || result === -2 || result === -3;
 };
 
 /** Turns Tailscale on or off and remembers the choice for the next launch. */
 export const setTailnetEnabled = async (value: boolean): Promise<void> => {
+  switchRevision++;
   if (value) {
     startNative();
   } else {
+    cancelPendingStart();
     native.stop();
   }
   setEnabledInMemory(value);
@@ -86,14 +102,17 @@ export const setTailnetEnabled = async (value: boolean): Promise<void> => {
  * the tailnet is used, so viewers who never use one never join.
  */
 export const startTailnetIfEnabled = async (): Promise<void> => {
+  const revision = switchRevision;
   const available = tailnetAvailable();
   // Read together rather than one after another: this runs at launch.
   const [, switchedOn] = await Promise.all([
     loadTailnetRoutes(),
     available ? getTailnetEnabled() : false,
   ]);
+  if (revision !== switchRevision) return;
   const value = available && switchedOn;
   if (!value) {
+    cancelPendingStart();
     native.stop();
   }
   setEnabledInMemory(value);
@@ -199,25 +218,22 @@ const isPrivateIp = (ip: string) => {
   );
 };
 
-let waitingForTunnel = false;
-
 /**
  * Start the tunnel to answer route lookups, then tell listeners once it is up,
  * so screens built with a direct address can switch over.
  */
 const startForLookup = () => {
   ensureStarted();
-  if (waitingForTunnel) {
+  if (lookupTimer !== null) {
     return;
   }
-  waitingForTunnel = true;
   let tries = 0;
-  const poll = setInterval(() => {
+  lookupTimer = setInterval(() => {
     tries += 1;
     const state = native.status()?.state ?? 0;
     if (state === 2 || state === -1 || state === 3 || tries > 60) {
-      clearInterval(poll);
-      waitingForTunnel = false;
+      if (lookupTimer !== null) clearInterval(lookupTimer);
+      lookupTimer = null;
       if (state === 2) {
         rememberJoined();
         listeners.forEach((listener) => listener());
@@ -390,6 +406,7 @@ export const tailnetNeedsSignIn = (url: string): boolean => {
  * Tailscale stays on, it starts again so a new sign-in code shows.
  */
 export const signOutTailnet = async (): Promise<boolean> => {
+  cancelPendingStart();
   const ok = native.signOut(STATE_DIR) === 0;
   routedHosts.clear();
   answered.clear();

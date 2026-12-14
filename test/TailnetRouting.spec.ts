@@ -7,6 +7,7 @@ const mockSignOut = jest.fn((_dir: string) => {
   mockTunnel.state = 0;
   return 0;
 });
+const mockStart = jest.fn(() => 0);
 const mockTunnel = {state: 0};
 jest.mock('@astra/tailnet', () => ({
   hasRoute: (ip: string) => mockHasRoute(ip),
@@ -14,8 +15,9 @@ jest.mock('@astra/tailnet', () => ({
   setTarget: (target: string) => mockSetTarget(target),
   signOut: (dir: string) => mockSignOut(dir),
   start: () => {
-    mockTunnel.state = 2;
-    return 0;
+    const result = mockStart();
+    if (result === 0) mockTunnel.state = 2;
+    return result;
   },
   status: () => ({state: mockTunnel.state}),
   stop: () => {
@@ -217,4 +219,36 @@ it('reads the switch and the learned routes together at launch', async () => {
     'astra.tailnet.routedHosts',
   ]);
   await started;
+});
+
+it('coalesces shutdown retries and cancels them when disabled', async () => {
+  jest.useFakeTimers();
+  try {
+    await setTailnetEnabled(false);
+    mockStart.mockClear().mockReturnValueOnce(-3);
+    await setTailnetEnabled(true);
+    routeServerUrl(SERVER);
+    routeServerUrl(SERVER);
+    expect(mockStart).toHaveBeenCalledTimes(1);
+    jest.advanceTimersByTime(1000);
+    expect(mockStart).toHaveBeenCalledTimes(2);
+    expect(mockTunnel.state).toBe(2);
+    await setTailnetEnabled(false);
+    mockStart.mockReturnValueOnce(-3);
+    await setTailnetEnabled(true);
+    await setTailnetEnabled(false);
+    jest.advanceTimersByTime(5000);
+    expect(mockStart).toHaveBeenCalledTimes(3);
+    expect(mockTunnel.state).toBe(0);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it('ignores an older launch read after the viewer switches routing off', async () => {
+  await setTailnetEnabled(true);
+  const loading = startTailnetIfEnabled();
+  await setTailnetEnabled(false);
+  await loading;
+  expect(routeServerUrl(SERVER)).toBe(SERVER);
 });

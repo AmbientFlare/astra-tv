@@ -4,7 +4,6 @@ import {startCrashCapture, telemetryAppState} from './services/telemetry';
 import {afterLaunch} from './services/startup/afterLaunch';
 import {startDiagnostics} from './services/startup/diagnostics';
 import {RootNavigator} from './navigation';
-import {startTailnetIfEnabled} from './services/tailnet';
 import {LanguageContext, Locale, setActiveLocale, storeLocale} from './i18n';
 
 export const App = () => {
@@ -19,8 +18,6 @@ export const App = () => {
   }, []);
 
   useEffect(() => {
-    // Before anything talks to the server: a tailnet server is only reachable through it.
-    startTailnetIfEnabled().catch(() => undefined);
     // Crash capture starts now, so a crash during launch is still kept: it
     // stores the tail and holds launch events, and sends nothing.
     startCrashCapture().catch(() => undefined);

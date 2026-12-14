@@ -24,7 +24,6 @@ export const Boot = () => {
       if (!waiting) return;
       waiting = false;
       clearTimeout(timer);
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
       const {App} = require('./App');
       setRoot(() => App);
     };
