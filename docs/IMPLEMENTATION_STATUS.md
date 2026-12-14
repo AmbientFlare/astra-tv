@@ -2,6 +2,29 @@
 
 Last updated: 2026-12-13
 
+## Card artwork edges
+
+- On the Fire TV Stick 4K Select, cold-start Genres captures showed a 40 px
+  strip of the card background in place of artwork. Changing the shadow
+  radius from 10 to 6 dp and its vertical offset from 4 to 2 dp reduced
+  the missing width to 24 px. This reproduced even on unfocused cards.
+- Build 2026121205 puts the shadow on the existing focus outline behind
+  the artwork. The outline fades with focus. The image size, crop and
+  rounded corners are unchanged.
+- The original five-frame sequence had 14 affected tiles across 125 checks.
+  Two fresh launches of the fix showed no strips in 250 checks. Eight
+  horizontal and six vertical library captures were also clear. The first
+  row stayed intact across six Home captures as the hero changed. The ARMv7
+  package built and all 2,272 Jest tests passed. See section 5 of the
+  [device checklist](device-test-checklist-vega-2026.md) for the TV check.
+
+The measurements above apply to the isolated fix. After #99 the same source
+change was integrated with the onboarding and splash managers and the shared
+ARMv7 library was rebuilt. Combined verification build 2026121402 passed
+package inspection, including both splash assets and byte-for-byte checks
+of all three Astra libraries. TypeScript and all 2,491 tests passed again.
+Lint results were unchanged. The combined build still needs device verification.
+
 ## Astra 2.0 integration checkpoint
 
 Start remaining 2.0 work from `integration/2.0`. The integrated application source is
@@ -48,10 +71,8 @@ retained Player's storage, appearance migration and networking code unchanged.
 
 ### Open items for stabilization
 
-- **Artwork and focus** — Intermittent blank strips on poster and genre edges
-  remain possible. The separate shadow fix was outside the reviewed stack.
-  Bring its source change forward separately and rebuild against the current
-  native library. Recheck hero transitions, Settings scrolling and Back focus.
+- **Artwork and focus** — Recheck poster and genre edges with the integrated
+  native library, hero transitions, Settings scrolling and Back focus.
 - **Device coverage** — After onboarding, verify clean installation, upgrades
   with existing servers and saved preferences, authentication, Jellyfin and
   Tailscale, browsing, search, details, playback, tracks, seeking, overlays,

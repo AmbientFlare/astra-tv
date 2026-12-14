@@ -311,10 +311,7 @@ void AstraCardArtViewManager::updateProps(View<IView> view,
   }
   layout(*s);
   if (blurChanged) applyBlur(*s);
-  if (focusChanged) {
-    applyShadow(*s);
-    animateFocus(*s);
-  }
+  if (focusChanged) animateFocus(*s);
 }
 
 void AstraCardArtViewManager::updateLayout(View<IView> view,
@@ -493,10 +490,13 @@ void AstraCardArtViewManager::applyShadow(CardState& s) {
   auto const shadow = graphicsModule_->makeShadowBuilder();
   Color black{0, 0, 0, 1};
   shadow->color(black);
-  shadow->opacity(s.focused ? 0.55f : 0.0f);
+  shadow->opacity(0.55f);
   shadow->radius(10.0f * k);
   shadow->offset(Point{0, 4.0f * k});
-  s.card->setShadow(shadow->build());
+  // The clipped card owns the artwork. A shadow on that parent can cut
+  // into its children even at zero opacity. The outline is a sibling behind
+  // the card and already fades with focus, so it can carry the shadow too.
+  s.outline->setShadow(shadow->build());
 }
 
 void AstraCardArtViewManager::applyBlur(CardState& s) {
