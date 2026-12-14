@@ -89,9 +89,20 @@ onMemoryTrim((level) => {
     return;
   }
   librarySessions.forEach((session, id) => {
+    const truncated = session.items.length > LIBRARY_RESTORE_LIMIT;
+    // A split view's per-library offsets cannot be reconstructed from the
+    // retained merged items after dropping its tail. Forget that session;
+    // the next visit starts from a coherent set of cursors.
+    if (truncated && session.cursors !== null) {
+      librarySessions.delete(id);
+      return;
+    }
     const items = session.items.slice(0, LIBRARY_RESTORE_LIMIT);
     librarySessions.set(id, {
       ...session,
+      nextPageStartIndex: truncated
+        ? session.itemsStartIndex + items.length
+        : session.nextPageStartIndex,
       focusedIndex: Math.min(
         session.focusedIndex,
         Math.max(items.length - 1, 0),
