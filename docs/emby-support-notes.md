@@ -235,9 +235,11 @@ the estimate is irrelevant because the feature changes shape or dies.
    as `serverType: 'jellyfin'` (`effects.ts`, `saveProfile`). No user can
    select Emby, so no broken profiles exist and no migration is needed.
 
-   Implication for the work: shipping Emby is partly a matter of flipping
-   `isComingSoon` off — but do not flip it until the Premiere transcoding
-   question above is resolved, and update that test when it changes.
+   Implication for the work: shipping Emby now means adding a server-type
+   choice back to the onboarding server pages (or detecting the type on
+   connect) and saving it on the profile, instead of the fixed `'jellyfin'`.
+   Do not offer Emby until the Premiere transcoding question above is
+   resolved.
 
 ## One app vs. three — rationale
 

@@ -90,8 +90,7 @@ and cross-page transitions are hard. Not chosen.
 
 ### 0. Splash (every launch)
 
-- Image: owner supplied 2026-12-13 (`owner-supplied image`,
-  3840×2160: engraved gold compass with "Astra", "Ad Astra per Aspera", Earth's
+- Image: owner-supplied 4K image, 2026-12-13 (3840×2160: engraved gold compass with "Astra", "Ad Astra per Aspera", Earth's
   horizon), shipped
   as a 1920×1080 JPEG (~460 KB). Sticks draw at 1080p; the 4K original costs
   ~33 MB decoded for no visible gain.
