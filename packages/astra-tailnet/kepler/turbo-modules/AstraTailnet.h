@@ -26,6 +26,8 @@ public:
     int32_t setTarget(std::string server);
     int32_t hasRoute(std::string host);
     int32_t signOut(std::string stateDir);
+    int32_t startServerSearch(int32_t port, int32_t timeoutMs);
+    std::string serverSearchResult();
     bool stop();
 };
 }

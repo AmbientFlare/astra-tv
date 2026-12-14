@@ -21,203 +21,47 @@ exports[`App matches snapshot 1`] = `
         {
           "backgroundColor": "#0c1116",
           "flex": 1,
-          "paddingHorizontal": 72,
-          "paddingVertical": 38,
         }
       }
-      testID="setup-screen"
+      testID="onboarding-screen"
     >
       <View
+        direction={0}
+        focus={0}
+        focusable={false}
+        model="header	Find your server	Servers appear here as they are found.	Step 1 of 2
+choice	Type an address	Enter an IP address, domain, or Tailscale address.		0
+choice	Scan again			0
+side	status	No local servers found.	info"
+        page="server"
+        palette="panelBackground=#1E2128E0;rowSurface=#24313AFF;rowSelected=#2B4150FF;focusFill=#2E5A72FF;focusRing=#4CC9F0FF;focusRingWidth=1.5;radioRing=#8CA1AAFF;radioRingSelected=#4CC9F0FF;radioDot=#4CC9F0FF;textPrimary=#FFFFFFFF;textBody=#E4ECEFFF;textSecondary=#B8C5CCFF;textOnAccent=#0B0D10FF;accent=#7B61FFFF;headingAccent=#89CFF0FF;streamInfo=#7BE49BFF;badgeInstantSurface=#1F5133FF;badgeInstantText=#7BE49BFF;badgeReloadSurface=#5A2D36FF;badgeReloadText=#FFB4A8FF;scrimFar=#00000029;scrimMid=#0000005C;scrimBand=#0000008F;scrimDim=#000000C2;scrimBackdrop=#000000D6;seekTrack=#FFFFFF3D;seekPlayed=#FFFFFFFF;seekPreview=#4CC9F0FF;chapterTick=#FFFFFF33;thumbPlaceholder=#182027FF;cardOutline=#FFFFFFFF;screen=#0C1116FF;textError=#FFB4A8FF"
+        pointerEvents="none"
         style={
           {
-            "marginBottom": 18,
+            "flex": 1,
           }
         }
-      >
-        <Text
-          style={
-            {
-              "color": "#ffffff",
-              "fontSize": 41,
-              "fontWeight": "800",
-              "letterSpacing": 0,
-            }
-          }
-        >
-          Astra
-        </Text>
-        <Text
-          style={
-            {
-              "color": "#b8c5cc",
-              "fontSize": 15,
-              "marginTop": 4,
-            }
-          }
-        >
-          Connect your media server
-        </Text>
-      </View>
-      <View
-        style={
-          {
-            "width": 420,
-          }
-        }
-      >
-        <Text
-          style={
-            {
-              "color": "#ffffff",
-              "fontSize": 17,
-              "fontWeight": "700",
-              "marginBottom": 6,
-            }
-          }
-        >
-          What are you connecting to?
-        </Text>
-        <Text
-          style={
-            {
-              "color": "#b8c5cc",
-              "fontSize": 13,
-              "lineHeight": 18,
-              "marginBottom": 13,
-              "maxWidth": 420,
-            }
-          }
-        >
-          Choose the media server Astra should connect to.
-        </Text>
-        <View
-          style={
-            {
-              "flexDirection": "row",
-              "gap": 8,
-            }
-          }
-        >
-          <View
-            accessibilityLabel="Jellyfin"
-            disabled={false}
-            onPress={[Function]}
-            style={
-              [
-                {
-                  "alignItems": "center",
-                  "backgroundColor": "#182027",
-                  "borderRadius": 4,
-                  "height": 50,
-                  "justifyContent": "center",
-                  "width": 125,
-                },
-                {
-                  "borderColor": "rgba(255,255,255,0.2)",
-                  "borderWidth": 0.5,
-                },
-                {
-                  "backgroundColor": "#1d2530",
-                  "borderColor": "#2e5a72",
-                  "borderWidth": 1,
-                },
-                false,
-              ]
-            }
-            testID="setup-server-type-jellyfin"
-          >
-            <Text
-              style={
-                [
-                  {
-                    "color": "#ffffff",
-                    "fontSize": 12,
-                    "fontWeight": "700",
-                  },
-                  false,
-                ]
-              }
-            >
-              Jellyfin
-            </Text>
-            <Text
-              style={
-                [
-                  {
-                    "color": "#8b97a5",
-                    "fontSize": 9,
-                    "marginTop": 3,
-                  },
-                  false,
-                ]
-              }
-            >
-              Press Select
-            </Text>
-          </View>
-          <View
-            accessibilityLabel="Emby, coming soon"
-            disabled={true}
-            style={
-              [
-                {
-                  "alignItems": "center",
-                  "backgroundColor": "#182027",
-                  "borderRadius": 4,
-                  "height": 50,
-                  "justifyContent": "center",
-                  "width": 125,
-                },
-                {
-                  "borderColor": "rgba(255,255,255,0.2)",
-                  "borderWidth": 0.5,
-                },
-                false,
-                {
-                  "backgroundColor": "#12171d",
-                  "borderColor": "rgba(255,255,255,0.08)",
-                  "opacity": 0.55,
-                },
-              ]
-            }
-            testID="setup-server-type-emby"
-          >
-            <Text
-              style={
-                [
-                  {
-                    "color": "#ffffff",
-                    "fontSize": 12,
-                    "fontWeight": "700",
-                  },
-                  {
-                    "color": "#6f7d8c",
-                  },
-                ]
-              }
-            >
-              Emby
-            </Text>
-            <Text
-              style={
-                [
-                  {
-                    "color": "#8b97a5",
-                    "fontSize": 9,
-                    "marginTop": 3,
-                  },
-                  {
-                    "color": "#6f7d8c",
-                  },
-                ]
-              }
-            >
-              Coming soon
-            </Text>
-          </View>
-        </View>
-      </View>
+        testID="native-host"
+      />
     </View>
   </View>
+  <View
+    caption="Loading Astra"
+    focusable={false}
+    onHidden={[Function]}
+    onShown={[Function]}
+    pointerEvents="none"
+    shown={false}
+    style={
+      {
+        "bottom": 0,
+        "left": 0,
+        "position": "absolute",
+        "right": 0,
+        "top": 0,
+      }
+    }
+    testID="launch-splash"
+  />
 </View>
 `;

@@ -98,8 +98,10 @@ export const storeTheme = (id: ThemeId): Promise<void> =>
   setItem(STORAGE_KEY, id);
 
 /** Applies the saved theme. Call before any screen module is loaded. */
-export const loadTheme = async (): Promise<ThemeId> => {
+export const loadTheme = async (
+  stillLoading: () => boolean = () => true,
+): Promise<ThemeId> => {
   const id = await getStoredTheme();
-  applyTheme(id);
+  if (stillLoading()) applyTheme(id);
   return id;
 };

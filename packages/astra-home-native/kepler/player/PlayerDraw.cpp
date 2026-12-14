@@ -86,6 +86,10 @@ constexpr Default kDefaults[] = {
     {"seekPreview", "#4CC9F0"},
     {"chapterTick", "#000000A0"},
     {"thumbPlaceholder", "#182027"},
+    {"cardOutline", "#FFFFFF"},
+    // AstraOnboarding: the page colour under its accent wash, and error text.
+    {"screen", "#0C1116"},
+    {"textError", "#FFB4A8"},
 };
 
 int hexDigit(char c) {
@@ -252,6 +256,22 @@ std::vector<std::string> splitOn(std::string const& joined, char sep) {
   }
 }
 
+std::vector<std::string> splitFields(std::string const& line) {
+  std::vector<std::string> fields(1);
+  for (std::size_t i = 0; i < line.size(); ++i) {
+    char const c = line[i];
+    if (c == '\\' && i + 1 < line.size()) {
+      char const next = line[++i];
+      fields.back() += next == 'n' ? '\n' : next;
+    } else if (c == '|') {
+      fields.emplace_back();
+    } else {
+      fields.back() += c;
+    }
+  }
+  return fields;
+}
+
 Size measureText(Ptr<ITextLayout> const& layout) {
   Size size = layout->getDimensions();
   if (auto measured = layout.TryQueryInterface<ITextLayout2>()) {
@@ -303,6 +323,12 @@ constexpr PlayerIcon kIcons[] = {
     {"chapters",
      "M 8 6 L 21 6 M 8 12 L 21 12 M 8 18 L 21 18 M 3 6 L 3.01 6 "
      "M 3 12 L 3.01 12 M 3 18 L 3.01 18",
+     false},
+    {"chapterBack",
+     "M 4 5 L 4 19 M 12 6 L 7 12 L 12 18 M 20 6 L 15 12 L 20 18",
+     false},
+    {"chapterForward",
+     "M 20 5 L 20 19 M 12 6 L 17 12 L 12 18 M 4 6 L 9 12 L 4 18",
      false},
     {"options",
      "M 21 4 L 14 4 M 10 4 L 3 4 M 21 12 L 12 12 M 8 12 L 3 12 "

@@ -74,6 +74,23 @@ describe('per-server storage', () => {
     expect((await getServerCapabilities(GPU)).videoTranscode).toBe('hardware');
   });
 
+  it('keeps routed tailnet identities separate and leaves direct legacy keys intact', async () => {
+    const nas = serverCapabilityKey('http://nas.tailnet:8096');
+    const gpu = serverCapabilityKey('http://gpu.tailnet:8096');
+    const legacyRoute = 'http://127.0.0.1:41112';
+    await updateServerCapabilities(legacyRoute, {videoTranscode: 'cpu'});
+    await updateServerCapabilities(nas, {videoTranscode: 'cpu'});
+    await updateServerCapabilities(gpu, {videoTranscode: 'hardware'});
+
+    expect((await getServerCapabilities(nas)).videoTranscode).toBe('cpu');
+    expect((await getServerCapabilities(gpu)).videoTranscode).toBe('hardware');
+    // A legacy loopback key has no reliable owner. Do not migrate it to
+    // whichever tailnet server happened to be active during this launch.
+    expect((await getServerCapabilities(legacyRoute)).videoTranscode).toBe(
+      'cpu',
+    );
+  });
+
   it('round-trips through storage', async () => {
     await updateServerCapabilities(NAS, {
       interviewCompleted: true,
@@ -231,21 +248,46 @@ describe('policy predicates', () => {
     // A stated answer is a guess until something measures it, so a fresh
     // record probes on its first heavy title even when it said "processor
     // only".
-    expect(shouldProbeTranscode('cpu', 0, NOW)).toBe(true);
-    expect(shouldProbeTranscode('unable', 0, NOW)).toBe(true);
+    expect(shouldProbeTranscode('cpu', 0, NOW, 'default')).toBe(true);
+    expect(shouldProbeTranscode('unable', 0, NOW, 'default')).toBe(true);
   });
 
   it('re-tests a suppressed server once a week, not sooner', () => {
     const sixDays = NOW - 6 * 24 * 60 * 60 * 1000;
-    expect(shouldProbeTranscode('cpu', sixDays, NOW)).toBe(false);
+    expect(shouldProbeTranscode('cpu', sixDays, NOW, 'default')).toBe(false);
     expect(
-      shouldProbeTranscode('cpu', NOW - TRANSCODE_PROBE_INTERVAL_MS, NOW),
+      shouldProbeTranscode(
+        'cpu',
+        NOW - TRANSCODE_PROBE_INTERVAL_MS,
+        NOW,
+        'default',
+      ),
     ).toBe(true);
   });
 
+  it('never re-tests a stated processor-only answer', () => {
+    expect(shouldProbeTranscode('cpu', 0, NOW, 'stated')).toBe(false);
+    expect(
+      shouldProbeTranscode(
+        'cpu',
+        NOW - 10 * TRANSCODE_PROBE_INTERVAL_MS,
+        NOW,
+        'stated',
+      ),
+    ).toBe(false);
+    expect(shouldAttemptServerTranscode('cpu', 0, NOW, 'stated')).toBe(false);
+  });
+
+  it('keeps the weekly re-test for detected and unstated answers', () => {
+    expect(shouldProbeTranscode('cpu', 0, NOW, 'detected')).toBe(true);
+    expect(shouldProbeTranscode('unable', 0, NOW, 'detected')).toBe(true);
+    expect(shouldProbeTranscode('unable', 0, NOW, 'stated')).toBe(true);
+    expect(shouldAttemptServerTranscode('cpu', 0, NOW, 'detected')).toBe(true);
+  });
+
   it('never probes a server it would force anyway', () => {
-    expect(shouldProbeTranscode('hardware', 0, NOW)).toBe(false);
-    expect(shouldProbeTranscode('unknown', 0, NOW)).toBe(false);
+    expect(shouldProbeTranscode('hardware', 0, NOW, 'default')).toBe(false);
+    expect(shouldProbeTranscode('unknown', 0, NOW, 'default')).toBe(false);
   });
 
   it('forces freely, and forces a stale suppressed answer to re-prove itself', () => {

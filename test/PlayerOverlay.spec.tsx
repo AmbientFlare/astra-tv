@@ -22,6 +22,7 @@ import {
 } from '../src/screens/PlayerScreen/overlay/fixtures/fakeUiState';
 import {createPositionStore} from '../src/screens/PlayerScreen/positionStore';
 import {getTrickplayInfo} from '../src/services/jellyfin/trickplay';
+import * as traceModule from '../src/services/logging/trace';
 
 jest.mock('../src/services/jellyfin/trickplay', () => ({
   getTrickplayInfo: jest.fn(async () => null),
@@ -130,28 +131,70 @@ describe('PlayerOverlay layers', () => {
     expect(chrome(view)?.props.showTop).toBe(false);
   });
 
-  it('passes an image URL for the focused chapter only', () => {
+  it('passes a picture source for every chapter', () => {
     const {view} = setup({
       state: chaptered,
       overlay: layerOf('chapters', {chapterIndex: 3}),
     });
-    const url = chapters(view)?.props.imageUrl as string;
-    expect(url).toContain('Items/item-1/Images/Chapter/3');
-    expect(url).toContain('tag=tag-3');
-    expect(url).not.toContain('Chapter/2');
+    const lines = (chapters(view)?.props.pictures as string).split('\n');
+    expect(lines[0]).toBe('CP1');
+    expect(lines).toHaveLength(chaptered.chapters.length + 1);
+    expect(lines[4]).toContain('Items/item-1/Images/Chapter/3');
+    expect(lines[4]).toContain('tag=tag-3');
+    expect(lines[3]).toContain('Images/Chapter/2');
   });
 
-  it('sends no chapter image without a tag or media', () => {
+  it('sends no pictures without a tag, trickplay or media', () => {
     const noTag = setup({
       overlay: layerOf('chapters'),
     });
-    expect(chapters(noTag.view)?.props.imageUrl).toBe('');
+    const lines = (chapters(noTag.view)?.props.pictures as string).split('\n');
+    expect(lines.slice(1).every((line) => line === '-')).toBe(true);
     const noMedia = setup({
       state: chaptered,
       overlay: layerOf('chapters'),
       media: null,
     });
-    expect(chapters(noMedia.view)?.props.imageUrl).toBe('');
+    expect(chapters(noMedia.view)?.props.pictures).toBe('');
+  });
+
+  it('cuts chapter pictures from trickplay when chapters have no tag', async () => {
+    (getTrickplayInfo as jest.Mock).mockResolvedValueOnce({
+      Width: 320,
+      Height: 180,
+      TileWidth: 10,
+      TileHeight: 10,
+      ThumbnailCount: 300,
+      Interval: 10000,
+    });
+    const {view} = setup({overlay: layerOf('chapters')});
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const lines = (chapters(view)?.props.pictures as string).split('\n');
+    expect(lines.slice(1).every((line) => line.startsWith('T|'))).toBe(true);
+    expect(lines[1]).toContain('Trickplay/320/0.jpg');
+  });
+
+  it('traces the chapter pictures once per item', () => {
+    const spy = jest.spyOn(traceModule, 'trace');
+    const {rerender} = setup({
+      state: chaptered,
+      overlay: layerOf('chapters', {chapterIndex: 0}),
+    });
+    rerender({overlay: layerOf('chapters', {chapterIndex: 1})});
+    rerender({overlay: layerOf('controls')});
+    rerender({overlay: layerOf('chapters', {chapterIndex: 2})});
+    const calls = spy.mock.calls.filter(
+      ([label]) => label === 'chapters.images',
+    );
+    spy.mockRestore();
+    expect(calls).toEqual([
+      [
+        'chapters.images',
+        `count=${chaptered.chapters.length} tagged=${chaptered.chapters.length} trickplay=no`,
+      ],
+    ]);
   });
 
   it('draws no chrome, bar or buttons for live', () => {
@@ -316,6 +359,35 @@ describe('PlayerOverlay seek bar', () => {
     rerender({releaseImages: true});
     expect(bar(view)?.props.thumbUrl).toBe('');
     expect(bar(view)?.props.releaseImages).toBe(true);
+  });
+});
+
+describe('PlayerOverlay sheets', () => {
+  it('gives the seek bar no thumbnail and no sheets while the chapters row is open', async () => {
+    (getTrickplayInfo as jest.Mock).mockResolvedValueOnce({
+      Width: 320,
+      Height: 180,
+      TileWidth: 10,
+      TileHeight: 10,
+      ThumbnailCount: 300,
+      Interval: 10000,
+    });
+    const {view, rerender} = setup({state: pendingSeek});
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(bar(view)?.props.thumbUrl).not.toBe('');
+    expect(bar(view)?.props.releaseImages).toBe(false);
+
+    rerender({overlay: layerOf('chapters')});
+    expect(bar(view)?.props.thumbUrl).toBe('');
+    expect(bar(view)?.props.releaseImages).toBe(true);
+    // The row itself still cuts its pictures from the sheets.
+    expect(chapters(view)?.props.pictures).toContain('T|');
+
+    rerender({overlay: layerOf('controls')});
+    expect(bar(view)?.props.thumbUrl).not.toBe('');
+    expect(bar(view)?.props.releaseImages).toBe(false);
   });
 });
 

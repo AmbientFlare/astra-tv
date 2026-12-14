@@ -1,5 +1,5 @@
 import * as React from 'react';
-import {render, waitFor} from '@testing-library/react-native';
+import {act, render, waitFor} from '@testing-library/react-native';
 import {Boot} from '../src/Boot';
 import {readStoredLocale} from '../src/i18n';
 import {takeLaunchReads} from '../src/services/startup/launchReads';
@@ -51,4 +51,19 @@ it('starts the launch reads with the theme and hands them to the app', async () 
   // Once taken, a later launch read (Retry) asks afresh.
   takeLaunchReads();
   expect(readServerProfiles).toHaveBeenCalledTimes(2);
+});
+
+it('mounts the navigator when a pre-launch preference read stalls', () => {
+  jest.useFakeTimers();
+  try {
+    jest.mocked(getUserPreferences).mockReturnValueOnce(new Promise(() => undefined));
+    const screen = render(<Boot />);
+    expect(screen.queryByTestId('app')).toBeNull();
+    act(() => {
+      jest.advanceTimersByTime(2000);
+    });
+    expect(screen.getByTestId('app')).toBeTruthy();
+  } finally {
+    jest.useRealTimers();
+  }
 });

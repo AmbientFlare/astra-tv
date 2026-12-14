@@ -1,4 +1,5 @@
 import {Locale, readStoredLocale} from '../../i18n';
+import {readOnboardingDone} from '../onboarding';
 import {
   getUserPreferences,
   readServerProfiles,
@@ -10,6 +11,8 @@ export interface LaunchReads {
   profiles: Promise<ServerProfile[]>;
   storedLocale: Promise<Locale | null>;
   preferences: Promise<UserPreferences>;
+  /** Rejects when storage fails: never read as a fresh install. */
+  onboardingDone: Promise<boolean>;
 }
 
 let started: LaunchReads | null = null;
@@ -18,6 +21,7 @@ const read = (): LaunchReads => ({
   profiles: readServerProfiles(),
   storedLocale: readStoredLocale(),
   preferences: getUserPreferences(),
+  onboardingDone: readOnboardingDone(),
 });
 
 /**
@@ -31,6 +35,7 @@ export const startLaunchReads = (): LaunchReads => {
   // is never taken from being reported as unhandled.
   started.profiles.catch(() => undefined);
   started.preferences.catch(() => undefined);
+  started.onboardingDone.catch(() => undefined);
   return started;
 };
 
@@ -48,5 +53,6 @@ export const takeLaunchReads = (): LaunchReads => {
     profiles: reads.profiles.catch(() => readServerProfiles()),
     storedLocale: reads.storedLocale,
     preferences: reads.preferences.catch(() => getUserPreferences()),
+    onboardingDone: reads.onboardingDone.catch(() => readOnboardingDone()),
   };
 };

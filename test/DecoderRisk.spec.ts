@@ -6,6 +6,7 @@ import {
   shouldTranscodeForDecoder,
   shouldTripForcedDecoderTranscode,
   shouldWarnAboutDecoderRisk,
+  shouldWarnServerConverting,
 } from '../src/services/playbackHealth';
 
 describe('assessDecoderRisk', () => {
@@ -149,6 +150,26 @@ describe('requiresServerConversion', () => {
       undefined,
     ]) {
       expect(requiresServerConversion(range)).toBe(false);
+    }
+  });
+});
+
+describe('shouldWarnServerConverting', () => {
+  it('warns only when a processor-only server converts the video', () => {
+    expect(
+      shouldWarnServerConverting('cpu', {videoDeliveryMethod: 'Transcode'}),
+    ).toBe(true);
+    expect(
+      shouldWarnServerConverting('cpu', {videoDeliveryMethod: 'Copy'}),
+    ).toBe(false);
+    expect(
+      shouldWarnServerConverting('cpu', {videoDeliveryMethod: 'Unknown'}),
+    ).toBe(false);
+    expect(shouldWarnServerConverting('cpu', {})).toBe(false);
+    for (const cap of ['hardware', 'unknown', 'unable'] as const) {
+      expect(
+        shouldWarnServerConverting(cap, {videoDeliveryMethod: 'Transcode'}),
+      ).toBe(false);
     }
   });
 });

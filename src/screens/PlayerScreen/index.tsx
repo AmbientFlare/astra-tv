@@ -76,6 +76,8 @@ import {
   shouldTranscodeForDecoder,
   shouldWarnAboutDecoderRisk,
   decoderRiskWarning,
+  shouldWarnServerConverting,
+  serverConvertingWarning,
   MAX_PLAYBACK_RECOVERIES,
   shouldRetryFailedRecovery,
 } from '../../services/playbackHealth';
@@ -179,6 +181,7 @@ import {
   serverTransport,
   warmTranscode,
 } from '../../services/episodePlayback/transcodeWarmup';
+import type {PlayOrder} from '../LibraryScreen/playOrder';
 import type {ShuffleSource} from '../LibraryScreen/shuffleSource';
 
 /** Pause before restarting after a restart that failed to start. */
@@ -233,6 +236,8 @@ interface PlayerScreenProps {
     options: {
       automatic: boolean;
       shuffleIds?: string[];
+      /** The play order, when more of it was read for this step. */
+      playOrderIds?: string[];
       unattendedSinceMs?: number;
     },
   ) => void;
@@ -242,7 +247,11 @@ interface PlayerScreenProps {
   shuffleRepeat?: boolean;
   /** Where more of a library shuffle's order comes from. */
   shuffleSource?: ShuffleSource;
+  /** The films after this one on the page it was picked from. */
+  playOrder?: PlayOrder;
   serverUrl: string;
+  /** Stable saved server identity; serverUrl may be Tailscale's loopback route. */
+  capabilityKey?: string;
   userId?: string;
 }
 
@@ -260,7 +269,9 @@ export const PlayerScreen = ({
   shuffleIds,
   shuffleRepeat,
   shuffleSource,
+  playOrder,
   serverUrl,
+  capabilityKey,
   subtitleStreamIndex,
   userId,
 }: PlayerScreenProps) => {
@@ -460,6 +471,17 @@ export const PlayerScreen = ({
     const timer = setTimeout(() => setDecoderRiskWarned(false), 12000);
     return () => clearTimeout(timer);
   }, [decoderRiskWarned]);
+  // Shown when the viewer said the server has no video card yet Jellyfin
+  // converts the video on its processor anyway. The decoder-risk text wins
+  // when both apply.
+  const [serverConvertingWarned, setServerConvertingWarned] = useState(false);
+  useEffect(() => {
+    if (!serverConvertingWarned) {
+      return;
+    }
+    const timer = setTimeout(() => setServerConvertingWarned(false), 12000);
+    return () => clearTimeout(timer);
+  }, [serverConvertingWarned]);
   const forcedDecoderTranscode = useRef(false);
   // A heavy title (see assessDecoderRisk) going out untouched because the
   // server cannot re-encode it. The largest media load the device ever takes,
@@ -467,9 +489,13 @@ export const PlayerScreen = ({
   const heavyPassthrough = useRef(false);
   const decodedFramesThisSession = useRef(0);
   const forcedTranscodeReadyAtMs = useRef<number | null>(null);
-  const serverKey = serverCapabilityKey(serverUrl);
-  const {capabilityRead, decoderTranscodeUnusable, transcodeProbeArmed} =
-    useServerTranscodeCapability(serverKey);
+  const serverKey = capabilityKey || serverCapabilityKey(serverUrl);
+  const {
+    capabilityRead,
+    decoderTranscodeUnusable,
+    storedVideoTranscode,
+    transcodeProbeArmed,
+  } = useServerTranscodeCapability(serverKey);
   const transcodeSuccessRecorded = useRef(false);
   // The refs the player's other files work on, as one stable object.
   const playerRefs = useRef<PlayerRefs>({
@@ -561,21 +587,23 @@ export const PlayerScreen = ({
   // beneath an active movie.
   // The session transition below awaits audio release before claiming video.
 
-  const {mediaSegments, nextEpisode, nextShuffleIds} = useEpisodeContext({
-    accessToken,
-    item,
-    serverUrl,
-    userId,
-    shuffleIds,
-    shuffleRepeat,
-    shuffleSource,
-    onPreferences: (preferences) => {
-      episodePreferences.current = preferences;
-      setSubtitleAppearance(preferences.subtitleAppearance);
-      setSubtitleSize(preferences.subtitleSize);
-      setSubtitleColor(preferences.subtitleColor);
-    },
-  });
+  const {mediaSegments, nextEpisode, nextShuffleIds, nextPlayOrderIds} =
+    useEpisodeContext({
+      accessToken,
+      item,
+      serverUrl,
+      userId,
+      shuffleIds,
+      shuffleRepeat,
+      shuffleSource,
+      playOrder,
+      onPreferences: (preferences) => {
+        episodePreferences.current = preferences;
+        setSubtitleAppearance(preferences.subtitleAppearance);
+        setSubtitleSize(preferences.subtitleSize);
+        setSubtitleColor(preferences.subtitleColor);
+      },
+    });
   const externalSubtitleCues = useExternalSubtitleCues(
     currentStream,
     selectedSubtitleTrackIndex,
@@ -1244,6 +1272,7 @@ export const PlayerScreen = ({
       onPlayNext(next, {
         automatic,
         ...(nextShuffleIds ? {shuffleIds: nextShuffleIds} : {}),
+        ...(nextPlayOrderIds ? {playOrderIds: nextPlayOrderIds} : {}),
         ...(carriedSince === undefined
           ? {}
           : {unattendedSinceMs: carriedSince}),
@@ -1254,6 +1283,7 @@ export const PlayerScreen = ({
       cancelCountdown,
       consecutiveAutoAdvances,
       nextShuffleIds,
+      nextPlayOrderIds,
       onPlayNext,
       releaseForHandoff,
     ],
@@ -1326,9 +1356,9 @@ export const PlayerScreen = ({
   const {minutesLeft: sleepMinutesLeft, timer: sleepTimer} =
     useSleepTimer(goToSleep);
 
-  // Runs once per player generation when the stream ends. Movies finish;
-  // an episode with a known successor counts down or asks, per the decision
-  // rules in services/episodePlayback.
+  // Runs once per player generation when the stream ends. A title with a
+  // known next one (an episode, or a film in its play order) counts down or
+  // asks, per the decision rules in services/episodePlayback; others finish.
   endedHandler.current = () => {
     setCreditsPrompt(null);
     if (getSleepTimer()?.kind === 'endOfItem') {
@@ -1778,6 +1808,9 @@ export const PlayerScreen = ({
       );
       streamInfo.current = stream;
       setCurrentStream(stream);
+      setServerConvertingWarned(
+        shouldWarnServerConverting(storedVideoTranscode.current, stream),
+      );
       // PlaySessionId is the join key between this log, the Jellyfin server
       // log and FFmpeg.Transcode-*.log. Set it before the decision event so
       // every event on this session carries it.
@@ -1842,6 +1875,7 @@ export const PlayerScreen = ({
       preferredMaxBitrate,
       serverKey,
       serverUrl,
+      storedVideoTranscode,
       transcodeProbeArmed,
       userId,
     ],
@@ -1886,7 +1920,22 @@ export const PlayerScreen = ({
       healthMonitor.current.reset();
       setStarting(true);
       setStartupError(null);
-      closeOptionsPanel();
+      // A track pick leaves its panel open while the stream reloads.
+      if (reason !== 'track') {
+        closeOptionsPanel();
+      }
+      // The check mark moves at once, not after the old stream is released;
+      // a reload that fails puts the pick back to the track that played.
+      const previousAudioIndex = selectedAudioIndex.current;
+      if (audioTrack) {
+        setSelectedAudioTrackIndex(audioTrack.index);
+      }
+      const restoreAudioPick = () => {
+        if (audioTrack) {
+          selectedAudioIndex.current = previousAudioIndex;
+          setSelectedAudioTrackIndex(previousAudioIndex);
+        }
+      };
       setEndPrompt(null);
       cancelCountdown();
       setStatusText(
@@ -1915,7 +1964,6 @@ export const PlayerScreen = ({
             selectedAudioIndex.current = audioTrack.index;
             selectedAllowAudioStreamCopy.current = true;
             playbackRecoveryAttempt.current = 0;
-            setSelectedAudioTrackIndex(audioTrack.index);
           }
           if (subtitleTrack !== undefined) {
             selectedSubtitleIndex.current = subtitleTrack?.index;
@@ -2103,6 +2151,9 @@ export const PlayerScreen = ({
             return;
           }
           setStarting(false);
+          restoreAudioPick();
+          // The error prompt takes over; no panel stays open under it.
+          closeOptionsPanel();
           setStartupError(
             startupFailureMessage(
               sourceVideoRangeType.current,
@@ -2121,6 +2172,8 @@ export const PlayerScreen = ({
       } catch (error) {
         if (!isPlaybackCancelled(error) && !unmountedRef.current) {
           setStarting(false);
+          restoreAudioPick();
+          closeOptionsPanel();
           setStartupError(t('player.releasePlayerFailed'));
         }
       }
@@ -2178,14 +2231,13 @@ export const PlayerScreen = ({
         selectedSubtitleBurnIn.current = false;
         subtitleSelectionPinned.current = true;
         setSelectedSubtitleTrackIndex(track?.index);
-        closeOptionsPanel();
         trace('subtitle.switch', `inPlace index=${track?.index ?? 'off'}`);
         reportProgress();
         return;
       }
       await startPlayback({...selection, reason: 'track'});
     },
-    [closeOptionsPanel, item.seriesId, reportProgress, startPlayback, userId],
+    [item.seriesId, reportProgress, startPlayback, userId],
   );
 
   // The stream reached its end, by `ended` or by stalling in the last
@@ -2288,6 +2340,7 @@ export const PlayerScreen = ({
           await releaseMedia();
           if (!unmountedRef.current) {
             setStarting(false);
+            closeOptionsPanel();
             setStartupError(
               startupFailureMessage(
                 sourceVideoRangeType.current,
@@ -2702,13 +2755,22 @@ export const PlayerScreen = ({
       seekToSeconds: (seconds) => {
         seekToSeconds(seconds).catch(() => undefined);
       },
+      // The pop-up opens on the checked row, so a Select there must not
+      // restart the track already playing. Compare against the state the
+      // check marks are drawn from, so the two always agree.
       selectAudio: (index) => {
+        if (index === selectedAudioTrackIndex) {
+          return;
+        }
         const track = findTrack(currentStream?.audioTracks, index);
         if (track) {
           void reloadWithTrack({audioTrack: track});
         }
       },
       selectSubtitle: (index) => {
+        if (index === (selectedSubtitleTrackIndex ?? null)) {
+          return;
+        }
         if (index === null) {
           void reloadWithTrack({subtitleTrack: null});
           return;
@@ -2813,9 +2875,13 @@ export const PlayerScreen = ({
         size={subtitleSize}
         color={subtitleColor}
       />
-      {decoderRiskWarned ? (
+      {decoderRiskWarned || serverConvertingWarned ? (
         <View style={styles.decoderWarning}>
-          <Text style={styles.decoderWarningText}>{decoderRiskWarning()}</Text>
+          <Text style={styles.decoderWarningText}>
+            {decoderRiskWarned
+              ? decoderRiskWarning()
+              : serverConvertingWarning()}
+          </Text>
         </View>
       ) : null}
       {isLive && (controlsVisible || isStarting) && !startupError ? (

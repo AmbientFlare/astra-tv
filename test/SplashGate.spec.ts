@@ -1,4 +1,5 @@
 import {
+  FRESH_SPLASH_MS,
   shouldHideSplash,
   SPLASH_CAP_MS,
   type SplashInputs,
@@ -9,7 +10,9 @@ const ready: SplashInputs = {
   menuReady: true,
   heroReady: 'drawn',
   rowsReady: true,
+  libraryReady: false,
   msSinceHomeMount: 100,
+  msSinceLanded: 100,
 };
 
 const nothingReady: SplashInputs = {
@@ -17,7 +20,9 @@ const nothingReady: SplashInputs = {
   menuReady: false,
   heroReady: 'pending',
   rowsReady: false,
+  libraryReady: false,
   msSinceHomeMount: 0,
+  msSinceLanded: 0,
 };
 
 describe('shouldHideSplash', () => {
@@ -65,5 +70,29 @@ describe('shouldHideSplash', () => {
     expect(
       shouldHideSplash({...ready, landing: 'pending', msSinceHomeMount: null}),
     ).toBe(false);
+  });
+
+  it('holds a fresh install for 1.5 s once it is known, then hands over', () => {
+    expect(FRESH_SPLASH_MS).toBe(1500);
+    const fresh: SplashInputs = {
+      ...nothingReady,
+      landing: 'fresh',
+      msSinceHomeMount: null,
+    };
+    expect(shouldHideSplash({...fresh, msSinceLanded: 1499})).toBe(false);
+    expect(shouldHideSplash({...fresh, msSinceLanded: 1500})).toBe(true);
+  });
+
+  it('holds a startup library until it has drawn, or for 3 s after it lands', () => {
+    const library: SplashInputs = {
+      ...nothingReady,
+      landing: 'library',
+      msSinceHomeMount: null,
+      msSinceLanded: 100,
+    };
+    expect(shouldHideSplash(library)).toBe(false);
+    expect(shouldHideSplash({...library, libraryReady: true})).toBe(true);
+    expect(shouldHideSplash({...library, msSinceLanded: 2999})).toBe(false);
+    expect(shouldHideSplash({...library, msSinceLanded: 3000})).toBe(true);
   });
 });

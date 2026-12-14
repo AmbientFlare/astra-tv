@@ -59,7 +59,10 @@
 //     rowSelected, radioRing, radioRingSelected, radioDot, textBody,
 //     textOnAccent, headingAccent, streamInfo, badgeInstantSurface,
 //     badgeInstantText, badgeReloadSurface, badgeReloadText, scrimDim,
-//     scrimBackdrop.
+//     scrimBackdrop, cardOutline.
+//   AstraOnboarding (besides the keys above)
+//     screen           the page colour under the accent wash
+//     textError        a failed step's message
 
 #include <array>
 #include <cstdint>
@@ -131,6 +134,10 @@ class Palette {
 BorderRadius radius(float r);
 void show(Ptr<IView> const& v, bool visible);
 std::vector<std::string> splitOn(std::string const& joined, char sep);
+// Splits one record on unescaped '|' and removes the escapes: '\\' a
+// backslash, '\|' a bar, '\n' a line break (the options and chapters
+// props).
+std::vector<std::string> splitFields(std::string const& line);
 Size measureText(Ptr<ITextLayout> const& layout);  // widest line, full height
 float clamp(float v, float lo, float hi);
 

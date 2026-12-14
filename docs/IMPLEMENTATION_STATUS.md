@@ -18,6 +18,150 @@ Last updated: 2026-12-13
   package built and all 2,272 Jest tests passed. See section 5 of the
   [device checklist](device-test-checklist-vega-2026.md) for the TV check.
 
+The measurements above apply to the isolated fix. After #99 the same source
+change was integrated with the onboarding and splash managers and the shared
+ARMv7 library was rebuilt. Combined verification build 2026121402 passed
+package inspection, including both splash assets and byte-for-byte checks
+of all three Astra libraries. TypeScript and all 2,491 tests passed again.
+Lint results were unchanged. The combined build still needs device verification.
+
+## Astra 2.0 integration checkpoint
+
+Start remaining 2.0 work from `integration/2.0`. The integrated application source is
+`cbd90a51ccf26051f57e453a04921c5dda763e4f`. Stable `main` stayed at
+`1fa92214847c07dca6c57b049a7b0495ea976226`. No release or device deployment was made.
+Onboarding review and validation are recorded below under PR #99.
+
+| PR | Audited head before integration | Merge on integration/2.0 |
+| --- | --- | --- |
+| #93 Native Home foundation | 461caaef60462d81c0d15e728d4f87221a14e185 | 1d3fcf60be0b6d936130cb0c90151dbc9ccf830a |
+| #94 Home and navigation | 069df35c0b550d99ebe34154c2edc1e4f89971e1 | e86de86987598368e9f8d994fea2b2b9a98b80fa |
+| #96 Pages, libraries and shuffle (tvtest/1210) | 78d458335f273e17441b3c4c65aa6850d6cd35b4 | 9b220630cee5dc827bdfd46035a24724ef4aa22c |
+| #97 Native player | debf54125e2be8b71fbbc05d85f0f4f55fbff416 | 6aa3b250bfa482597695e68635720e7c34f6e3d6 |
+| #98 Settings | 5f710caee4aac00e32daf4769a39d99e612a5211 | cbd90a51ccf26051f57e453a04921c5dda763e4f |
+
+Each PR was retargeted in order. GitHub's changed paths matched the local
+three-dot diffs (132, 105, 283, 110 and 39 files). Each merge preserved both
+parents and produced the source branch's tree. The original branches remain.
+
+Settings had four commits since the common ancestor and lacked 22 Player commits.
+Merge `9f4bd594e16419b24fd08b363bb44fb9708cc50d` brought Player into Settings.
+The only conflict was the shared ARMv7 library. Rebuilding from combined source
+preserved both sets of controls. Reviewed automatic merges kept the Player
+drawing helpers and rail icons, play-order routing and profile switching, and
+Settings labels alongside film autoplay wording in all six locales. The sync
+retained Player's storage, appearance migration and networking code unchanged.
+
+### Structural checks
+
+- TypeScript passed after the normal telemetry input generation step. No operator
+  configuration was used. Direct dependencies resolved and the conflict scan passed.
+- Targeted Jest passed 87 tests in seven suites. Full Jest passed
+  all 2,361 tests across 244 suites and one snapshot.
+- Vega SDK 2.0.15159 built the shared ARMv7 library and Release application.
+  All 13 view names matched the native factory. The verification package
+  contained a Hermes bundle and four ARMv7 ELF libraries. All three Astra
+  libraries matched Git byte for byte. Package SHA-256 was
+  `d1336ac99e1599e6c381cd30cbde68766b0ad5f1ecadc4d143da851aa2bab302`.
+- The default lint command fails to resolve the Jest environment. Running with
+  React Native's plugin directory and bundled TypeScript parser found the same
+  seven errors as the pre-Settings Player tree in library details, Live TV guide,
+  playback helpers, delivery routing and HDR. Warnings went from 104 to 105,
+  including inline styles in Settings. No new lint errors appeared.
+
+### Open items for stabilization
+
+- **Artwork and focus** — Recheck poster and genre edges with the integrated
+  native library, hero transitions, Settings scrolling and Back focus.
+- **Device coverage** — After onboarding, verify clean installation, upgrades
+  with existing servers and saved preferences, authentication, Jellyfin and
+  Tailscale, browsing, search, details, playback, tracks, seeking, overlays,
+  Live TV, recordings, shuffle, autoplay, suspend and resume on physical TVs.
+- **Performance** — Measure startup, focus latency, image memory, long playback
+  and repeated player teardown on constrained devices. No new device measurements
+  were taken for this checkpoint.
+- **Regression suite** — No obsolete tests identified during integration.
+  Classification and stick harness updates remain deferred. Jest reports the
+  existing ts-jest globals deprecation.
+- **Build dependencies** — Keep the tracked ARMv7 module aligned with native
+  changes. Tailnet and user engagement were unchanged from main and use their
+  existing libraries. Tailnet rebuilds require the external Rust archive.
+  Resolve the lint configuration and existing diagnostics before requiring CI.
+
+- **Reproducibility and metadata** — A second clean native compile of the same
+  source produced a different binary (32 bytes larger). The package above was
+  built again with the exact committed library. Internal build metadata reports
+  1.7.1 build 2026121301 via CLI overrides. The manifest default remains 1.7.0
+  and About retains its previous build marker. Align these at release preparation.
+
+## Astra 2.0 onboarding
+
+Branch `feat/onboarding-v2`, PR into `integration/2.0`. Design:
+`docs/superpowers/specs/2026-12-13-onboarding-design.md`; plan:
+`docs/superpowers/plans/2026-12-13-onboarding.md`.
+
+- Splash on every launch. The system splash (`assets/raw/SplashScreenImages.zip`)
+  shows the same 1920×1080 picture as the native `AstraSplash` view
+  (`src/assets/splash_1080.jpg`), which adds a caption ("Getting Astra ready for
+  the first time" or "Loading Astra") and fades once Home, a startup library or
+  onboarding has drawn. A 15 s cap per launch attempt leads to Retry.
+- Fresh installs: language (each written in its own language, the TV language
+  preselected) → Tailscale (default No) → server (LAN scan plus tailnet search)
+  → Quick Connect or password → questions with live previews (video card,
+  sound, subtitles, caption look, audio language, accent, autoplay and skips) →
+  libraries on Home → Home. Drawn natively by `AstraOnboarding`; the flow and
+  key rules are pure TS (`src/screens/Onboarding/flow.ts`, `dispatch.ts`).
+- Upgraders keep sign-in, servers and settings. They see the questions and the
+  library picker once, preselected with their current values, never language,
+  Tailscale, server or sign-in. Marker: `astra.onboarding.v2`; per server:
+  `ServerCapabilities.serverSetupDone`. A failed storage read is never a fresh
+  install.
+- "No video card": Astra never asks for conversion, the weekly re-test is off,
+  and a "server is converting on its processor" warning shows if Jellyfin
+  converts anyway.
+- Per-server Home row library exclusions with a Settings toggle group.
+- Tailnet server search: new `startServerSearch`/`serverSearchResult` in
+  `packages/astra-tailnet` (see its README for the rebuild).
+- The old Setup, LanguagePicker and ServerCapabilities screens are removed.
+
+### PR #99 engineering review
+
+- Use the saved server URL as the capability and Home exclusions key in
+  onboarding, Home, Settings and Player. HTTP routing stays separate. Existing
+  URL records remain valid. A shared legacy loopback record cannot reliably
+  identify its owner and stays untouched. A server with only that record may
+  need its questions once. Never copy another server's answers.
+- Start the navigator after at most two seconds of palette loading. Ignore
+  later palette changes. Keep the navigator's 15-second read timeout and
+  Retry. Invalid profiles or preferences must not start empty setup, enable
+  automatic sign-in or overwrite data. Permanently corrupt storage still
+  needs recovery outside this flow.
+- Preserve the focused server as discovery results arrive. Stop JS polling
+  after exit, ignore stale library and authentication results, and clear
+  password input on leaving the page. A failed save returns to the library
+  choices with Done focused for retry. Individual store writes are not
+  transactional. The completion marker remains last.
+- Native splash callbacks are scoped to one load. Cancel an unfinished decode
+  without animating a blank view. Guard QR dimensions, keep empty password
+  fields empty and mask nonempty ones. Strip local paths from the engagement
+  libraries and remove machine-specific connection examples from public notes.
+- Updated tests that had expected an abandoned approval to persist and failed
+  saves to report success. The reviewed tree passed 2,491 tests in 251 suites,
+  one snapshot, TypeScript and direct dependency checks. Both changed TV
+  modules and user engagement compiled for ARMv7. Engagement also built for
+  x86_64. Release verification build 2026121401 included both splash assets,
+  all 15 view registrations and the exact three Astra libraries. The default
+  lint command still fails on jest/globals. With the React Native parser and
+  plugins, the same seven baseline errors remain alongside 103 warnings.
+
+### Deferred device verification
+
+Check system-to-native splash scaling, caption readability, German and French
+fit, system keyboard events, locale detection, Back handling, long lists,
+real tailnet discovery and offline peers, upgrade persistence and the playback
+conversion banner. Profile full-page redraws and startup memory on ARMv7 before
+changing the renderer. No physical qualification or feature freeze at this step.
+
 ## Astra 2.0 Settings
 
 - On 2026-12-12, ARMv7 test build 2026121202 showed both QR codes, the dedication and device information on rail focus alone. Both codes decoded from the physical TV screenshot to the expected support and repository URLs. The test package used a matching About build marker. Release notes remain available through What's New.

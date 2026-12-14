@@ -6,7 +6,9 @@
 // Layout (dp on a 960 x 540 screen; k = view width / 960). Give the view the
 // whole screen. It draws one panel inside its frame and sizes it to its
 // contents, as the React Native pop-up it replaces did:
-//   panel    top 22, left and right 26, max height 335, padding 12, radius 4
+//   panel    top 22, left and right 26, max height 335, padding 12, radius 4.
+//            With fewer columns than `W` slots, each column keeps its width
+//            from W slots and the panel shrinks to fit and centres.
 //   title    14, heaviest weight, 2 under
 //   stream   11, 8 under (the line under the title)
 //   columns  side by side, equal width, 9 apart. Each: a heading (10, heavy,
@@ -32,6 +34,8 @@
 //   AO1                                   header, always first
 //   T|<title>
 //   S|<stream info line>
+//   W|<slots>                             columns the panel is sized for;
+//                                         absent: the column count
 //   C|<heading>|<empty text>|<hint>       starts a column; '' for none
 //   R|<selected 0/1>|<label>|<tone>|<badge label>   a row of that column
 //   Records are separated by a newline; fields by '|'. Inside a field a
@@ -90,6 +94,7 @@ struct OptionsData {
   bool valid{false};
   std::string title;
   std::string streamInfo;
+  int slots{0};  // 0 when the model has no W record
   std::vector<OptionsColumnData> columns;
 };
 

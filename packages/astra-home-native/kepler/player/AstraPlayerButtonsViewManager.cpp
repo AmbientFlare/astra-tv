@@ -24,7 +24,8 @@ constexpr float kLabelMargin = 12.0f;   // the label stays this far in
 constexpr std::size_t kMaxParked = 2;
 
 bool isCentre(std::string const& id) {
-  return id == "skipBack" || id == "playPause" || id == "skipForward";
+  return id == "prevChapter" || id == "skipBack" || id == "playPause" ||
+         id == "skipForward" || id == "nextChapter";
 }
 
 }  // namespace
@@ -253,6 +254,12 @@ void AstraPlayerButtonsViewManager::draw(ButtonsState& s,
     } else if (item.id == "playPause") {
       icon = s.paused ? "play" : "pause";
       size = 28;
+    } else if (item.id == "prevChapter") {
+      icon = "chapterBack";
+      size = 22;
+    } else if (item.id == "nextChapter") {
+      icon = "chapterForward";
+      size = 22;
     } else if (item.id == "audioSubs") {
       icon = "captions";
     } else if (item.id == "chapters") {

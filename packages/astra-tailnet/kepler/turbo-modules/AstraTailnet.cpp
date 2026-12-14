@@ -1,3 +1,4 @@
+#include <memory>
 #include "AstraTailnet.h"
 
 #include "astra_tailnet.h"
@@ -17,6 +18,10 @@ void AstraTailnet::aggregateMethods(
     methodAggregator.addMethod("setTarget", 1, &AstraTailnet::setTarget);
     methodAggregator.addMethod("hasRoute", 1, &AstraTailnet::hasRoute);
     methodAggregator.addMethod("signOut", 1, &AstraTailnet::signOut);
+    methodAggregator.addMethod(
+        "startServerSearch", 2, &AstraTailnet::startServerSearch);
+    methodAggregator.addMethod(
+        "serverSearchResult", 0, &AstraTailnet::serverSearchResult);
     methodAggregator.addMethod("stop", 0, &AstraTailnet::stop);
 }
 
@@ -54,6 +59,27 @@ int32_t AstraTailnet::hasRoute(std::string host) {
 
 int32_t AstraTailnet::signOut(std::string stateDir) {
     return astra_tailnet_sign_out(stateDir.c_str());
+}
+
+int32_t AstraTailnet::startServerSearch(int32_t port, int32_t timeoutMs) {
+    if (port <= 0 || port > 65535 || timeoutMs < 0) {
+        return -1;
+    }
+    return astra_tailnet_start_server_search(static_cast<uint16_t>(port),
+                                             static_cast<uint32_t>(timeoutMs));
+}
+
+// Empty while the search is running.
+std::string AstraTailnet::serverSearchResult() {
+    // The FFI writes exactly n bytes. Avoid zero-filling a large string
+    // on every poll or retaining a search buffer after setup.
+    constexpr size_t capacity = 64 * 1024;
+    std::unique_ptr<char[]> buf(new char[capacity]);
+    int32_t n = astra_tailnet_server_search_result(buf.get(), capacity);
+    if (n == 0) return "";
+    // No active search or an oversized result is terminal, not pending.
+    if (n < 0 || static_cast<size_t>(n) > capacity) return "[]";
+    return std::string(buf.get(), static_cast<size_t>(n));
 }
 
 bool AstraTailnet::stop() {

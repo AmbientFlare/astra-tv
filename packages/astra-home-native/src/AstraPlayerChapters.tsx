@@ -15,9 +15,12 @@ export interface AstraPlayerChaptersProps {
   chapters: readonly PlayerChapterCard[];
   /** Index into `chapters`; -1 or omitted draws no focus. */
   focusIndex?: number;
-  /** The focused card's picture; only that card ever loads one. */
-  imageUrl?: string | null;
-  /** True to drop the decoded picture, for example while the row is hidden. */
+  /**
+   * Where each card's picture comes from, one record per chapter (see
+   * encodeChapterPictures). Native loads only the cards on screen.
+   */
+  pictures?: string | null;
+  /** True to drop the decoded pictures, for example while the row is hidden. */
   releaseImages?: boolean;
   /** From encodePalette. */
   palette: string;
@@ -37,13 +40,13 @@ export const encodeChapters = (
 
 /**
  * The player's chapters row, drawn natively: a card per chapter with its name
- * and start time, and a picture on the focused card only. Display only; the
+ * and start time, and a picture on each card on screen. Display only; the
  * overlay's dispatcher owns focus and passes `focusIndex`.
  */
 const AstraPlayerChaptersBase = ({
   chapters,
   focusIndex = -1,
-  imageUrl,
+  pictures,
   releaseImages = false,
   palette,
   style,
@@ -51,7 +54,7 @@ const AstraPlayerChaptersBase = ({
   <AstraPlayerChaptersNative
     chapters={encodeChapters(chapters)}
     focusIndex={focusIndex}
-    imageUrl={imageUrl ?? ''}
+    pictures={pictures ?? ''}
     releaseImages={releaseImages}
     palette={palette}
     focusable={false}

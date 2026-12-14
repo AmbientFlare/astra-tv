@@ -48,6 +48,17 @@ let currentLocale: Locale = 'en';
 export const isLocale = (value: unknown): value is Locale =>
   typeof value === 'string' && value in LOCALE_TAGS;
 
+// The Fire TV's own language, for preselecting a choice. Never throws.
+export const systemLocale = (): Locale => {
+  try {
+    const tag = Intl.DateTimeFormat().resolvedOptions().locale;
+    const language = tag.slice(0, 2).toLowerCase();
+    return isLocale(language) ? language : 'en';
+  } catch {
+    return 'en';
+  }
+};
+
 export const getLocale = (): Locale => currentLocale;
 
 export const getLocaleTag = (): string => LOCALE_TAGS[currentLocale];

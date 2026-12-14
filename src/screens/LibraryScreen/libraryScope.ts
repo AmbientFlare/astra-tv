@@ -160,6 +160,9 @@ export const useLibraryScope = ({
     async (
       options: GetItemsOptions,
       fresh: boolean,
+      // Where a split view resumes, in place of the screen's own position;
+      // a play order reads on without moving the grid's cursors.
+      from?: ScopeCursors | null,
     ): Promise<{
       page: {items: JellyfinMediaItem[]; totalRecordCount: number};
       cursors: ScopeCursors | null;
@@ -185,7 +188,7 @@ export const useLibraryScope = ({
             serverProfile.userId,
             {...query, startIndex, limit},
           ),
-        fresh ? null : cursorsRef.current,
+        fresh ? null : from !== undefined ? from : cursorsRef.current,
         options.limit ?? LIBRARY_PAGE_SIZE,
         scopeCompare(options.sortBy, options.sortDescending),
       );

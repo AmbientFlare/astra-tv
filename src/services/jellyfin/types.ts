@@ -333,6 +333,11 @@ export interface DiscoveredServer {
   id: string;
   name: string;
   address: string;
+  /**
+   * Found on the local network, or on a device on the viewer's tailnet.
+   * `saved` marks a saved profile listed with them (onboarding's server page).
+   */
+  via?: 'lan' | 'tailnet' | 'saved';
 }
 
 export interface DiscoveryOptions {

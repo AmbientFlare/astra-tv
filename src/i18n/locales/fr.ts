@@ -53,7 +53,6 @@ export const fr: Messages = {
   'settings.statusUnknown': 'État : {value}',
   'common.back': 'Retour',
   'common.cancel': 'Annuler',
-  'setup.headerSubtitle': 'Connectez votre serveur multimédia',
   'setup.discoveryFailed': 'La recherche de serveurs a échoué.',
   'setup.unreachable': 'Impossible de joindre le serveur.',
   'setup.signInFailed': 'Impossible de se connecter.',
@@ -61,17 +60,9 @@ export const fr: Messages = {
   'setup.quickConnectExpired':
     'Quick Connect a expiré ou a perdu le contact avec le serveur.',
   'setup.quickConnectFailed': 'La connexion Quick Connect a échoué.',
-  'setup.serverTypeTitle': 'À quoi vous connectez-vous ?',
-  'setup.serverTypeSubtitle':
-    'Choisissez le serveur multimédia auquel Astra doit se connecter.',
-  'setup.embyComingSoonLabel': 'Emby, bientôt disponible',
-  'setup.comingSoon': 'Bientôt',
-  'setup.pressSelect': 'Appuyez sur Sélectionner',
   'setup.findServerTitle': 'Trouver votre serveur',
   'setup.scanningForServers': 'Recherche de serveurs...',
-  'setup.foundOnNetwork': 'Trouvés sur votre réseau',
   'setup.noServersFound': 'Aucun serveur local trouvé.',
-  'setup.scanning': 'Recherche',
   'setup.scanAgain': 'Relancer la recherche',
   'setup.serverAddress': 'Adresse du serveur',
   'setup.serverUrl': 'URL du serveur',
@@ -97,15 +88,12 @@ export const fr: Messages = {
   'setup.codeStep2':
     '2. Ouvrez le menu utilisateur et choisissez Quick Connect.',
   'setup.codeStep3': '3. Saisissez ce code et validez la connexion.',
-  'setup.yourCode': 'Votre code',
   'setup.signingInEllipsis': 'Connexion...',
   'setup.waitingApproval': 'En attente de validation...',
   'setup.signIn': 'Se connecter',
   'setup.signingIn': 'Connexion',
   'setup.enterAccountOn': 'Saisissez votre compte sur {name}.',
-  'setup.theServer': 'le serveur',
   'setup.username': 'Nom d’utilisateur',
-  'setup.usernamePlaceholder': 'Nom d’utilisateur du serveur',
   'setup.password': 'Mot de passe',
   'errors.enterServerAddress': 'Saisissez une adresse de serveur.',
   'errors.transcodeNotPermitted':
@@ -158,6 +146,8 @@ export const fr: Messages = {
   'player.pause': 'Pause',
   'player.play': 'Lecture',
   'player.skipBack': 'Reculer',
+  'player.previousChapter': 'Chapitre précédent',
+  'player.nextChapter': 'Chapitre suivant',
   'player.skipForward': 'Avancer',
   'player.audioSubtitles': 'Audio et sous-titres',
   'player.startOver': 'Recommencer',
@@ -203,6 +193,8 @@ export const fr: Messages = {
   'app.loading': 'Chargement d’Astra',
   'app.loadFailed':
     'Astra n’a pas pu lire ses réglages enregistrés. Vos serveurs et connexions sont toujours là ; réessayez.',
+  'splash.firstTime': 'Préparation d’Astra pour la première fois',
+  'splash.loading': 'Chargement d’Astra',
   'exit.title': 'Quitter Astra ?',
   'exit.body':
     'Appuyez de nouveau sur Retour pour fermer l’app, ou choisissez Rester.',
@@ -215,29 +207,18 @@ export const fr: Messages = {
     'Toujours pas de connexion. Réessayez dans un instant.',
   'connection.checking': 'Vérification…',
   'capabilities.hardwareLabel': 'Oui, il a une carte graphique',
-  'capabilities.hardwareDetail':
-    'Un GPU dédié se charge de la conversion. Meilleurs résultats en 4K et HDR.',
   'capabilities.cpuLabel': 'Non, processeur uniquement',
-  'capabilities.cpuDetail':
-    'Gère la plupart des vidéos 1080p. Astra ne lui demandera pas de convertir la 4K HDR, mais réessaiera de temps en temps au cas où il en serait capable.',
   'capabilities.unknownLabel': 'Je ne sais pas',
-  'capabilities.unknownDetail':
-    'Aucun problème, même pour le serveur de quelqu’un d’autre. Astra le découvre lors de vos premières lectures et s’en souvient.',
   'capabilities.surroundLabel': 'Son surround',
   'capabilities.surroundDetail':
     '5.1 ou plus, via un ampli ou une barre de son. Astra demande jusqu’à six canaux.',
   'capabilities.stereoLabel': 'Stéréo',
   'capabilities.stereoDetail':
     'Haut-parleurs de la TV ou système deux canaux. Les pistes surround sont mixées en stéréo.',
-  'capabilities.videoTitle': 'Votre serveur peut-il convertir la vidéo ?',
-  'capabilities.videoBody':
-    'Certaines vidéos doivent être converties avant que cet appareil puisse les lire. La façon dont {name} s’en charge détermine ce qu’Astra lui demande.',
   'capabilities.audioTitle': 'Comment votre son est-il installé ?',
   'capabilities.audioBody':
     'Cela détermine combien de canaux audio Astra demande.',
   'capabilities.stepOf': 'Étape {step} sur {total}',
-  'capabilities.footnote':
-    'Vous pourrez modifier ces choix dans les Paramètres ; ils sont enregistrés séparément pour chaque serveur.',
   'settings.unlimited': 'Illimité',
   'settings.capabilityUnable':
     'Astra a demandé à ce serveur de réencoder un titre exigeant et rien n’en est sorti, il a donc cessé de le demander. Choisissez une réponse ici pour qu’il réessaie.',
@@ -336,6 +317,9 @@ export const fr: Messages = {
   'settings.favoritesRow': 'Favoris',
   'settings.pinnedCollection': 'Collection épinglée',
   'settings.libraryRow': 'Bibliothèque',
+  'settings.homeLibrariesGroup': 'Bibliothèques dans les rangées de l’accueil',
+  'settings.homeLibrariesHint':
+    'Choisissez les bibliothèques qui alimentent les rangées de l’accueil',
   'settings.pinCollections': 'Épingler des collections et playlists',
   'settings.noCollections': 'Aucune collection ni playlist trouvée.',
   'settings.railLibraries': 'Bibliothèques de la barre',
@@ -405,7 +389,7 @@ export const fr: Messages = {
   'settings.subtitleMode': 'Mode des sous-titres',
   'settings.subtitleAppearance': 'Apparence des sous-titres',
   'settings.textWithShadow': 'Texte avec ombre',
-  'settings.nextEpisodeAutoplay': 'Lecture auto de l’épisode suivant',
+  'settings.nextEpisodeAutoplay': 'Lire automatiquement le titre suivant',
   'settings.countdownValue': 'Compte à rebours : {seconds} s',
   'settings.countdownDuration': 'Durée du compte à rebours',
   'settings.stillWatching': 'Demander si vous regardez encore',
@@ -465,9 +449,6 @@ export const fr: Messages = {
     "Les serveurs de votre tailnet ne fonctionnent plus tant que ce téléviseur ne s'est pas reconnecté. Vous pouvez supprimer l'ancien appareil {name} dans la console d'administration Tailscale.",
   'setup.tailscaleButton': 'Se connecter avec Tailscale',
   'setup.tailscaleTitle': 'Se connecter avec Tailscale',
-  'setup.tailscaleSubtitle':
-    "Pour un serveur que vous joignez par Tailscale. Connectez ce téléviseur à votre tailnet, puis saisissez l'adresse ou le nom Tailscale du serveur.",
-  'setup.tailscaleContinue': 'Continuer',
   'settings.about': 'À propos',
   'about.build': 'Build : {build}',
   'about.buildDate': 'Date du build : {date}',
@@ -816,6 +797,8 @@ export const fr: Messages = {
   'detail.guestStar': 'Invité',
   'player.decoderRisk':
     'Cette vidéo risque de ne pas être fluide sur cet appareil. Vous pouvez essayer une autre version du fichier.',
+  'player.serverConverting':
+    'Votre serveur convertit cette vidéo avec son processeur, la lecture peut donc manquer de fluidité. Un fichier que votre téléviseur peut lire directement aura une meilleure image.',
   'player.serverConversionFailed':
     'Cette vidéo est en Dolby Vision sans version HDR10 intégrée : votre serveur Jellyfin doit donc la convertir, et cela n’a pas fonctionné. Vérifiez que le tone mapping fonctionne sur le serveur, ou baissez le débit de streaming maximal dans les Paramètres.',
   'player.preparing': 'Préparation de la lecture...',
@@ -908,4 +891,52 @@ export const fr: Messages = {
   'poster.version': 'Lire une autre version…',
   'poster.resumeNext': 'Reprendre S{season} · É{episode}',
   'poster.failed': 'Échec de la mise à jour. Réessayez.',
+  'onboarding.languageTitle': 'Dans quelle langue Astra doit-il s’afficher ?',
+  'onboarding.languageBody':
+    'Vous pourrez la changer à tout moment dans les Réglages.',
+  'onboarding.yes': 'Oui',
+  'onboarding.no': 'Non',
+  'onboarding.tailscaleTitle': 'Utilisez-vous Tailscale ?',
+  'onboarding.tailscaleBody':
+    'Tailscale permet à ce téléviseur de joindre votre serveur depuis n’importe où, sans ouvrir de ports sur votre box.',
+  'onboarding.tailscaleYesDetail':
+    'Vous connecterez ensuite ce téléviseur à votre tailnet.',
+  'onboarding.tailscaleNoDetail': 'Chercher des serveurs sur ce réseau.',
+  'onboarding.serverBody':
+    'Les serveurs apparaissent ici dès qu’ils sont trouvés.',
+  'onboarding.viaNetwork': 'Réseau',
+  'onboarding.viaTailnet': 'Tailscale',
+  'onboarding.viaSaved': 'Enregistré',
+  'onboarding.typeAddress': 'Saisir une adresse',
+  'onboarding.quickConnectOff': 'Quick Connect est désactivé sur ce serveur.',
+  'onboarding.videoCardTitle':
+    'Votre serveur a-t-il une carte graphique pour convertir les vidéos ?',
+  'onboarding.videoCardBody':
+    'Certains fichiers doivent être convertis avant que ce téléviseur puisse les lire. Astra ne le demande à votre serveur que s’il peut suivre.',
+  'onboarding.videoCardYesDetail':
+    'Astra pourra lui demander de convertir un fichier que ce téléviseur ne lit pas directement.',
+  'onboarding.videoCardNo': 'Non, ou je ne sais pas',
+  'onboarding.videoCardNoDetail':
+    'Astra lit les fichiers tels quels et ne demande jamais au serveur de les convertir.',
+  'onboarding.subtitlesTitle': 'Quand afficher les sous-titres ?',
+  'onboarding.subtitleLookTitle': 'Quel style pour les sous-titres ?',
+  'onboarding.subtitleLookBody': 'Gauche et droite changent le réglage.',
+  'onboarding.audioLanguageTitle': 'Quelle langue audio préférez-vous ?',
+  'onboarding.accentTitle': 'Choisissez une couleur pour Astra',
+  'onboarding.accentBody':
+    'Elle marque le focus et les éléments en vue dans toute l’app.',
+  'onboarding.watchingTitle': 'Comment aimez-vous regarder ?',
+  'onboarding.librariesTitle': 'Quelles médiathèques afficher sur l’Accueil ?',
+  'onboarding.librariesBody':
+    'Une médiathèque désactivée reste dans le menu ; ses titres ne remplissent simplement pas les rangées de l’Accueil.',
+  'onboarding.done': 'Terminé',
+  'onboarding.doneTitle': 'Tout est prêt',
+  'onboarding.doneBody':
+    'Vous pourrez tout modifier plus tard dans les Réglages.',
+  'onboarding.videoCardMeasured':
+    'Astra a constaté que {name} ne peut pas convertir les vidéos.',
+  'onboarding.videoCardMeasuredWorks':
+    'Astra a constaté que {name} peut convertir les vidéos.',
+  'onboarding.tailnetSignInFirst':
+    'Ce serveur est sur votre tailnet. Connectez d’abord ce téléviseur à Tailscale.',
 };

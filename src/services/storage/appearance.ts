@@ -36,6 +36,8 @@ export interface AppearancePrefs {
   homeRows: HomeRowSetting[];
   railLibraryOrder: string[];
   hiddenRailLibraryIds: string[];
+  /** Library ids left out of Home's rows, per server (serverCapabilityKey). */
+  homeRowHiddenLibraries: Record<string, string[]>;
   appearanceMigrated: true;
 }
 
@@ -71,6 +73,7 @@ export const DEFAULT_APPEARANCE: AppearancePrefs = {
   homeRows: defaultRows(),
   railLibraryOrder: [],
   hiddenRailLibraryIds: [],
+  homeRowHiddenLibraries: {},
   appearanceMigrated: true,
 };
 
@@ -95,6 +98,19 @@ const oneOf = <T>(allowed: readonly T[], value: unknown, fallback: T): T =>
 
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((v) => typeof v === 'string') : [];
+
+const validHiddenByServer = (value: unknown): Record<string, string[]> => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return {};
+  }
+  const result: Record<string, string[]> = {};
+  for (const [key, ids] of Object.entries(value)) {
+    if (Array.isArray(ids)) {
+      result[key] = strings(ids);
+    }
+  }
+  return result;
+};
 
 const validRows = (value: unknown): HomeRowSetting[] => {
   if (!Array.isArray(value)) {
@@ -166,6 +182,7 @@ export const migrateAppearance = (stored: StoredPrefs): AppearancePrefs => {
     homeRows: validRows(source.homeRows),
     railLibraryOrder: strings(source.railLibraryOrder),
     hiddenRailLibraryIds: strings(source.hiddenRailLibraryIds),
+    homeRowHiddenLibraries: validHiddenByServer(source.homeRowHiddenLibraries),
     appearanceMigrated: true,
   };
 };

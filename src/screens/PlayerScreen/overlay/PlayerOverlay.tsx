@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import {
   AstraPlayerButtons,
@@ -13,12 +13,14 @@ import {
 import {t} from '../../../i18n';
 import {getTrickplayInfo} from '../../../services/jellyfin/trickplay';
 import type {TrickplayInfo} from '../../../services/jellyfin/trickplay';
+import {trace} from '../../../services/logging/trace';
 import {colors} from '../../../theme';
 import type {PositionStore} from '../positionStore';
 import type {ButtonId, OverlayState, PlayerUiState} from './contract';
+import {encodeChapterPictures} from './chapterPictures';
 import {visibleButtons} from './dispatch';
 import {clockTime} from './format';
-import {chapterImageUrl, OverlayMedia, trickplaySheetUrl} from './mediaUrls';
+import {OverlayMedia, trickplaySheetUrl} from './mediaUrls';
 import {optionsModel, promptModel} from './models';
 import {optionsViewProps} from './optionsProps';
 import {encodePalette} from './paletteCodec';
@@ -36,6 +38,10 @@ const PEEK_MARGIN = 12;
 
 const buttonLabel = (id: ButtonId, s: PlayerUiState): string => {
   switch (id) {
+    case 'prevChapter':
+      return t('player.previousChapter');
+    case 'nextChapter':
+      return t('player.nextChapter');
     case 'skipBack':
       return t('player.skipBack');
     case 'playPause':
@@ -225,22 +231,39 @@ export const PlayerOverlay = ({
   );
 
   const preview = state.seekPreviewSec;
+  // The chapters row cuts its pictures from the same sheets, so while it is
+  // open the seek bar holds none: no thumbnail, and its sheets released.
+  const chaptersOpen = layer === 'chapters';
   const thumb = useMemo(
     () =>
-      media && info && preview !== null
+      media && info && preview !== null && !chaptersOpen
         ? trickplayTile(info, preview, (sheet, width) =>
             trickplaySheetUrl(media, sheet, width),
           )
         : null,
-    [media, info, preview],
+    [media, info, preview, chaptersOpen],
   );
 
-  const focusedChapter =
-    layer === 'chapters' ? state.chapters[overlay.chapterIndex] : undefined;
-  const focusedChapterImage =
-    media && focusedChapter
-      ? chapterImageUrl(media, overlay.chapterIndex, focusedChapter.imageTag)
-      : null;
+  const chapterPictures = useMemo(
+    () => (media ? encodeChapterPictures(media, state.chapters, info) : null),
+    [media, state.chapters, info],
+  );
+  // Once per item, when the row first opens: do its chapters carry pictures?
+  const tracedItem = useRef<string | null>(null);
+  const tracedId = media?.itemId ?? null;
+  useEffect(() => {
+    if (layer !== 'chapters' || tracedItem.current === tracedId) {
+      return;
+    }
+    tracedItem.current = tracedId;
+    const tagged = state.chapters.filter((chapter) => chapter.imageTag).length;
+    trace(
+      'chapters.images',
+      `count=${state.chapters.length} tagged=${tagged} trickplay=${
+        info ? 'yes' : 'no'
+      }`,
+    );
+  }, [layer, tracedId, state.chapters, info]);
 
   const showChrome =
     !state.live &&
@@ -306,7 +329,7 @@ export const PlayerOverlay = ({
               : `${delta < 0 ? '-' : '+'}${state.seekStepSec} s`
           }
           thumb={thumb}
-          releaseImages={releaseImages}
+          releaseImages={releaseImages || chaptersOpen}
           palette={palette}
           style={[
             styles.bottom,
@@ -332,7 +355,7 @@ export const PlayerOverlay = ({
         <AstraPlayerChapters
           chapters={chapterCards}
           focusIndex={overlay.chapterIndex}
-          imageUrl={focusedChapterImage}
+          pictures={chapterPictures}
           releaseImages={releaseImages}
           palette={palette}
           style={[styles.bottom, {bottom: BOTTOM_MARGIN}]}
@@ -340,7 +363,11 @@ export const PlayerOverlay = ({
       ) : null}
       {layer === 'options' ? (
         <AstraPlayerOptions
-          {...optionsViewProps(optionsModel(state), overlay, rawPalette)}
+          {...optionsViewProps(
+            optionsModel(state, overlay.optionsPanel),
+            overlay,
+            rawPalette,
+          )}
           style={StyleSheet.absoluteFill}
         />
       ) : null}

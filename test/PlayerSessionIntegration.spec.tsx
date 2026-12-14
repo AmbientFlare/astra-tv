@@ -131,6 +131,7 @@ jest.mock('../src/services/storage', () => ({
 jest.mock('../src/services/jellyfin', () => ({
   getMediaSegments: jest.fn(async () => []),
   getAdjacentEpisodes: jest.fn(async () => []),
+  getItemDetails: jest.fn(),
   getStreamUrl: jest.fn(),
   reportPlaybackStart: jest.fn(async () => undefined),
   reportPlaybackProgress: jest.fn(async () => undefined),
@@ -157,13 +158,16 @@ import {
   ExternalSubtitleOverlay,
 } from '../src/screens/PlayerScreen';
 import {getSleepTimer, setSleepTimer} from '../src/services/sleepTimer';
+import {audioPlayback} from '../src/services/audioPlayer';
 import {getUserPreferences, recordPlayback} from '../src/services/storage';
 import {createPositionStore} from '../src/screens/PlayerScreen/positionStore';
 import * as playbackStats from '../src/services/telemetry/playbackStats';
 import {ServerResponseError} from '../src/services/jellyfin/http';
 import {
   getAdjacentEpisodes,
+  getItemDetails,
   getStreamUrl,
+  reportPlaybackProgress,
   reportPlaybackStart,
   reportPlaybackStopped,
 } from '../src/services/jellyfin';
@@ -201,6 +205,9 @@ const promptKind = (view: ReturnType<typeof mount>) => {
     ? model.split('\u001f')[0]
     : null;
 };
+// The options panel's native view, present while the options layer is open.
+const optionsHost = (view: ReturnType<typeof mount>) =>
+  hostWith(view, 'focusColumn');
 const previewText = (view: ReturnType<typeof mount>) => {
   const bar = seekHost(view);
   return bar ? `${bar.props.stepLabel} ${bar.props.targetLabel}` : '';
@@ -825,6 +832,120 @@ describe('PlayerScreen native session integration', () => {
     });
   });
 
+  it('keeps the options panel open while an audio pick reloads the stream', async () => {
+    const audio = (index: number, title: string): any => ({
+      id: `audio-${index}`,
+      index,
+      title,
+    });
+    (getStreamUrl as jest.Mock).mockImplementation(async () => ({
+      ...stream,
+      audioTracks: [audio(1, 'English'), audio(2, 'Spanish')],
+    }));
+    const view = mount();
+    await start(view);
+    await act(async () => {
+      mockRemote({eventType: 'menu'});
+    });
+    expect(optionsHost(view)).toBeDefined();
+    const calls = (getStreamUrl as jest.Mock).mock.calls.length;
+    await tap('down');
+    await tap('select');
+    // The pick asked the server for a new stream, and the panel is still up.
+    expect((getStreamUrl as jest.Mock).mock.calls.length).toBe(calls + 1);
+    expect(optionsHost(view)).toBeDefined();
+    await act(async () => {
+      view.unmount();
+      await flush();
+    });
+  });
+
+  // The audio rows of the open pop-up that carry the check mark.
+  const checkedRows = (view: ReturnType<typeof mount>) =>
+    String(optionsHost(view)?.props.model ?? '')
+      .split('\n')
+      .filter((line) => line.startsWith('R|1|'));
+  const twoAudioTracks = () => {
+    const audio = (index: number, title: string): any => ({
+      id: `audio-${index}`,
+      index,
+      title,
+    });
+    return [audio(1, 'English'), audio(2, 'Spanish')];
+  };
+
+  it('moves the audio check mark at once, before the stream is released', async () => {
+    (getStreamUrl as jest.Mock).mockImplementation(async () => ({
+      ...stream,
+      audioTracks: twoAudioTracks(),
+    }));
+    const view = mount();
+    await start(view);
+    await act(async () => {
+      mockRemote({eventType: 'menu'});
+    });
+    expect(checkedRows(view)[0]).toContain('English');
+    // The release of the old stream has not finished yet.
+    const released = deferred<void>();
+    (audioPlayback.stop as jest.Mock).mockReturnValueOnce(released.promise);
+    let checkedWhileReleasing: string | undefined;
+    try {
+      await tap('down');
+      await tap('select');
+      checkedWhileReleasing = checkedRows(view)[0];
+    } finally {
+      await act(async () => {
+        released.resolve();
+        await flush();
+      });
+    }
+    expect(checkedWhileReleasing).toContain('Spanish');
+    expect(checkedRows(view)[0]).toContain('Spanish');
+    await act(async () => {
+      view.unmount();
+      await flush();
+    });
+  });
+
+  it('puts the audio pick back and closes the pop-up when the reload fails', async () => {
+    let calls = 0;
+    (getStreamUrl as jest.Mock).mockImplementation(async () => {
+      calls += 1;
+      if (calls === 2) {
+        throw new Error('offline');
+      }
+      return {...stream, audioTracks: twoAudioTracks()};
+    });
+    const view = mount();
+    await start(view);
+    await act(async () => {
+      mockRemote({eventType: 'menu'});
+    });
+    await tap('down');
+    await tap('select');
+    expect((getStreamUrl as jest.Mock).mock.calls).toHaveLength(2);
+    // The error prompt is up, with no pop-up left open under it.
+    expect(promptKind(view)).toBe('startupError');
+    expect(optionsHost(view)).toBeUndefined();
+
+    // Retry asks for the track that played before the failed pick. The
+    // pick's Select was never released, so wait out its repeat window.
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    await tap('select');
+    expect((getStreamUrl as jest.Mock).mock.calls).toHaveLength(3);
+    expect((getStreamUrl as jest.Mock).mock.calls[2][5].audioStreamIndex).toBe(
+      1,
+    );
+    await act(async () => {
+      mockRemote({eventType: 'menu'});
+    });
+    expect(checkedRows(view)[0]).toContain('English');
+    await act(async () => {
+      view.unmount();
+      await flush();
+    });
+  });
+
   it('removes subtitle-only conversion when selecting Off', async () => {
     const track: any = {
       id: 'sub',
@@ -850,13 +971,8 @@ describe('PlayerScreen native session integration', () => {
     expect((getStreamUrl as jest.Mock).mock.calls[1][5].forceTranscode).toBe(
       true,
     );
-    await act(async () => {
-      // A real remote releases the first press before the second.
-      mockRemote({eventType: 'menu', eventKeyAction: 1});
-      mockRemote({eventType: 'context_menu'});
-    });
-    // The pop-up reopens on the selected track; Up moves to Off.
-    await tap('right');
+    // The reload leaves the pop-up open on the picked track; Up moves to Off.
+    expect(optionsHost(view)).toBeDefined();
     await tap('up');
     await tap('select');
     expect((getStreamUrl as jest.Mock).mock.calls[2][5].forceTranscode).toBe(
@@ -920,6 +1036,96 @@ describe('PlayerScreen native session integration', () => {
       callsAfterStart,
     );
     expect(mockVideos).toHaveLength(1);
+    await act(async () => {
+      view.unmount();
+      await flush();
+    });
+  });
+
+  it('does nothing when the checked audio row is picked again', async () => {
+    (getStreamUrl as jest.Mock).mockImplementation(async () => ({
+      ...stream,
+      audioTracks: twoAudioTracks(),
+    }));
+    const view = mount();
+    await start(view);
+    await act(async () => {
+      mockRemote({eventType: 'menu'});
+    });
+    // The pop-up opens on the checked row, the track already playing.
+    expect(checkedRows(view)[0]).toContain('English');
+    const calls = (getStreamUrl as jest.Mock).mock.calls.length;
+    const stops = (audioPlayback.stop as jest.Mock).mock.calls.length;
+    await tap('select');
+    expect((getStreamUrl as jest.Mock).mock.calls).toHaveLength(calls);
+    expect((audioPlayback.stop as jest.Mock).mock.calls).toHaveLength(stops);
+    expect(mockVideos).toHaveLength(1);
+    expect(optionsHost(view)).toBeDefined();
+    await act(async () => {
+      view.unmount();
+      await flush();
+    });
+  });
+
+  it('does nothing when the active subtitle row is picked again', async () => {
+    // A burn-in track: picking it again would otherwise convert the stream
+    // a second time.
+    const track: any = {
+      id: 'sub',
+      index: 2,
+      title: 'English',
+      burnInRequired: true,
+    };
+    (getStreamUrl as jest.Mock).mockImplementation(async () => ({
+      ...stream,
+      subtitleTracks: [track],
+      subtitleStreamIndex: 2,
+      subtitleBurnIn: true,
+    }));
+    const view = mount();
+    await start(view);
+    await act(async () => {
+      mockRemote({eventType: 'menu'});
+    });
+    const calls = (getStreamUrl as jest.Mock).mock.calls.length;
+    // Right lands on the Subtitles column's checked row, the active track.
+    await tap('right');
+    await tap('select');
+    expect((getStreamUrl as jest.Mock).mock.calls).toHaveLength(calls);
+    expect(mockVideos).toHaveLength(1);
+    await act(async () => {
+      view.unmount();
+      await flush();
+    });
+  });
+
+  it('does nothing when Off is picked while subtitles are already off', async () => {
+    const track: any = {
+      id: 'sub',
+      index: 2,
+      title: 'English',
+      burnInRequired: true,
+    };
+    (getStreamUrl as jest.Mock).mockImplementation(async () => ({
+      ...stream,
+      subtitleTracks: [track],
+      subtitleStreamIndex: undefined,
+      subtitleBurnIn: false,
+    }));
+    const view = mount();
+    await start(view);
+    await act(async () => {
+      mockRemote({eventType: 'menu'});
+    });
+    const calls = (getStreamUrl as jest.Mock).mock.calls.length;
+    const progress = (reportPlaybackProgress as jest.Mock).mock.calls.length;
+    // Right lands on Off, the checked row.
+    await tap('right');
+    await tap('select');
+    expect((getStreamUrl as jest.Mock).mock.calls).toHaveLength(calls);
+    expect((reportPlaybackProgress as jest.Mock).mock.calls).toHaveLength(
+      progress,
+    );
     await act(async () => {
       view.unmount();
       await flush();
@@ -1819,6 +2025,117 @@ describe('PlayerScreen next episode', () => {
       expect.objectContaining({id: 'ep-2'}),
       {automatic: false},
     );
+    await act(async () => {
+      view.unmount();
+      await flush();
+    });
+  });
+});
+
+/**
+ * A film picked from a page plays on into the next film in that page's
+ * order, under the same autoplay preference and Up next prompt as episodes.
+ */
+describe('PlayerScreen next film in a play order', () => {
+  const film: any = {
+    id: 'film-1',
+    name: 'Sample Film',
+    type: 'Movie',
+    runTimeTicks: 1000 * 10000000,
+  };
+  const nextFilm: any = {...film, id: 'film-2', name: 'Sample Film 2'};
+
+  const settle = async (ms = 0) => {
+    await act(async () => {
+      jest.advanceTimersByTime(ms);
+      await flush();
+    });
+  };
+
+  const prefs = (nextEpisodeAutoplay: boolean) => ({
+    nextEpisodeAutoplay,
+    nextEpisodeCountdownSeconds: 10,
+    skipIntroCredits: 'ignore',
+    stillWatchingAfterEpisodes: 3,
+    subtitleAppearance: 'shadow',
+  });
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.clearAllMocks();
+    mockVideos.length = 0;
+    mockShakas.length = 0;
+    mockPlayEmitsPlaying = true;
+    mockLoadGate = undefined;
+    (getStreamUrl as jest.Mock).mockResolvedValue({
+      ...stream,
+      itemId: 'film-1',
+    });
+    (reportPlaybackStart as jest.Mock).mockResolvedValue(undefined);
+    (reportPlaybackStopped as jest.Mock).mockResolvedValue(undefined);
+    (getItemDetails as jest.Mock).mockResolvedValue(nextFilm);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  const mountFilm = (onPlayNext: jest.Mock) =>
+    render(
+      <PlayerScreen
+        accessToken="token"
+        item={film}
+        onPlayNext={onPlayNext}
+        playOrder={{ids: ['film-1', 'film-2']}}
+        serverUrl="https://server"
+        userId="user-1"
+      />,
+    );
+
+  const end = async () => {
+    mockVideos[0].currentTime = 1000;
+    await act(async () => {
+      mockVideos[0].emit('ended');
+      await flush();
+    });
+  };
+
+  it('counts down and plays the next film with autoplay on', async () => {
+    (getUserPreferences as jest.Mock).mockResolvedValueOnce(prefs(true));
+    const onPlayNext = jest.fn();
+    const view = mountFilm(onPlayNext);
+    await start(view);
+    await settle();
+
+    await end();
+    expect(promptKind(view)).toBe('upNext');
+    await settle(10_000);
+    await settle();
+    expect(onPlayNext).toHaveBeenCalledTimes(1);
+    expect(onPlayNext).toHaveBeenCalledWith(
+      expect.objectContaining({id: 'film-2'}),
+      expect.objectContaining({automatic: true}),
+    );
+    await act(async () => {
+      view.unmount();
+      await flush();
+    });
+  });
+
+  it('asks with the Up next prompt when autoplay is off', async () => {
+    (getUserPreferences as jest.Mock).mockResolvedValueOnce(prefs(false));
+    const onPlayNext = jest.fn();
+    const view = mountFilm(onPlayNext);
+    await start(view);
+    await settle();
+
+    await end();
+    expect(promptKind(view)).toBe('upNext');
+    // Asking, not counting down: no draining line, and nothing plays.
+    expect(hostWith(view, 'progressMs')?.props.progressMs).toBe(0);
+    await settle(30_000);
+    expect(onPlayNext).not.toHaveBeenCalled();
+    expect(promptKind(view)).toBe('upNext');
     await act(async () => {
       view.unmount();
       await flush();

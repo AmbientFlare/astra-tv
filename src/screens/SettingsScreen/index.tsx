@@ -70,6 +70,8 @@ interface SettingsScreenProps {
   /** The signed-in profile changed in place, such as a new server address. */
   onProfileUpdated?: (profile: ServerProfile) => void;
   serverProfile: ServerProfile;
+  /** Stable saved server identity; profile.serverUrl may be a loopback route. */
+  capabilityKey?: string;
 }
 
 export const SettingsScreen = ({
@@ -80,6 +82,7 @@ export const SettingsScreen = ({
   onPreferencesChanged,
   onProfileUpdated,
   serverProfile,
+  capabilityKey: stableCapabilityKey,
 }: SettingsScreenProps) => {
   const keplerBackHandler = useKeplerBackHandler();
   const changeLanguage = useChangeLanguage();
@@ -190,7 +193,8 @@ export const SettingsScreen = ({
 
   // Kept per server: the NAS and the GPU box give different answers, and the
   // one showing here must be the one for the server currently signed in to.
-  const capabilityKey = serverCapabilityKey(serverProfile.serverUrl);
+  const capabilityKey =
+    stableCapabilityKey || serverCapabilityKey(serverProfile.serverUrl);
 
   useEffect(() => {
     let active = true;
@@ -519,6 +523,7 @@ export const SettingsScreen = ({
             onBack={pop}
             preferences={preferences}
             profile={serverProfile}
+            capabilityKey={capabilityKey}
             save={savePreferences}
           />
         );

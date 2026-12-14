@@ -2,6 +2,7 @@
 
 #include "card/AstraCardArtViewManager.h"
 #include "guide/AstraGuideGridViewManager.h"
+#include "onboarding/AstraOnboardingViewManager.h"
 #include "pace/AstraKeyPaceViewManager.h"
 #include "player/AstraPlayerButtonsViewManager.h"
 #include "player/AstraPlayerChaptersViewManager.h"
@@ -13,6 +14,7 @@
 #include "rail/AstraRailViewManager.h"
 #include "stage/AstraStageViewManager.h"
 #include "settings/AstraSettingsViewManager.h"
+#include "splash/AstraSplashViewManager.h"
 
 #include <apmf/component.h>
 #include <apmf/iface/com/amazon/apmf/InvalidArgumentError.h>
@@ -78,6 +80,13 @@ apmf::Ptr<IViewManager> ViewManagerFactory::makeViewManager(
   if (name == "AstraPlayerPrompt") {
     return apmf::Ptr<AstraPlayerPromptViewManager>::Make(viewModule,
                                                          graphicsModule);
+  }
+  if (name == "AstraSplash") {
+    return apmf::Ptr<AstraSplashViewManager>::Make(viewModule, graphicsModule);
+  }
+  if (name == "AstraOnboarding") {
+    return apmf::Ptr<AstraOnboardingViewManager>::Make(viewModule,
+                                                       graphicsModule);
   }
   throw apmf::InvalidArgumentError("Unknown Astra native component");
 }

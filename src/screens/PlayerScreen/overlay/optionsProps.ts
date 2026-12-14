@@ -11,6 +11,7 @@ import type {PlayerPalette} from './palette';
  *   AO1                                   header, always first
  *   T|<title>
  *   S|<stream info line>
+ *   W|<slots>                             columns the panel is sized for
  *   C|<heading>|<empty text>|<hint>       starts a column; '' for none
  *   R|<selected 0/1>|<label>|<tone>|<badge label>   a row of that column
  *
@@ -22,7 +23,7 @@ import type {PlayerPalette} from './palette';
  */
 export const OPTIONS_MODEL_VERSION = 'AO1';
 
-const escapeField = (text: string): string =>
+export const escapeField = (text: string): string =>
   text
     .replace(/\\/g, '\\\\')
     .replace(/\|/g, '\\|')
@@ -36,6 +37,7 @@ export const encodeOptionsModel = (model: OptionsModel): string => {
     OPTIONS_MODEL_VERSION,
     `T|${escapeField(model.title)}`,
     `S|${escapeField(model.streamInfoLine)}`,
+    `W|${model.columnSlots}`,
   ];
   for (const column of model.columns) {
     lines.push(
