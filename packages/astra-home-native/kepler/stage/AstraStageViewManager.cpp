@@ -814,23 +814,52 @@ void AstraStageViewManager::onDebounced(IView* key) {
 
 void AstraStageViewManager::loadBackdrop(StageState& s) {
   std::string const want = showsBackdrop(s) ? s.backdropUrl : "";
-  if (want == s.loadingUrl && s.backRequest) return;
+  bool const poster = isHero(s) && s.artKind == kPosterOnBlur;
+  if (want == s.loadingUrl && s.backRequest) {
+    // The same bitmap can acquire a new fit or fill while decoding.
+    s.loadingKind = s.artKind;
+    s.loadingFillUrl = poster ? s.fillUrl : "";
+    return;
+  }
   if (s.backRequest) s.backRequest->tryCancel();
   s.backRequest = nullptr;
   s.loadingUrl.clear();
   if (want.empty()) {
+    if (s.fadingOut) return;
     // No backdrop: fade the shown one out over the scrim.
     finishCrossfade(s);
     if (s.front >= 0) {
-      s.loadingUrl.clear();
+      s.fadingOut = true;
       animate(s, StageSlot::Backdrop, 1, 0, kFadeMs);
     }
     return;
   }
-  if (want == s.frontUrl && s.front >= 0) return;
+  if (want == s.frontUrl && s.front >= 0) {
+    // Returning before the fade ends must invalidate its completion callback.
+    if (s.fadingOut) {
+      s.fadingOut = false;
+      animate(s, StageSlot::Backdrop, s.backT, 1, kFadeMs);
+    }
+    bool const wasPoster = s.backKind[s.front] == kPosterOnBlur;
+    if (poster != wasPoster) {
+      auto const& layer = s.back[s.front];
+      layer->setFit(poster ? Fit::CONTAIN : Fit::COVER);
+      layer->setAlignment(poster ? ImageAlignment::CENTER
+                                 : ImageAlignment::TOP_END);
+      s.backKind[s.front] = poster ? kPosterOnBlur : "cover";
+    }
+    if (!poster || s.frontFillUrl != s.fillUrl) {
+      s.frontFillUrl = poster ? s.fillUrl : "";
+      if (s.frontFillUrl != s.fillShownUrl && s.backKind[1 - s.front].empty()) {
+        clearFill(s);
+      }
+    }
+    applyBack(s);
+    return;
+  }
   s.loadingUrl = want;
   s.loadingKind = s.artKind;
-  s.loadingFillUrl = s.artKind == kPosterOnBlur ? s.fillUrl : "";
+  s.loadingFillUrl = poster ? s.fillUrl : "";
   s.backListener = Ptr<StageImageListener>::Make(this, s.root.get(),
                                                  StageSlot::Backdrop, want);
   s.backRequest =
@@ -1028,15 +1057,23 @@ void AstraStageViewManager::onImageLoaded(IView* key, StageSlot slot,
 void AstraStageViewManager::onImageFailed(IView* key, StageSlot slot,
                                           std::string const& url) {
   StageState* s = find(key);
-  if (!s) return;
+  if (!s || s->parked) return;
   // The scrim, the title or no image at all stands in; never a broken glyph.
   if (slot == StageSlot::Backdrop && url == s->loadingUrl) {
     s->backRequest = nullptr;
     s->loadingUrl.clear();
+    // A decoded fill waiting for a failed poster can never be displayed.
+    s->pendingFill = nullptr;
+    s->pendingFillUrl.clear();
+    if (s->fillRequest && s->fillLoadingUrl != s->frontFillUrl) {
+      s->fillLoadingUrl.clear();
+      s->fillRequest->tryCancel();
+      s->fillRequest = nullptr;
+    }
     sendFullyDrawn(*s);
   } else if (slot == StageSlot::Logo && url == s->logoUrl) {
     s->logoRequest = nullptr;
-  } else if (slot == StageSlot::Notice) {
+  } else if (slot == StageSlot::Notice && url == s->noticeImageUrl) {
     s->noticeRequest = nullptr;
   } else if (slot == StageSlot::Fill && url == s->fillLoadingUrl) {
     s->fillRequest = nullptr;
@@ -1074,6 +1111,7 @@ void AstraStageViewManager::applyBack(StageState& s) {
 void AstraStageViewManager::finishCrossfade(StageState& s) {
   // The generation moves first: a cancel can report its end at once, and
   // that report must not land here again.
+  s.fadingOut = false;
   ++s.backGen;
   if (s.backAnimator) s.backAnimator->cancel();
   if (s.front < 0) return;
@@ -1095,8 +1133,9 @@ void AstraStageViewManager::finishCrossfade(StageState& s) {
   s.fillFades = false;
   if (s.front < 0 || s.backKind[s.front] != kPosterOnBlur) {
     s.frontFillUrl.clear();
-    clearFill(s);
   }
+  // Never keep the outgoing poster's blur if the next fill failed.
+  if (s.fillShownUrl != s.frontFillUrl) clearFill(s);
   applyBack(s);
 }
 
@@ -1206,10 +1245,23 @@ void AstraStageViewManager::cancelAll(StageState& s) {
   }
   s.prefetches.clear();
   s.fillLoadingUrl.clear();
+  s.fadingOut = false;
   ++s.backGen;
   ++s.noticeGen;
+  if (s.backAnimatorSubscription) s.backAnimatorSubscription->unsubscribe();
+  if (s.noticeAnimatorSubscription) s.noticeAnimatorSubscription->unsubscribe();
   if (s.backAnimator) s.backAnimator->cancel();
   if (s.noticeAnimator) s.noticeAnimator->cancel();
+  s.backAnimatorSubscription = nullptr;
+  s.noticeAnimatorSubscription = nullptr;
+  s.backAnimatorListener = nullptr;
+  s.noticeAnimatorListener = nullptr;
+  s.backAnimator = nullptr;
+  s.noticeAnimator = nullptr;
+  s.backListener = nullptr;
+  s.fillListener = nullptr;
+  s.logoListener = nullptr;
+  s.noticeListener = nullptr;
 }
 
 void AstraStageViewManager::onMounted(IView* key) {
@@ -1262,10 +1314,6 @@ void AstraStageViewManager::sweepParked() {
     if (it == stages_.end()) continue;
     auto& s = *it->second;
     if (s.lifecycleSubscription) s.lifecycleSubscription->unsubscribe();
-    if (s.backAnimatorSubscription) s.backAnimatorSubscription->unsubscribe();
-    if (s.noticeAnimatorSubscription) {
-      s.noticeAnimatorSubscription->unsubscribe();
-    }
     stages_.erase(it);
   }
 }

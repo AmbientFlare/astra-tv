@@ -112,6 +112,7 @@ struct StageState {
   std::string frontUrl;
   std::string loadingUrl;
   float backT{1};
+  bool fadingOut{false};
   // How each backdrop layer draws its image ("cover" or "posterOnBlur"),
   // and what the load in flight will be.
   std::array<std::string, 2> backKind;
