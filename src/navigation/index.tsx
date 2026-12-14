@@ -813,6 +813,8 @@ export const RootNavigator = () => {
     setCapabilities(null);
   }
 
+  // Both reads below also follow the saved server: two tailnet servers share
+  // one routed address, and a switch between them must read again.
   useEffect(() => {
     let mounted = true;
     if (!serverId) {
@@ -837,7 +839,8 @@ export const RootNavigator = () => {
     return () => {
       mounted = false;
     };
-  }, [serverId, capabilitiesVersion]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverId, savedServer, capabilitiesVersion]);
 
   const atHome = current.route === 'home';
   // Home is what shows: no questions are left to ask about this server.
@@ -907,7 +910,8 @@ export const RootNavigator = () => {
     return () => {
       mounted = false;
     };
-  }, [atHome, serverId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [atHome, serverId, savedServer]);
 
   useEffect(() => {
     const subscription = keplerBackHandler.addEventListener(

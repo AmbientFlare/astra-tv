@@ -14,6 +14,7 @@ import {
   updateServerCapabilities,
 } from '../src/services/serverCapabilities';
 import {getLibraries} from '../src/services/jellyfin';
+import {routeServerUrl} from '../src/services/tailnet';
 import {
   ServerProfile,
   updateUserPreferences,
@@ -99,6 +100,12 @@ jest.mock('../src/screens/SettingsScreen', () => {
       ),
   };
 });
+
+// Tailnet servers all go through the same loopback address while routed.
+jest.mock('../src/services/tailnet', () => ({
+  ...jest.requireActual('../src/services/tailnet'),
+  routeServerUrl: jest.fn((url: string) => url),
+}));
 
 jest.mock('../src/screens/PlayerScreen', () => ({PlayerScreen: () => null}));
 jest.mock('@amazon-devices/react-native-w3cmedia', () => ({
@@ -557,6 +564,43 @@ describe('adding a server', () => {
     expect(mockOnboarding.props.profile.id).toBe('nas');
     await pass(50);
     expect(mockHome.servers).not.toContain('nas');
+  });
+
+  it('shows Home after switching between two tailnet servers', async () => {
+    jest
+      .mocked(routeServerUrl)
+      .mockImplementation((url) =>
+        url.includes('.ts.net') ? 'http://127.0.0.1:18080' : url,
+      );
+    try {
+      const a = {...profile('a', 9), serverUrl: 'http://a.tail.ts.net:8096'};
+      const b = {...profile('b', 2), serverUrl: 'http://b.tail.ts.net:8096'};
+      await seed({profiles: [a, b], onboarded: true});
+      // Both read the routed address's record, as the navigator keys it.
+      await updateServerCapabilities(
+        serverCapabilityKey('http://127.0.0.1:18080'),
+        {serverSetupDone: true},
+      );
+      const screen = render(<RootNavigator />);
+      await waitFor(() =>
+        expect(screen.getByTestId('home-screen')).toBeTruthy(),
+      );
+      // The profile switcher opens over Home, so Home never leaves the route.
+      const rail = screen
+        .getAllByTestId('native-host')
+        .find(({props}) => typeof props.items === 'string')!;
+      fireEvent(rail, 'onSelect', {nativeEvent: {id: 'profile'}});
+      const other = await waitFor(() =>
+        screen.getByTestId('profile-switcher-b'),
+      );
+      await act(async () => {
+        fireEvent.press(other);
+      });
+      await waitFor(() => expect(mockHome.props?.serverProfile.id).toBe('b'));
+      expect(screen.getByTestId('home-screen')).toBeTruthy();
+    } finally {
+      jest.mocked(routeServerUrl).mockImplementation((url) => url);
+    }
   });
 });
 
