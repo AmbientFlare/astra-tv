@@ -75,8 +75,11 @@ export interface OnboardingScreenProps {
   onConnected: (profile: ServerProfile) => void;
   /** Every answer is saved; show Home. */
   onFinished: () => void;
-  /** Apply (synchronously) and store the language; the screen re-reads its text. */
-  onLocale: (locale: Locale) => void;
+  /**
+   * Apply (synchronously) the language; the screen re-reads its text. Only a
+   * confirmed choice (`store`, on Select) is saved.
+   */
+  onLocale: (locale: Locale, store: boolean) => void;
   /** Back on the first page: the app's exit prompt. */
   onExit: () => void;
   /**
@@ -433,7 +436,7 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
   function run(effect: OnboardingEffect) {
     switch (effect.kind) {
       case 'setLocale':
-        latest.current.onLocale(effect.locale);
+        latest.current.onLocale(effect.locale, effect.store);
         return;
       case 'scan':
         return scan();

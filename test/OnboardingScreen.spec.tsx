@@ -187,11 +187,13 @@ describe('OnboardingScreen', () => {
     await onPage(screen, 'language');
 
     // Language: moving switches the UI live; Select confirms and moves on.
+    // Focus moves are not stored: leaving mid-page keeps the stored one.
     await press(screen, 'down');
-    expect(onLocale).toHaveBeenLastCalledWith('de');
+    expect(onLocale).toHaveBeenLastCalledWith('de', false);
     await press(screen, 'up');
-    expect(onLocale).toHaveBeenLastCalledWith('en');
+    expect(onLocale).toHaveBeenLastCalledWith('en', false);
     await press(screen, 'select');
+    expect(onLocale).toHaveBeenLastCalledWith('en', true);
     await onPage(screen, 'tailscale');
     expect(props(screen).direction).toBe(1);
 

@@ -115,10 +115,19 @@ describe('dispatchOnboardingKey', () => {
     const first = start('fresh');
     expect(first.page).toBe('language');
     let r = dispatchOnboardingKey(first, 'down');
-    expect(r.effect).toEqual({kind: 'setLocale', locale: r.state.locale});
+    // Focus switches the live UI; only Select stores the language.
+    expect(r.effect).toEqual({
+      kind: 'setLocale',
+      locale: r.state.locale,
+      store: false,
+    });
     expect(r.state.locale).not.toBe('en');
     const sel = dispatchOnboardingKey(r.state, 'select');
-    expect(sel.effect).toEqual({kind: 'setLocale', locale: r.state.locale});
+    expect(sel.effect).toEqual({
+      kind: 'setLocale',
+      locale: r.state.locale,
+      store: true,
+    });
     expect(sel.state.page).toBe('tailscale');
   });
 

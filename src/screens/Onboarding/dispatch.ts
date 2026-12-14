@@ -7,7 +7,8 @@
  *   subtitles, audioLanguage, accent, libraries): the page is one list. Up and
  *   Down move focus; Left and Right do the same as Up and Down, so a
  *   horizontal Yes/No or accent row works with either axis. Moving focus sets
- *   the answer live (effect `preview`, or `setLocale` on the language page).
+ *   the answer live (effect `preview`, or `setLocale` on the language page;
+ *   only Select stores the language, so leaving mid-page keeps the stored one).
  * - Row pages (subtitleLook, watching): each row is its own setting. Up and
  *   Down change row; Left and Right change that row's value (`preview`).
  * - Field pages (address, password): Up and Down move between the fields and
@@ -45,7 +46,8 @@ export type OnboardingKey =
   | 'back';
 
 export type OnboardingEffect =
-  | {kind: 'setLocale'; locale: Locale}
+  /** Applies the language live; `store` (Select only) also saves it. */
+  | {kind: 'setLocale'; locale: Locale; store: boolean}
   | {kind: 'scan'}
   | {kind: 'connect'; url: string}
   /** A saved profile on the server page: reuse its sign-in. */
@@ -283,7 +285,10 @@ const move = (
   if (focus === s.focus) return {state: s};
   const state = applyChoice({...s, focus}, focus);
   if (s.page === 'language') {
-    return {state, effect: {kind: 'setLocale', locale: state.locale}};
+    return {
+      state,
+      effect: {kind: 'setLocale', locale: state.locale, store: false},
+    };
   }
   return {
     state,
@@ -298,7 +303,7 @@ const select = (s: OnboardingState): OnboardingResult => {
       const chosen = applyChoice(s, s.focus);
       return {
         state: advance(chosen).state,
-        effect: {kind: 'setLocale', locale: chosen.locale},
+        effect: {kind: 'setLocale', locale: chosen.locale, store: true},
       };
     }
     case 'tailscale':

@@ -232,10 +232,13 @@ export const RootNavigator = () => {
   const [onboardingDone, setOnboardingDone] = useState(false);
   // Onboarding's language page applies each choice at once. The navigator is
   // not remounted (that would restart onboarding): text is read through t()
-  // at render, so the screens drawn after it are in the new language.
-  const applyLocale = useCallback((next: Locale) => {
+  // at render, so the screens drawn after it are in the new language. Only
+  // the language confirmed with Select is stored; focus moves are live only.
+  const applyLocale = useCallback((next: Locale, store: boolean) => {
     setActiveLocale(next);
-    storeLocale(next).catch(() => undefined);
+    if (store) {
+      storeLocale(next).catch(() => undefined);
+    }
   }, []);
   const [exitPromptVisible, setExitPromptVisible] = useState(false);
   // The saved profile, with the server's real address.

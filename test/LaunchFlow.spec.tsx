@@ -246,8 +246,13 @@ describe('launch', () => {
     const screen = render(<RootNavigator />);
     await waitFor(() => expect(mockOnboarding.props?.flow).toBe('fresh'));
 
-    act(() => mockOnboarding.props.onLocale('de'));
+    // Moving focus switches the live UI only; Select stores it.
+    act(() => mockOnboarding.props.onLocale('fr', false));
+    expect(getLocale()).toBe('fr');
+    expect(storeLocale).not.toHaveBeenCalled();
+    act(() => mockOnboarding.props.onLocale('de', true));
     expect(getLocale()).toBe('de');
+    expect(storeLocale).toHaveBeenCalledTimes(1);
     expect(storeLocale).toHaveBeenCalledWith('de');
 
     // Signing in carries on through the questions; Home waits for the end.
