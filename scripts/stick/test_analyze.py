@@ -75,6 +75,20 @@ class AnalysisTest(unittest.TestCase):
         self.assertEqual(report['counts']['playback.waiting'], 1)
         self.assertEqual(report['counts']['playback.stalled'], 1)
 
+    def test_matched_memory_requires_same_process_and_all_quarters(self):
+        rows = [{'clip': 0, 'position': 24, 'transitions': i,
+                 'app': {'Private_Dirty': 100 + i, 'start_ticks': 10}}
+                for i in (0, 25, 50, 75)]
+        self.assertNotIn('matched_private_dirty', self.report(rows[:-1]))
+        extras = [dict(rows[0], paused=True), dict(rows[0], position=50)]
+        for row in extras:
+            row['app'] = {'Private_Dirty': 999, 'start_ticks': 10}
+        matched = self.report(rows + extras)['matched_private_dirty']
+        self.assertEqual(matched['median_delta_kib'], 75)
+        self.assertEqual(matched['increased'], 1)
+        rows[-1]['app']['start_ticks'] = 11
+        self.assertNotIn('matched_private_dirty', self.report(rows))
+
     def test_capture_bounds(self):
         s = analyze.Series()
         for i in range(analyze.CAPACITY+200):

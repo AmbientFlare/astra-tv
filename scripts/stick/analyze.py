@@ -91,7 +91,52 @@ def records(path):
             raise ValueError('capture exceeds row limit')
 
 
+class MatchedMemory:
+    """Compare identical clip windows across the first 100 playing sessions."""
+
+    def __init__(self):
+        self.sessions = {}
+        self.start = None
+        self.invalid = False
+
+    def observe(self, row, app):
+        clip, index = row.get('clip'), row.get('transitions')
+        pos, dirty = row.get('position'), app.get('Private_Dirty')
+        start = app.get('start_ticks')
+        if numeric(start):
+            if self.start is not None and start != self.start:
+                self.invalid = True
+            self.start = start
+        if (type(clip) is not int or type(index) is not int or not 0 <= index < 100
+                or not numeric(pos) or not 10 <= pos <= 40 or row.get('paused')
+                or not numeric(dirty) or not numeric(start)):
+            return
+        # Bound storage even for malformed or unusually frequent polls.
+        prior, samples = self.sessions.setdefault(index, (clip, []))
+        if prior != clip:
+            self.invalid = True
+        elif len(samples) < 64:
+            samples.append(dirty)
+
+    def report(self):
+        if self.invalid:
+            return None
+        clips = defaultdict(lambda: [[], [], [], []])
+        for index, (clip, samples) in self.sessions.items():
+            clips[clip][index // 25].append(statistics.median(samples))
+        changes = []
+        for quarters in clips.values():
+            if all(quarters):
+                changes.append(statistics.median(quarters[3]) - statistics.median(quarters[0]))
+        if changes:
+            return {'matched_clips': len(changes), 'increased': sum(x > 0 for x in changes),
+                    'min_delta_kib': min(changes), 'median_delta_kib': statistics.median(changes),
+                    'max_delta_kib': max(changes)}
+        return None
+
+
 def summary(path):
+    matched = MatchedMemory()
     values = defaultdict(Series)
     counts = Counter()
     marks = {}
@@ -108,6 +153,7 @@ def summary(path):
         if row.get('error'):
             counts['observer_error'] += 1
         app = row.get('app') if isinstance(row.get('app'), dict) else row
+        matched.observe(row, app)
         system = row.get('system') if isinstance(row.get('system'), dict) else {}
         details = row.get('d') if isinstance(row.get('d'), dict) else {}
         for key in SOURCES:
@@ -232,6 +278,9 @@ def summary(path):
         if stats.get(k,{}).get('last_minus_first',0) >= threshold:
             flags.append(k+' growth warrants matched teardown samples')
     result = {'counts':dict(counts),'metrics':stats,'review':flags}
+    comparison = matched.report()
+    if comparison:
+        result['matched_private_dirty'] = comparison
     if card_snapshot is not None:
         result['card_summary'] = card_snapshot
     return result

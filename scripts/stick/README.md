@@ -271,3 +271,12 @@ Run the card callback policy checks from the repository root with
 c++ -std=c++17 -Wall -Wextra -Werror packages/astra-home-native/test/CardLoads.cpp -o /tmp/astra-card-loads
 /tmp/astra-card-loads
 ```
+
+For 100-transition captures, include a zero-based transitions count and the
+process start_ticks with each sample. matched_private_dirty compares the
+same clip at 10–40 seconds of unpaused playback. It takes a median per
+session, then a median per clip in each group of 25 sessions. Only clips
+present in all four groups contribute. Deltas compare the last group to
+the first. A process change invalidates the comparison. No clip identifiers
+are emitted. This controls clip mix and sampling density, but cannot
+distinguish cached pages, allocator retention or live objects.

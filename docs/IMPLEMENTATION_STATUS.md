@@ -1,10 +1,12 @@
 # Implementation Status
 
-Last updated: 2026-12-14
+Last updated: 2026-12-15
 
 See the [Astra 2.0 architecture issue register](ASTRA_2_ARCHITECTURE.md) for merges #101–113, verified fixes, partial recovery and pending hardware checks. Historical checkpoint results below refer to their original revisions.
 
 ## Unattended diagnostics
+
+See the [playback and artwork follow-up](ASTRA_2_ARCHITECTURE.md#playback-and-artwork-follow-up-2026-12-15) for #129–130, matched memory analysis and pending device checks.
 
 See the [repeat stress run](ASTRA_2_ARCHITECTURE.md#repeat-stress-run)
 and [private capture instructions](../scripts/stick/README.md). Through #127,
