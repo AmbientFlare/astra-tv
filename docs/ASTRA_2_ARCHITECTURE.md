@@ -184,9 +184,10 @@ Git, ARM ELF headers, 15 native view registrations, Hermes and splash assets.
 
 ### Remaining checks
 
-- The rotating hero uses rail exclusions. Home row exclusions alone do not
-  hide titles from the hero, Continue Watching or Favorites. Treat these
-  settings as presentation preferences, not access restrictions.
+- #123 combines rail and Home row exclusions for hero candidates. Tests
+  verify refetch after selection changes. Confirm artwork across full rotations
+  on device. Continue Watching and Favorites keep independent behavior.
+  These presentation preferences do not impose access restrictions.
 - Eight idle samples on the earlier isolated build after profile changes
   ranged from 130,874 to 130,911 KiB PSS. A single sample after navigating
   rows on build 2026121413 was 107,946 KiB. These are different workloads
@@ -282,3 +283,73 @@ and gap. Build 2026121418 reserved that extent plus 2 dp for every grid cell.
 The same first and final rows now show the title completely below the ring.
 This check concerns text clearance only. It does not close intermittent
 artwork edge or texture-memory investigations.
+
+## Repeat stress run
+
+2026-12-14, same Stick and stereo output, dedicated validation profile over
+HTTPS. #123 (2c7f7f4) corrected hero selection. #124 (68941a1) added isolated
+anonymous telemetry using the existing collector. #125 (45717ab) added
+extended sampling and offline analysis. #126 (42628cb) and #127 (7693aec)
+added native artwork snapshots, both Home rendering paths and full handoff
+timing. See [operating instructions](../scripts/stick/README.md).
+
+Build 2026121421 used 2c7f7f4 plus the pre-merge #124 instrumentation.
+It emitted session.start at both request and creation. Count the 101 player
+ready and playing callbacks instead. #124 separates request from creation.
+The existing eight clips all played during 100 automatic transitions over
+8,645 seconds. One process, 1,730 five-second samples and 34 between-clip
+polls. Four auxiliary thread/mapping polls failed. All 101 app decisions
+were transcodes. The server briefly labeled 16 polls Direct Play. Independent
+polls cannot establish precisely when the server committed to the stream.
+
+| Measurement | Earlier 1413 | Repeat 1421 |
+| --- | ---: | ---: |
+| PSS median / peak KiB | 164,518 / 203,443 | 157,622 / 186,772 |
+| RSS median / peak KiB | 226,104 / 264,040 | 214,666 / 243,452 |
+| Process CPU ticks/s | 17.93 | 17.95 |
+| Median threads first / last fifth | 68 / 70 | 68 / 69 |
+| Private dirty KiB first / last fifth | 108,760 / 122,924 | 92,468 / 108,952 |
+
+The earlier run followed quality switching. The repeat began after a reboot.
+Different initial conditions prevent attributing lower peaks to code changes.
+
+- **Verified on this run.** 101 ready callbacks and 101 completed cleanup
+  barriers. Navigation to playing median 1,427 ms, p95 1,732 ms, p99 2,546 ms,
+  maximum 2,749 ms. Cleanup median 153 ms, p95 181 ms. The final immediate
+  stop took 3,201 ms including the bounded Shaka unload wait. This measures
+  the whole barrier, not time holding a decoder. Ready median 402 ms.
+  React mount to Home gate 2,978 ms without cap. No reported playback errors
+  or JSON failures. Heartbeat deltas reported zero drops in 201,251 frames.
+  Median buffered lead 20.82 s. No independent audio/video presentation
+  clocks, GPU counters or end-to-end remote latency. The earlier hour-long
+  HEVC test still needs perceptual confirmation.
+- **Partial recovery.** PSS fifth medians 149,184 / 156,562 / 157,665 /
+  163,566 / 161,483 KiB. Anonymous PSS climbed about 15 MiB in the auxiliary
+  series. JS heap fifths went from 6 to 9 MiB, external from 13 to 15 MiB.
+  Decoder and JS thread group medians stayed at eight. Two DMA buffer
+  mappings totaled 10,000 KiB of virtual space during late sampling. This
+  cannot measure GPU residency. Further matched runs and allocation tracing
+  are needed to separate live objects from allocator retention.
+- **Teardown.** PSS / threads immediately before stop 156,320 / 69, after
+  five seconds 117,870 / 51, after about 30 seconds 117,967 / 48. Decoder
+  role count fell to zero. Home 137,045 / 49, suspended 114,620 / 47,
+  resumed 116,111 / 48 in the same process. Initial idle was 93,878 / 42
+  before library navigation. Neither a leak nor bounded growth is proven.
+- **New observations.** Builds 2026121425 and 2026121426 reached the Home
+  splash cap around 3.08 seconds. Check first usable focus independently.
+  Build 1425 missed strip events. Build 1426 recorded 235 load attempts,
+  227 successes, six failures, one discarded stale callback, 128 parked
+  cards and 75 evictions in a scrolling snapshot. The last callback may
+  postdate a snapshot. Investigate load failures and intermittent strips
+  separately. Avoid inferring image contents from anonymous counters.
+- **Recovery verified for diagnostics only.** After an interrupted local
+  relay, queued samples arrived with three failed batches and no reported
+  drops. The isolated app did not have a paired Tailscale route. Tunnel
+  recovery, actual texture bytes and perceptual A/V sync remain open.
+- **Short repeat on 1426.** A full handoff from before release through the
+  next playing callback took 1,342 ms (one observation). Two players were
+  created and cleaned up. Library PSS was 139,613 KiB before playback and
+  132,267 KiB about 25 seconds after stop. Threads went from 44 to 51.
+  Closing snapshot showed 128 parked cards and 159 evictions. Removed
+  the temporary relay and installed isolated build 2026121428 with
+  instrumentation disabled. The regular application was untouched.
