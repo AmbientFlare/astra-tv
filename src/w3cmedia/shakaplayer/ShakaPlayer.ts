@@ -360,6 +360,36 @@ export class ShakaPlayer implements PlayerInterface {
         name: 'PlaybackCancelledError',
       });
     }
+    // Configuration and network filter setup can throw before player.load.
+    // Keep the global MediaSource hook inside the same ownership boundary.
+    try {
+      this.configurePlayer(content);
+      await this.internalLoad(content);
+      await this.waitForAppendComplete();
+    } catch (error) {
+      const player = this.player;
+      this.player = null;
+      if (player && this.shakaErrorListener) {
+        player.removeEventListener?.('error', this.shakaErrorListener);
+        this.shakaErrorListener = null;
+      }
+      this.appendHooksCleanup?.();
+      if (player) {
+        try {
+          await player.destroy?.();
+        } catch (destroyError) {
+          console.warn(
+            '[Astra] Failed to destroy Shaka after load failure:',
+            destroyError,
+          );
+        }
+      }
+      throw error;
+    }
+    console.log('shakaplayer: load() OUT');
+  }
+
+  private configurePlayer(content: any): void {
     this.installAppendHooks();
 
     // Native HLS parsing setup
@@ -791,32 +821,8 @@ export class ShakaPlayer implements PlayerInterface {
         },
       });
     }
-
-    try {
-      await this.internalLoad(content);
-    } catch (error) {
-      const player = this.player;
-      this.player = null;
-      if (player && this.shakaErrorListener) {
-        player.removeEventListener?.('error', this.shakaErrorListener);
-        this.shakaErrorListener = null;
-      }
-      this.appendHooksCleanup?.();
-      if (player) {
-        try {
-          await player.destroy?.();
-        } catch (destroyError) {
-          console.warn(
-            '[Astra] Failed to destroy Shaka after load failure:',
-            destroyError,
-          );
-        }
-      }
-      throw error;
-    }
-    await this.waitForAppendComplete();
-    console.log('shakaplayer: load() OUT');
   }
+
   private async internalLoad(content: any) {
     const loadStart = Date.now();
     trace('shaka.load.start', `startTime=${content.startTime ?? 0}`);

@@ -69,12 +69,17 @@ export const releaseNativePlayer = (
       } finally {
         // Bounded: appends cut off by the release may never report back,
         // and a later player must not wait on them forever.
-        await Promise.race([
-          shaka?.unload().catch(() => undefined),
-          new Promise((resolve) =>
-            setTimeout(resolve, BACKGROUND_UNLOAD_WAIT_MS),
-          ),
-        ]);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([
+            shaka?.unload().catch(() => undefined),
+            new Promise<void>((resolve) => {
+              timer = setTimeout(resolve, BACKGROUND_UNLOAD_WAIT_MS);
+            }),
+          ]);
+        } finally {
+          if (timer !== undefined) clearTimeout(timer);
+        }
       }
     })();
   }
