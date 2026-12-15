@@ -353,3 +353,30 @@ Different initial conditions prevent attributing lower peaks to code changes.
   Closing snapshot showed 128 parked cards and 159 evictions. Removed
   the temporary relay and installed isolated build 2026121428 with
   instrumentation disabled. The regular application was untouched.
+
+## Playback and artwork follow-up 2026-12-15
+
+- **Reproduced and corrected in tests.** #129 (5491661) fixes a retained
+  global MediaSource hook and partial player after configuration failure.
+  A separate regression check caught one pending timeout after successful
+  immediate unload. Both checks failed before the change and passed after.
+  The hung unload deadline and decoder release order are unchanged.
+- **Native logic verified, visual result pending.** #130 (dfc5df9) replaces
+  callback URL copies with manager-wide request IDs. Late failures and
+  successes for recycled requests are ignored. The decoded poster fills
+  its own blurred backing until the small image arrives, including when
+  that request fails. Host C++ checks cover callback ordering and stale
+  IDs. Vega error categories and fill failures now have separate counters.
+  Existing captures cannot identify their causes retrospectively. Verify
+  actual card edges, blur cost and failure categories on the Stick.
+- **Open retention issue.** Reanalysis of the first 100 sessions compares
+  the same clips at 10–40 seconds, using per-session medians and 25-session
+  quarters. Last versus first quarter private dirty memory rose for seven
+  of eight clips in build 1413 (median change +11,421 KiB) and all eight in
+  1421 (+14,062 KiB, range +8,143 to +20,854). Clip mix alone does not
+  account for the growth. Neither cleanup defect is established as its cause.
+  Repeat under matched conditions with complete teardown checkpoints.
+- **Validation.** Build 2026121502 passed 2,527 Jest tests across 253 suites,
+  TypeScript, ESLint, native ARMv7 compilation and package verification.
+  All 18 Python observer tests passed. VDA reported the Stick offline on
+  reconnect. No post-change device performance or visual claims.
