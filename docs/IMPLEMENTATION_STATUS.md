@@ -4,6 +4,14 @@ Last updated: 2026-12-14
 
 See the [Astra 2.0 architecture issue register](ASTRA_2_ARCHITECTURE.md) for merges #101–113, verified fixes, partial recovery and pending hardware checks. Historical checkpoint results below refer to their original revisions.
 
+## Unattended diagnostics
+
+See the [repeat stress run](ASTRA_2_ARCHITECTURE.md#repeat-stress-run)
+and [private capture instructions](../scripts/stick/README.md). Through #127,
+2,526 Jest tests in 253 suites and 17 observer tests passed. TypeScript,
+ESLint, native ARMv7 compilation and Release package verification passed
+(build 2026121427). Retention and perceptual sync remain open.
+
 ## Fire TV engineering validation
 
 The [hardware checkpoint](ASTRA_2_ARCHITECTURE.md#fire-tv-checkpoint-2026-12-14)
