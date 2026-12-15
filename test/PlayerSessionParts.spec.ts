@@ -164,6 +164,7 @@ describe('releasing the native player', () => {
       true,
     );
 
+    expect(jest.getTimerCount()).toBe(0);
     expect(order).toEqual(['surface', 'pause', 'deinitializeSync', 'unload']);
     expect(video.deinitialize).not.toHaveBeenCalled();
   });

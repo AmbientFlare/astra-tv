@@ -1,6 +1,7 @@
 import {ShakaPlayer} from '../src/w3cmedia/shakaplayer/ShakaPlayer';
 
 const mockPlayers: any[] = [];
+let mockConfigure = jest.fn();
 let mockLoad = async () => undefined;
 jest.mock('@amazon-devices/react-native-w3cmedia/dist/headless', () => ({}));
 jest.mock('../src/services/logging/trace', () => ({trace: jest.fn()}));
@@ -53,7 +54,7 @@ jest.mock('../src/w3cmedia/shakaplayer/dist/shaka-player.compiled', () => ({
           handlers.delete(event);
         }),
         emit: (event: any) => handlers.get('error')?.(event),
-        configure: jest.fn(),
+        configure: mockConfigure,
         setTextTrackVisibility: jest.fn(),
         load: jest.fn(() => mockLoad()),
         unload: jest.fn(async () => undefined),
@@ -82,7 +83,31 @@ const content = {uri: 'https://server/video.m3u8', startTime: 0};
 describe('actual Shaka wrapper error and cancellation channels', () => {
   beforeEach(() => {
     mockPlayers.length = 0;
+    mockConfigure = jest.fn();
     mockLoad = async () => undefined;
+  });
+  it('removes the global append hook and partial player on configuration failure', async () => {
+    const previous = Reflect.get(global, 'MediaSource');
+    const original = jest.fn();
+    class Source {}
+    Object.assign(Source.prototype, {addSourceBuffer: original});
+    Object.assign(global, {MediaSource: Source});
+    const wrapper = new ShakaPlayer(null, settings);
+    mockConfigure.mockImplementationOnce(() => {
+      throw new Error('bad configuration');
+    });
+    try {
+      await expect(wrapper.load(content, false)).rejects.toThrow(
+        'bad configuration',
+      );
+      expect(Source.prototype).toHaveProperty('addSourceBuffer', original);
+      expect(mockPlayers[0].removeEventListener).toHaveBeenCalledTimes(1);
+      expect(mockPlayers[0].destroy).toHaveBeenCalledTimes(1);
+      await wrapper.unload();
+      expect(mockPlayers[0].destroy).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.assign(global, {MediaSource: previous});
+    }
   });
   it('forwards only numeric error metadata after load and removes the listener on release', async () => {
     const onError = jest.fn();
