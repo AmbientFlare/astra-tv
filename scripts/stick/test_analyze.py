@@ -56,7 +56,8 @@ class AnalysisTest(unittest.TestCase):
     def test_card_summary_keeps_final_cumulative_snapshot_per_app_start(self):
         fields = ('loadAttempts', 'loadSuccesses', 'loadFailures', 'staleCallbacks',
                   'cancelAttempts', 'activeCards', 'parkedCards', 'focusChanges',
-                  'mounts', 'unmounts', 'evictions')
+                  'mounts', 'unmounts', 'evictions', 'fillFailures',
+                    'unsupportedFormat', 'invalidInput', 'decodeErrors', 'internalErrors')
         first = {key: 100 for key in fields}
         final = {key: 2 for key in fields}
         report = self.report([

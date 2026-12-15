@@ -50,6 +50,11 @@
     "focusChanges",
     "mounts",
     "unmounts",
+    "fillFailures",
+    "unsupportedFormat",
+    "invalidInput",
+    "decodeErrors",
+    "internalErrors",
     "evictions",
     "elapsedMs",
 

@@ -217,7 +217,8 @@ def summary(path):
         elif ev == 'card.summary':
             keys = ('loadAttempts', 'loadSuccesses', 'loadFailures', 'staleCallbacks',
                     'cancelAttempts', 'activeCards', 'parkedCards', 'focusChanges',
-                    'mounts', 'unmounts', 'evictions')
+                    'mounts', 'unmounts', 'evictions', 'fillFailures',
+                    'unsupportedFormat', 'invalidInput', 'decodeErrors', 'internalErrors')
             snapshot = {key: details[key] for key in keys if numeric(details.get(key))}
             if snapshot:
                 # These values are cumulative within one app process. Keep only
