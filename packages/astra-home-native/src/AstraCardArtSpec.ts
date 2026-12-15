@@ -20,6 +20,11 @@ export interface AstraCardMetrics {
   focusChanges: number;
   mounts: number;
   unmounts: number;
+  fillFailures: number;
+  unsupportedFormat: number;
+  invalidInput: number;
+  decodeErrors: number;
+  internalErrors: number;
   evictions: number;
 }
 

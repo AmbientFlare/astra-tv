@@ -1,5 +1,8 @@
 #pragma once
 
+#include "CardLoads.h"
+#include <apmf/iface/com/amazon/kepler/uitoolkit/view/ImageLoadError.h>
+
 #include <cstdint>
 #include <deque>
 #include <memory>
@@ -60,6 +63,7 @@ struct CardState {
   Ptr<IView> countBg;
   Ptr<ITextView> countText;
 
+  CardLoads loads;
   Ptr<IImageLoadListener> imageListener;
   Ptr<IImageLoadRequest> imageRequest;
   Ptr<IImageLoadListener> backingListener;
@@ -105,8 +109,8 @@ struct AstraCardArtViewManager
   void updateLayout(View<IView> view, View<ILayout> layout);
 
   // Called from the listeners this manager installs.
-  void onImageLoaded(IView* key, std::string const& url, View<apmf::iface::com::amazon::kepler::uitoolkit::view::IImage> image);
-  void onImageFailed(IView* key, std::string const& url);
+  void onImageLoaded(IView* key, std::uint64_t id, View<apmf::iface::com::amazon::kepler::uitoolkit::view::IImage> image);
+  void onImageFailed(IView* key, std::uint64_t id, ImageLoadError const& error);
   void onFocusFrame(IView* key, float t);
   void onMounted(IView* key);
   void onUnmounted(IView* key);
@@ -144,8 +148,14 @@ struct AstraCardArtViewManager
     std::uint64_t focusChanges{0};
     std::uint64_t mounts{0};
     std::uint64_t unmounts{0};
+    std::uint64_t fillFailures{0};
+    std::uint64_t unsupportedFormat{0};
+    std::uint64_t invalidInput{0};
+    std::uint64_t decodeErrors{0};
+    std::uint64_t internalErrors{0};
     std::uint64_t evictions{0};
   } metrics_;
+  std::uint64_t nextLoad_{0};
   std::size_t diagnosticCards_{0};
   std::chrono::steady_clock::time_point lastMetricsEmission_{};
 };

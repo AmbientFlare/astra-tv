@@ -47,13 +47,10 @@
 #include <apmf/iface/com/amazon/kepler/uitoolkit/view/IView9.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/view/ImageLoadError.h>
 #include <apmf/iface/com/amazon/kepler/uitoolkit/view/ViewVisibility.h>
-#include <apmf/log.h>
 
-APMF_DEFINE_LOGGER(AstraCardLogger, "com.astra.tv.homenative.AstraCardArt");
 
 namespace astrahome {
 
-using namespace apmf::log_levels;
 
 namespace {
 
@@ -123,23 +120,23 @@ BorderRadius radius(float r) { return BorderRadius{r, r, r, r}; }
 
 struct CardImageListener : apmf::ApmfBase<CardImageListener, IImageLoadListener> {
   CardImageListener(AstraCardArtViewManager* manager, IView* key,
-                    std::string url)
-      : manager_(manager), key_(key), url_(std::move(url)) {}
+                    std::uint64_t id)
+      : manager_(manager), key_(key), id_(id) {}
 
   void onStart(View<IImageLoadRequest>) {}
   void onProgress(View<IImageLoadRequest>, float) {}
   void onSuccess(View<IImageLoadRequest>, View<apmf::iface::com::amazon::kepler::uitoolkit::view::IImage> image) {
-    manager_->onImageLoaded(key_, url_, image);
+    manager_->onImageLoaded(key_, id_, image);
   }
-  void onFailure(View<IImageLoadRequest>, ImageLoadError const&) {
-    manager_->onImageFailed(key_, url_);
+  void onFailure(View<IImageLoadRequest>, ImageLoadError const& error) {
+    manager_->onImageFailed(key_, id_, error);
   }
   void onCanceled(View<IImageLoadRequest>) {}
   void onPrefetchComplete(View<IImageLoadRequest>) {}
 
   AstraCardArtViewManager* manager_;
   IView* key_;
-  std::string url_;
+  std::uint64_t id_;
 };
 
 struct FocusAnimatorListener
@@ -338,7 +335,7 @@ void AstraCardArtViewManager::updateProps(View<IView> view,
     s->posterOnBlur = poster;
     s->image->setFit(poster ? Fit::CONTAIN : Fit::COVER);
   }
-  if (backingChanged) {
+  if (backingChanged || (imageChanged && s->loads.provisional)) {
     loadBacking(*s);
     blurChanged = true;
   }
@@ -561,6 +558,7 @@ void AstraCardArtViewManager::applyBlur(CardState& s) {
 }
 
 void AstraCardArtViewManager::cancelImage(CardState& s) {
+  s.loads.poster = 0;
   if (s.imageRequest) {
     if (diagnosticCards_) ++metrics_.cancelAttempts;
     s.imageRequest->tryCancel();
@@ -578,13 +576,15 @@ void AstraCardArtViewManager::loadImage(CardState& s) {
   s.image->setVisibility(ViewVisibility::INVISIBLE);
   if (s.imageUrl.empty() || s.parked) return;
   if (diagnosticCards_) ++metrics_.loadAttempts;
+  s.loads.poster = ++nextLoad_;
   s.imageListener =
-      Ptr<CardImageListener>::Make(this, s.root.get(), s.imageUrl);
+      Ptr<CardImageListener>::Make(this, s.root.get(), s.loads.poster);
   s.imageRequest =
       viewModule_->makeImageLoader()->load(s.imageUrl, s.imageListener, nullptr);
 }
 
 void AstraCardArtViewManager::cancelBacking(CardState& s) {
+  s.loads.fill = 0;
   if (s.backingRequest) {
     if (diagnosticCards_) ++metrics_.cancelAttempts;
     s.backingRequest->tryCancel();
@@ -595,6 +595,7 @@ void AstraCardArtViewManager::cancelBacking(CardState& s) {
 
 void AstraCardArtViewManager::loadBacking(CardState& s) {
   cancelBacking(s);
+  s.loads.provisional = false;
   s.backingShown = false;
   if (auto clearable = s.backing.TryQueryInterface<IImageView3>()) {
     clearable->clearImage();
@@ -602,29 +603,28 @@ void AstraCardArtViewManager::loadBacking(CardState& s) {
   s.backing->setVisibility(ViewVisibility::INVISIBLE);
   if (!s.posterOnBlur || s.fillUrl.empty() || s.parked) return;
   if (diagnosticCards_) ++metrics_.loadAttempts;
+  s.loads.fill = ++nextLoad_;
   s.backingListener =
-      Ptr<CardImageListener>::Make(this, s.root.get(), s.fillUrl);
+      Ptr<CardImageListener>::Make(this, s.root.get(), s.loads.fill);
   s.backingRequest = viewModule_->makeImageLoader()->load(
       s.fillUrl, s.backingListener, nullptr);
 }
 
-void AstraCardArtViewManager::onImageLoaded(IView* key, std::string const& url,
+void AstraCardArtViewManager::onImageLoaded(IView* key, std::uint64_t id,
                                             View<apmf::iface::com::amazon::kepler::uitoolkit::view::IImage> image) {
   CardState* s = find(key);
-  if (!s || s->parked ||
-      (s->imageUrl != url && !(s->posterOnBlur && s->fillUrl == url))) {
+  if (!s || s->parked || !s->loads.accepts(id)) {
     if (diagnosticCards_) ++metrics_.staleCallbacks;
     emitMetrics();
     return;
   }
   if (diagnosticCards_) ++metrics_.loadSuccesses;
-  // The fill and the art may share a URL; either answer serves both.
-  if (s->posterOnBlur && s->fillUrl == url && !s->backingShown) {
+  if (s->loads.useAsBacking(id, s->posterOnBlur, s->backingShown)) {
     s->backing->setImage(image);
     s->backingShown = true;
     s->backing->setVisibility(ViewVisibility::VISIBLE);
   }
-  if (s->imageUrl == url) {
+  if (s->loads.poster == id || s->imageUrl == s->fillUrl) {
     s->image->setImage(image);
     s->imageShown = true;
     s->image->setVisibility(ViewVisibility::VISIBLE);
@@ -632,11 +632,20 @@ void AstraCardArtViewManager::onImageLoaded(IView* key, std::string const& url,
   emitMetrics();
 }
 
-void AstraCardArtViewManager::onImageFailed(IView* key,
-                                            std::string const& url) {
-  // The placeholder colour stays; there is never a broken-image glyph.
-  APMF_LOG(AstraCardLogger, INFO) << "card art failed to load";
-  if (diagnosticCards_) ++metrics_.loadFailures;
+void AstraCardArtViewManager::onImageFailed(IView* key, std::uint64_t id,
+                                            ImageLoadError const& error) {
+  if (!diagnosticCards_) return;
+  auto const* s = find(key);
+  if (!s || s->parked || !s->loads.accepts(id)) {
+    ++metrics_.staleCallbacks;
+  } else {
+    ++metrics_.loadFailures;
+    if (s->loads.fill == id) ++metrics_.fillFailures;
+    if (error.value == ImageLoadError::UNSUPPORTED_FORMAT.value) ++metrics_.unsupportedFormat;
+    else if (error.value == ImageLoadError::INVALID_INPUT.value) ++metrics_.invalidInput;
+    else if (error.value == ImageLoadError::DECODING_ERROR.value) ++metrics_.decodeErrors;
+    else ++metrics_.internalErrors;
+  }
   emitMetrics();
 }
 
@@ -649,8 +658,8 @@ void AstraCardArtViewManager::onMounted(IView* key) {
   applyFocus(*s);
   parked_.erase(std::remove(parked_.begin(), parked_.end(), key),
                 parked_.end());
-  loadImage(*s);
   loadBacking(*s);
+  loadImage(*s);
 }
 
 void AstraCardArtViewManager::onUnmounted(IView* key) { park(key); }
@@ -732,6 +741,11 @@ void AstraCardArtViewManager::emitMetrics() {
         b->setDouble("focusChanges", static_cast<double>(m.focusChanges));
         b->setDouble("mounts", static_cast<double>(m.mounts));
         b->setDouble("unmounts", static_cast<double>(m.unmounts));
+        b->setDouble("fillFailures", static_cast<double>(m.fillFailures));
+        b->setDouble("unsupportedFormat", static_cast<double>(m.unsupportedFormat));
+        b->setDouble("invalidInput", static_cast<double>(m.invalidInput));
+        b->setDouble("decodeErrors", static_cast<double>(m.decodeErrors));
+        b->setDouble("internalErrors", static_cast<double>(m.internalErrors));
         b->setDouble("evictions", static_cast<double>(m.evictions));
       }));
 }

@@ -260,3 +260,14 @@ The snapshot can lag the last interaction when activity stops.
 The handoff_start_to_playing_ms measurement begins before the previous
 decoder is released. The older handoff_to_playing_ms measurement starts
 at navigation. Waiting events can occur during startup and seeking.
+
+Card snapshots also split failures by Vega's unsupported format, invalid
+input, decoding and internal error categories. The fillFailures counter
+overlaps these categories. Late failures from replaced requests count as
+stale callbacks. Compare captures from the same instrumentation revision.
+Run the card callback policy checks from the repository root with
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror packages/astra-home-native/test/CardLoads.cpp -o /tmp/astra-card-loads
+/tmp/astra-card-loads
+```
