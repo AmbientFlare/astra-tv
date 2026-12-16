@@ -1,7 +1,8 @@
 # Implementation Status
 
-Last updated: 2026-12-15
+Last updated: 2026-12-16
 
+See [integration validation](ASTRA_2_ARCHITECTURE.md#integration-validation-2026-12-16-utc) for the isolated upgrade, playback recovery and build 2026121603.
 See the [Astra 2.0 architecture issue register](ASTRA_2_ARCHITECTURE.md) for merges #101–113, verified fixes, partial recovery and pending hardware checks. Historical checkpoint results below refer to their original revisions.
 
 ## Resume playback

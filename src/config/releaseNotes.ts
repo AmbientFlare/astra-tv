@@ -17,34 +17,34 @@ import {getLocale, Locale} from '../i18n';
  */
 export const RELEASE_HIGHLIGHTS: Readonly<Record<Locale, readonly string[]>> = {
   en: [
-    'The time of day at the top right of the player whenever the controls are up, including while paused.',
-    'Next episode with the remote: with the controls up, an episode that has a next one shows ▼ Next Episode, and Down plays it.',
-    'Fewer crashes when leaving the player and when playing very large 4K files.',
+    'Explore the redesigned Home screen, libraries and player controls.',
+    'Guided setup helps you choose sound, subtitles and which libraries appear on Home.',
+    'Change the streaming bitrate directly in the player.',
   ],
   de: [
-    'Die Uhrzeit oben rechts im Player, sobald die Steuerung eingeblendet ist, auch beim Pausieren.',
-    'Nächste Folge per Fernbedienung: Bei eingeblendeter Steuerung zeigt eine Folge mit Nachfolger ▼ Nächste Folge, und Runter spielt sie ab.',
-    'Weniger Abstürze beim Verlassen des Players und bei sehr großen 4K-Dateien.',
+    'Entdecke die neue Startseite, die Bibliotheken und die Wiedergabesteuerung.',
+    'Wähle bei der Einrichtung Ton, Untertitel und die Bibliotheken für die Startseite aus.',
+    'Ändere die Streaming-Bitrate direkt im Player.',
   ],
   es: [
-    'La hora en la esquina superior derecha del reproductor siempre que se ven los controles, también en pausa.',
-    'Siguiente episodio con el mando: con los controles visibles, un episodio que tiene otro a continuación muestra ▼ Siguiente episodio, y Abajo lo reproduce.',
-    'Menos cierres inesperados al salir del reproductor y con archivos 4K muy grandes.',
+    'Explora el nuevo diseño de la pantalla de inicio, las bibliotecas y los controles de reproducción.',
+    'La configuración guiada te ayuda a elegir el sonido, los subtítulos y las bibliotecas que aparecen en Inicio.',
+    'Cambia la tasa de bits directamente en el reproductor.',
   ],
   fr: [
-    'L’heure en haut à droite du lecteur dès que les commandes sont affichées, y compris en pause.',
-    'Épisode suivant à la télécommande : commandes affichées, un épisode qui a une suite indique ▼ Épisode suivant, et Bas le lance.',
-    'Moins de plantages en quittant le lecteur et avec les très gros fichiers 4K.',
+    'Découvrez la nouvelle présentation de l’accueil, des bibliothèques et des commandes de lecture.',
+    'La configuration guidée vous aide à choisir le son, les sous-titres et les bibliothèques à afficher sur l’accueil.',
+    'Modifiez le débit directement dans le lecteur.',
   ],
   it: [
-    'L’ora in alto a destra nel player ogni volta che i controlli sono visibili, anche in pausa.',
-    'Episodio successivo dal telecomando: con i controlli visibili, un episodio che ne ha uno dopo mostra ▼ Episodio successivo, e Giù lo avvia.',
-    'Meno arresti anomali quando si esce dal player e con file 4K molto grandi.',
+    'Scopri il nuovo design della schermata Home, delle raccolte e dei controlli di riproduzione.',
+    'La configurazione guidata ti aiuta a scegliere audio, sottotitoli e raccolte da mostrare nella Home.',
+    'Modifica il bitrate direttamente nel lettore.',
   ],
   pt: [
-    'A hora no canto superior direito do player sempre que os controles aparecem, inclusive em pausa.',
-    'Próximo episódio pelo controle: com os controles visíveis, um episódio que tem continuação mostra ▼ Próximo episódio, e Baixo o reproduz.',
-    'Menos travamentos ao sair do player e com arquivos 4K muito grandes.',
+    'Conheça o novo visual da tela inicial, das bibliotecas e dos controles de reprodução.',
+    'A configuração guiada ajuda você a escolher o som, as legendas e as bibliotecas da tela inicial.',
+    'Altere a taxa de bits diretamente no player.',
   ],
 };
 
