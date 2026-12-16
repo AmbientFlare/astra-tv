@@ -280,3 +280,34 @@ present in all four groups contribute. Deltas compare the last group to
 the first. A process change invalidates the comparison. No clip identifiers
 are emitted. This controls clip mix and sampling density, but cannot
 distinguish cached pages, allocator retention or live objects.
+
+## Local viewing diagnostics
+
+A private sideload can keep the validation measurements in the app's own
+storage. Before bundling, run the following with the same ten-digit number
+used to package that build.
+
+```sh
+ASTRA_LOCAL_DIAGNOSTICS_BUILD="$BUILD" node scripts/prepare-telemetry.cjs
+```
+
+This mode writes blank endpoint and token values and never creates a
+network transport. No VDA forward is needed. The isolated remote-validation
+mode still requires its separate package identity. Regenerate the normal
+module with no diagnostic environment after bundling. Never distribute
+an instrumented package.
+
+Local pages contain allowlisted measurements, route and seek traces,
+JS error categories, and the first four numbered segment responses per
+player. They omit credentials, free-form console logs, media names and
+request URLs. Playback sampling works with the overlay closed. Extended
+Stats shows the local status. Sent counts network delivery and remains zero.
+
+The recorder rotates 64 pages of up to 8,192 ASCII characters in dedicated
+AsyncStorage keys. A full page, error, suspension or 30-second timer
+triggers a write. A hard kill can lose the pending page. Heavy activity
+shortens the history. The recorder starts on each launch of this build.
+For a private review use readLocalPages from localRecorder in a diagnostic
+session to consume only those newline-delimited JSON pages, oldest first.
+There is no automatic export. Keep pages outside source control and avoid
+copying the application database or account preferences.

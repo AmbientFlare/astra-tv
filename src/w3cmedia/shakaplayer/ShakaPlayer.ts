@@ -37,6 +37,7 @@ import {
   trimHlsMediaPlaylistForResume,
 } from '../hlsResumePlaylist';
 import {trace} from '../../services/logging/trace';
+import {localOnly, metric} from '../../services/telemetry/metrics';
 import {shakaFailure} from '../../services/playbackHealth';
 
 // install polyfills
@@ -513,6 +514,17 @@ export class ShakaPlayer implements PlayerInterface {
     netEngine.clearAllResponseFilters();
     netEngine.registerRequestFilter(this.uplynkRequestFilter);
     netEngine.registerResponseFilter(this.uplynkResponseFilter);
+
+    if (localOnly) {
+      let observed = 0;
+      metric('hls.target', {positionSec: content.startTime ?? 0});
+      netEngine.registerResponseFilter((type, response) => {
+        if (type !== shaka.net.NetworkingEngine.RequestType.SEGMENT ||
+            observed >= 4 || typeof response?.uri !== 'string') return;
+        const match = response.uri.split('?')[0].match(/\/(\d+)\.(?:ts|m4s|mp4)$/i);
+        if (match) metric('hls.segment', {attempt: ++observed, result: Number(match[1])});
+      });
+    }
 
     const unprobedAttributes = this.setting_.hlsUnprobedAttributes;
     if (unprobedAttributes) {

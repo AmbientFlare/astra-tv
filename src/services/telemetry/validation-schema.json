@@ -1,5 +1,7 @@
 {
   "events": [
+    "hls.target",
+    "hls.segment",
     "app.start",
     "app.background",
     "app.foreground",

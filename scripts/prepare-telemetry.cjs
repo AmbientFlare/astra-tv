@@ -16,7 +16,13 @@ const envFile =
   (fs.existsSync(localEnv) ? localEnv : undefined);
 let config = {endpoint: '', token: ''};
 const validationBuild = process.env.ASTRA_VALIDATION_BUILD;
-if (validationBuild) {
+const localBuild = process.env.ASTRA_LOCAL_DIAGNOSTICS_BUILD;
+if (localBuild) {
+  if (!/^\d{10}$/.test(localBuild) || validationBuild || source || process.env.ASTRA_TELEMETRY_ENV) {
+    throw new Error('Local diagnostics require a ten-digit build and no other capture mode');
+  }
+  config = {endpoint: '', token: '', validationBuild: localBuild, localOnly: true};
+} else if (validationBuild) {
   const manifest = fs.readFileSync(path.join(__dirname, '../manifest.toml'), 'utf8');
   const port = Number(process.env.ASTRA_VALIDATION_PORT);
   const sampleSeconds = Number(process.env.ASTRA_VALIDATION_SECONDS ?? 15);
@@ -56,4 +62,4 @@ if (source && !validationBuild) {
 const target = path.join(__dirname, '../src/services/telemetry/operator.generated.ts');
 fs.mkdirSync(path.dirname(target), {recursive: true});
 fs.writeFileSync(target, '// Generated; do not commit. Default configuration sends nothing.\nexport default ' + JSON.stringify(config) + ';\n', {mode: 0o600});
-console.log(validationBuild ? 'Isolated validation diagnostics enabled on loopback.' : config.endpoint ? 'Telemetry operator configuration embedded (inert until armed on device).' : 'No telemetry operator configuration found; this build can never be armed.');
+console.log(localBuild ? 'Local device diagnostics only.' : validationBuild ? 'Isolated validation diagnostics enabled on loopback.' : config.endpoint ? 'Telemetry operator configuration embedded (inert until armed on device).' : 'No telemetry operator configuration found; this build can never be armed.');

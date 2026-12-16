@@ -1,5 +1,6 @@
 import {
   validationBuild,
+  localOnly,
   validationSampleMs,
   installMetricSink,
   drainRequests,
@@ -12,6 +13,7 @@ import {setTraceSink, trace} from '../logging/trace';
 import {TELEMETRY_ENABLED, TELEMETRY_ENDPOINT, TELEMETRY_TOKEN} from './config';
 import {getTelemetrySession, makeEvent, TelemetryEvent} from './envelope';
 import {readManualGate, setManualGate} from './manualGate';
+import {LocalRecorder} from './localRecorder';
 import {TelemetryTransport} from './transport';
 import {
   readCrashReportsEnabled,
@@ -53,7 +55,9 @@ const scheduleSnapshots = (active: boolean) => {
   if (sampleTimer !== undefined) clearInterval(sampleTimer);
   sampleTimer = active ? setInterval(snapshot, validationSampleMs) : undefined;
 };
-let transport: TelemetryTransport | undefined;
+let transport:
+  | Pick<TelemetryTransport, 'counters' | 'enqueue' | 'flush' | 'stop'>
+  | undefined;
 let bootstrap: Promise<void> | undefined;
 let reason = 'not-initialized';
 let generation = 0;
@@ -106,7 +110,8 @@ export const emit = (
     try {
       if (!transport) return;
       const record = validationEvent(validationBuild, ev, detail);
-      if (record) transport.enqueue(record, urgent);
+      if (record)
+        transport.enqueue(record, urgent || (localOnly && immediate.has(ev)));
     } catch {
       /* Ignore sampling failures. */
     }
@@ -156,11 +161,49 @@ const launchCapture = (): Promise<LaunchCapture> => {
     return capture;
   }
   if (validationBuild && TELEMETRY_ENABLED) {
-    reason = 'validation';
-    transport = new TelemetryTransport();
+    const build = validationBuild;
+    reason = localOnly ? 'on-device only' : 'validation';
+    transport = localOnly ? new LocalRecorder() : new TelemetryTransport();
+    if (localOnly) installJsErrorCapture(flushTelemetry);
     installMetricSink(emit);
     setTraceSink(({label, detail}) => {
-      if (label === 'home.fullyDrawn') emit(label, {capped: detail === 'cap'});
+      if (
+        localOnly &&
+        ['js.fatal', 'js.error', 'js.unhandledRejection'].includes(label)
+      ) {
+        transport?.enqueue(
+          {
+            v: 1,
+            ts: Date.now(),
+            inst: 'local',
+            build,
+            ev: label,
+          },
+          true,
+        );
+        return;
+      }
+      if (
+        localOnly &&
+        ((label === 'nav' &&
+          /^[a-zA-Z0-9_-]{1,48} depth=\d{1,4}$/.test(detail)) ||
+          (label === 'seek.inPlace' &&
+            /^from=[\d.]+ to=[\d.]+$/.test(detail)) ||
+          (label === 'jump.reload.start' &&
+            /^toSeconds=[\d.]+$/.test(detail)) ||
+          (label === 'manifest.trim' &&
+            /^applied=(yes|no) skippedSegments=\d+ ms=\d+$/.test(detail)))
+      ) {
+        transport?.enqueue({
+          v: 1,
+          ts: Date.now(),
+          inst: 'local',
+          build,
+          ev: label,
+          d: {detail},
+        });
+      } else if (label === 'home.fullyDrawn')
+        emit(label, {capped: detail === 'cap'});
       else emit(label);
     });
     emit('app.start');

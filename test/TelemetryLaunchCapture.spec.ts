@@ -225,3 +225,36 @@ it('keeps validation anonymous, samples without a visible overlay and stops in b
     jest.useRealTimers();
   }
 });
+
+it('keeps the personal diagnostics build offline and filters sensitive detail', async () => {
+  const writes: string[] = [];
+  jest.doMock('../src/services/storageAdapter', () => ({
+    getItem: async () => null,
+    setItem: async (_key: string, value: string) => {
+      writes.push(value);
+    },
+  }));
+  jest.doMock('../src/services/telemetry/operator.generated', () => ({
+    validationBuild: '2026121515',
+    localOnly: true,
+  }));
+  mockTransports.length = 0;
+  const m = load();
+  try {
+    await m.telemetry.startCrashCapture();
+    await m.telemetry.bootstrapTelemetry();
+    m.trace.trace('nav', 'Player depth=3');
+    m.trace.trace('nav', 'private?token=secret');
+    m.telemetry.emit('hb', {pos: 99, url: 'private', password: 'secret'});
+    await m.telemetry.flushTelemetry();
+    expect(writes.join('')).toContain('Player depth=3');
+    expect(writes.join('')).toContain('"pos":99');
+    expect(writes.join('')).not.toMatch(/private|secret/);
+    expect(mockTransports).toHaveLength(0);
+    expect(m.telemetry.telemetryStatus().reason).toBe('on-device only');
+  } finally {
+    m.telemetry.stopTelemetry();
+    jest.dontMock('../src/services/storageAdapter');
+    jest.dontMock('../src/services/telemetry/operator.generated');
+  }
+});
