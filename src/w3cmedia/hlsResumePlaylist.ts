@@ -9,12 +9,6 @@ export interface TrimmedHlsPlaylist {
   header: string;
   /** 0-based index of the first retained line, counting LF-delimited lines. */
   firstKeptLineIndex: number;
-  /**
-   * True when the source used LF only. The trim joins with '\n', so a CRLF
-   * source would be normalised and its bytes would no longer match the
-   * original; callers must not copy the suffix in that case.
-   */
-  suffixCopyable: boolean;
 }
 
 /**
@@ -100,8 +94,7 @@ export const trimHlsMediaPlaylistForResume = (
   let skippedSegments = 0;
   while (
     skippedSegments + 1 < segments.length &&
-    skippedDurationSeconds + segments[skippedSegments].duration <=
-      resumeSeconds
+    skippedDurationSeconds + segments[skippedSegments].duration <= resumeSeconds
   ) {
     skippedDurationSeconds += segments[skippedSegments].duration;
     skippedSegments += 1;
@@ -136,6 +129,38 @@ export const trimHlsMediaPlaylistForResume = (
     skippedSegments,
     header: prefix.length ? `${prefix.join('\n')}\n` : '',
     firstKeptLineIndex: firstKeptLine,
-    suffixCopyable: !playlist.includes('\r'),
   };
 };
+
+// HLS control tags and decimal durations are ASCII. If the platform decoder
+// fails, a one-byte representation keeps line breaks and opaque URI bytes
+// intact without needing to interpret any titles or query strings.
+export const playlistByteString = (bytes: Uint8Array): string => {
+  const chunks: string[] = [];
+  for (let i = 0; i < bytes.length; i += 1024) {
+    chunks.push(String.fromCharCode(...bytes.subarray(i, i + 1024)));
+  }
+  return chunks.join('');
+};
+
+/** Keep segment URIs byte-for-byte, including UTF-8 and Windows line endings. */
+export function encodeByCopy(source: Uint8Array, trimmed: TrimmedHlsPlaylist) {
+  const cutOffset = byteOffsetOfLine(source, trimmed.firstKeptLineIndex);
+  if (cutOffset < 0) return null;
+  let header = trimmed.header;
+  if (Array.from(header).some((ch) => ch.charCodeAt(0) > 127)) {
+    // Only control tags change. Keep non-ASCII key and init URIs intact.
+    const raw = trimHlsMediaPlaylistForResume(
+      playlistByteString(source),
+      trimmed.skippedDurationSeconds,
+    );
+    if (!raw || raw.firstKeptLineIndex !== trimmed.firstKeptLineIndex)
+      return null;
+    header = raw.header;
+  }
+  const suffix = source.subarray(cutOffset);
+  const out = new Uint8Array(header.length + suffix.length);
+  for (let i = 0; i < header.length; i++) out[i] = header.charCodeAt(i);
+  out.set(suffix, header.length);
+  return out;
+}

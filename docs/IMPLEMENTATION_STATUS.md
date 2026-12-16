@@ -6,7 +6,7 @@ See the [Astra 2.0 architecture issue register](ASTRA_2_ARCHITECTURE.md) for mer
 
 ## Resume playback
 
-[Issue #115](ASTRA_2_ARCHITECTURE.md#resume-and-long-seeks-issue-115) has regression coverage for full and shortened playlists. Verification against the reported server remains open.
+[Issue #115](ASTRA_2_ARCHITECTURE.md#resume-and-long-seeks-issue-115) has regression coverage for full and shortened playlists. Physical resume, forward seek and decoder fallback passed on the test server. The original server remains unverified.
 
 ## Unattended diagnostics
 
