@@ -13,16 +13,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
       - run: node_modules/.bin/tsc --noEmit
       - run: npm run lint -- --max-warnings=0
       - run: npm test -- --runInBand --silent
+      - run: python3 -m pip install Pillow
       - run: python3 -B -m unittest discover -s scripts/stick -q
       - name: Native card loading policy
         run: |

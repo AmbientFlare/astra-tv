@@ -333,7 +333,7 @@ class Session:
 
     def launch(self) -> None:
         stick = self.stick
-        stick.press('BACK')  # Wakes the stick from its screensaver.
+        stick.wake_screensaver()
         if stick.process()[1] == 'VISIBLE':
             # Ending Astra mid-film leaves the server transcoding the rest
             # of it into its cache, about 10 GB a time on the lab server.

@@ -1,4 +1,5 @@
 import {act, renderHook, waitFor} from '@testing-library/react-native';
+import {getRandomTitles} from '../src/services/jellyfin/itemCollections';
 import {useHomeContent} from '../src/screens/HomeScreen/useHomeContent';
 import {
   getItems,
@@ -9,6 +10,11 @@ import {
   JellyfinLibrary,
 } from '../src/services/jellyfin';
 import type {HomeRowSetting, ServerProfile} from '../src/services/storage';
+
+jest.mock('../src/services/jellyfin/itemCollections', () => ({
+  ...jest.requireActual('../src/services/jellyfin/itemCollections'),
+  getRandomTitles: jest.fn(async () => []),
+}));
 
 jest.mock('../src/services/jellyfin', () => ({
   ...jest.requireActual('../src/services/jellyfin'),
@@ -305,4 +311,24 @@ describe('the Latest Music row', () => {
     expect(result.current.rows.map(({id}) => id)).not.toContain('latestMusic');
     expect(result.current.rows.map(({id}) => id)).not.toContain('lib:M');
   });
+});
+
+it('invalidates hero art when either library exclusion changes', async () => {
+  const viewer = {...profile, id: 'hero-visibility'};
+  const fetch = jest.mocked(getRandomTitles);
+  fetch.mockImplementation(async (_url, _token, _user, id, type) => [
+    {id, name: id, type, backdropUrl: `https://example.test/${id}`},
+  ]);
+  const {result, rerender} = renderHook(
+    ({hidden, rows}: {hidden: string[]; rows: string[]}) =>
+      useHomeContent(viewer, settings, libraries, false, 'en', hidden, true, rows),
+    {initialProps: {hidden: ['L2'], rows: ['L3']}},
+  );
+  const titles = () => result.current.heroItems?.map(({id}) => id).sort();
+  await waitFor(() => expect(titles()).toEqual(['L1']));
+  rerender({hidden: ['L2'], rows: ['L1']});
+  await waitFor(() => expect(titles()).toEqual(['L3']));
+  rerender({hidden: ['L3'], rows: ['L1']});
+  await waitFor(() => expect(titles()).toEqual(['L2']));
+  expect(fetch.mock.calls.map((call) => call[3])).toEqual(['L1', 'L3', 'L2']);
 });
