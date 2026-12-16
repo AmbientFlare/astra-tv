@@ -1,0 +1,30 @@
+name: Astra integration
+on:
+  pull_request:
+    branches: [integration/2.0]
+  push:
+    branches: [integration/2.0]
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: node_modules/.bin/tsc --noEmit
+      - run: npm run lint -- --max-warnings=0
+      - run: npm test -- --runInBand --silent
+      - run: python3 -B -m unittest discover -s scripts/stick -q
+      - name: Native card loading policy
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror packages/astra-home-native/test/CardLoads.cpp -o "$RUNNER_TEMP/card-loads"
+          "$RUNNER_TEMP/card-loads"
