@@ -552,10 +552,13 @@ export class ShakaPlayer implements PlayerInterface {
       this.setting_.hlsResumePositionSeconds &&
       this.setting_.hlsResumePositionSeconds > 0
     ) {
+      const loadingPlayer = this.player;
       let resumePlaylistTrimmed = false;
       netEngine.registerResponseFilter((type, response) => {
         if (
           resumePlaylistTrimmed ||
+          this.player !== loadingPlayer ||
+          this.loadSettled ||
           type !== shaka.net.NetworkingEngine.RequestType.MANIFEST ||
           !response?.data
         ) {
@@ -600,6 +603,7 @@ export class ShakaPlayer implements PlayerInterface {
             ? byteOffsetOfLine(sourceBytes, trimmed.firstKeptLineIndex)
             : -1;
 
+          let encoded: ArrayBuffer;
           let encodeMode: string;
           if (cutOffset >= 0) {
             const headerText = trimmed.header;
@@ -611,7 +615,7 @@ export class ShakaPlayer implements PlayerInterface {
             const out = new Uint8Array(headerBytes.length + suffix.length);
             out.set(headerBytes, 0);
             out.set(suffix, headerBytes.length);
-            response.data = out.buffer;
+            encoded = out.buffer;
             encodeMode = 'copy';
           } else {
             // CRLF sources are normalised by the trim, so their bytes no
@@ -621,23 +625,27 @@ export class ShakaPlayer implements PlayerInterface {
             for (let index = 0; index < playlistText.length; index += 1) {
               playlistBytes[index] = playlistText.charCodeAt(index);
             }
-            response.data = playlistBytes.buffer;
+            encoded = playlistBytes.buffer;
             encodeMode = 'rebuild';
           }
+          // The bundled Shaka player reads its start time after manifest
+          // filtering. A trimmed playlist is relative to its first segment.
+          loadingPlayer.updateStartTime(0);
+          response.data = encoded;
+          resumePlaylistTrimmed = true;
+          this.setting_.onTimelineReady?.({
+            requestedSeconds: this.setting_.hlsResumePositionSeconds!,
+            skippedSeconds: trimmed.skippedDurationSeconds,
+          });
           trace(
             'manifest.encode',
             `mode=${encodeMode} chars=${trimmed.playlist.length} ms=${
               Date.now() - encodeStart
             }`,
           );
-          resumePlaylistTrimmed = true;
           console.info('[Astra] Trimmed Jellyfin HLS resume playlist:', {
             skippedDurationSeconds: trimmed.skippedDurationSeconds,
             skippedSegments: trimmed.skippedSegments,
-          });
-          this.setting_.onTimelineReady?.({
-            requestedSeconds: this.setting_.hlsResumePositionSeconds!,
-            skippedSeconds: trimmed.skippedDurationSeconds,
           });
         } catch (error) {
           console.warn('[Astra] Unable to trim HLS resume playlist:', error);

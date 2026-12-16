@@ -46,7 +46,10 @@ jest.mock('../src/w3cmedia/shakaplayer/dist/shaka-player.compiled', () => ({
     },
     Player: jest.fn().mockImplementation(() => {
       const handlers = new Map<string, (event: any) => void>();
+      const filters: any[] = [];
       const player = {
+        filters,
+        updateStartTime: jest.fn(),
         addEventListener: jest.fn((event, callback) => {
           handlers.set(event, callback);
         }),
@@ -64,7 +67,7 @@ jest.mock('../src/w3cmedia/shakaplayer/dist/shaka-player.compiled', () => ({
           clearAllRequestFilters: jest.fn(),
           clearAllResponseFilters: jest.fn(),
           registerRequestFilter: jest.fn(),
-          registerResponseFilter: jest.fn(),
+          registerResponseFilter: (filter: any) => filters.push(filter),
         }),
       };
       mockPlayers.push(player);
@@ -109,6 +112,54 @@ describe('actual Shaka wrapper error and cancellation channels', () => {
       Object.assign(global, {MediaSource: previous});
     }
   });
+  it('resets the requested start only for a trimmed media playlist', async () => {
+    const onTimelineReady = jest.fn();
+    const wrapper = new ShakaPlayer(null, {
+      ...settings,
+      hlsResumePositionSeconds: 996,
+      onTimelineReady,
+    });
+    const decoder = Reflect.get(global.window, 'TextDecoder');
+    const {TextDecoder} = require('util');
+    Object.assign(global.window, {TextDecoder});
+    try {
+      mockLoad = async () => {
+        const player = mockPlayers[0];
+        const filter = player.filters[player.filters.length - 1];
+        const manifest = (text: string) => {
+          const response = {data: Uint8Array.from(Buffer.from(text)).buffer};
+          filter(0, response);
+          return Buffer.from(response.data).toString();
+        };
+        manifest('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nmain.m3u8');
+        expect(player.updateStartTime).not.toHaveBeenCalled();
+        const result = manifest(
+          [
+            '#EXTM3U',
+            '#EXT-X-MEDIA-SEQUENCE:0',
+            ...Array.from(
+              {length: 180},
+              (_, i) => '#EXTINF:6.0,\r\n' + i + '.ts',
+            ),
+            '#EXT-X-ENDLIST',
+          ].join('\r\n'),
+        );
+        expect(result).toContain('#EXT-X-MEDIA-SEQUENCE:166');
+        expect(result).toContain('\n166.ts');
+        expect(result).not.toContain('\n0.ts');
+        expect(player.updateStartTime).toHaveBeenCalledWith(0);
+        expect(onTimelineReady).toHaveBeenCalledWith({
+          requestedSeconds: 996,
+          skippedSeconds: 996,
+        });
+      };
+      await wrapper.load({...content, startTime: 996}, false);
+    } finally {
+      Object.assign(global.window, {TextDecoder: decoder});
+      await wrapper.unload();
+    }
+  });
+
   it('forwards only numeric error metadata after load and removes the listener on release', async () => {
     const onError = jest.fn();
     const wrapper = new ShakaPlayer(null, {...settings, onError});

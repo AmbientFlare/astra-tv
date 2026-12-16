@@ -118,6 +118,10 @@ export const loadVideoSource = async (
       bufferBudget.rebufferingGoal
     }s behind=${bufferBudget.bufferBehind}s bitrate=${stream.bitrate ?? '?'}`,
   );
+  const resumeSeconds =
+    !isLive && !isPluginLive && startTimeSeconds && startTimeSeconds > 0
+      ? startTimeSeconds
+      : 0;
   const settings = {
     bufferingGoalSeconds: bufferBudget.bufferingGoal,
     rebufferingGoalSeconds: bufferBudget.rebufferingGoal,
@@ -138,8 +142,7 @@ export const loadVideoSource = async (
     // Only a source Jellyfin knows nothing about lacks codecs, and its
     // fallback encode is always H.264 and AAC.
     hlsUnprobedAttributes: UNPROBED_SOURCE_ATTRIBUTES,
-    hlsResumePositionSeconds:
-      startTimeSeconds && startTimeSeconds > 0 ? startTimeSeconds : undefined,
+    hlsResumePositionSeconds: resumeSeconds || undefined,
     onError: (failure: PlaybackFailure) => {
       if (context?.isCurrent()) {
         playbackErrorHandler.current(failure);
@@ -156,8 +159,10 @@ export const loadVideoSource = async (
 
   await unloadPlayer(shakaPlayerRef);
   context?.assertCurrent();
-  pendingAdaptiveResumeSeconds.current =
-    startTimeSeconds && startTimeSeconds > 0 ? startTimeSeconds : null;
+  // Only a rewritten playlist proves that media time zero has moved.
+  // PlaybackInfo StartTimeTicks alone does not establish a timeline offset.
+  pendingAdaptiveResumeSeconds.current = null;
+  firstAvailableSeconds.current = 0;
   mediaTimelineOffsetSeconds.current = 0;
   const shakaPlayer = new ShakaPlayer(video, settings);
   shakaPlayerRef.current = shakaPlayer;
@@ -173,12 +178,9 @@ export const loadVideoSource = async (
         secure: settings.secure,
         drm_scheme: '',
         drm_license_uri: '',
-        // Jellyfin's dynamic HLS URL is already positioned at the saved
-        // movie time. Passing that absolute time again makes Shaka append
-        // every shortened-playlist segment until it reaches the same
-        // number. Start at the playlist edge and map its relative media
-        // clock back to logical movie time once playback begins.
-        startTime: 0,
+        // A full playlist needs a real seek. The response filter resets
+        // Shaka's start to the new edge only after a successful trim.
+        startTime: resumeSeconds,
       },
       false,
     );
