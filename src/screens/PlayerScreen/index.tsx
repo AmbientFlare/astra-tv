@@ -1924,6 +1924,21 @@ export const PlayerScreen = ({
       metric('session.request');
       const priorSourceId = streamInfo.current?.mediaSourceId;
       const priorAudioDelivery = streamInfo.current?.audioDeliveryMethod;
+      // A stalled HE-AAC remux can time out before Vega emits a decoder
+      // error (#83). Retry audio conversion without forcing video conversion.
+      const stalledAudioCopy =
+        failure?.source === 'watchdog' &&
+        !isLive &&
+        position === 0 &&
+        decodedFramesThisSession.current === 0 &&
+        priorAudioDelivery === 'Copy' &&
+        streamInfo.current?.sourceAudioCodec?.toLowerCase() === 'aac' &&
+        /^he[- ]?aac(?:v?2)?$/i.test(
+          streamInfo.current.sourceAudioProfile ?? '',
+        ) &&
+        /^(?:f?mp4(?: HLS)?|m4s)$/i.test(
+          streamInfo.current.outputContainer ?? '',
+        );
       reportStopped();
       const duration = logicalDurationSeconds(
         streamInfo.current?.runTimeTicks ?? item.runTimeTicks,
@@ -2003,7 +2018,9 @@ export const PlayerScreen = ({
             subtitleSelectionPinned.current = true;
             setSelectedSubtitleTrackIndex(subtitleTrack?.index);
           }
-          if (failure && isMediaFailure(failure)) {
+          if (stalledAudioCopy) {
+            selectedAllowAudioStreamCopy.current = false;
+          } else if (failure && isMediaFailure(failure)) {
             const recovery = getNextPlaybackRecovery({
               attempt: decoderRequiresConversion.current ? 2 : 0,
               audioDeliveryMethod: priorAudioDelivery,
