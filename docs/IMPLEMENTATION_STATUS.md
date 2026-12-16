@@ -1069,3 +1069,10 @@ XDA, How-To Geek/Yahoo, JellyWatch, the Jellyfin forum, Reddit/Fediverse
 project posts, and GitHub topic indexing. No outreach or code changes were
 performed. Research artifacts are excluded by both `.gitignore` and the local
 `.git/info/exclude`, including the internal `docs/research/` directory.
+
+## Private viewing diagnostics
+
+The [local recorder](../scripts/stick/README.md#local-viewing-diagnostics)
+uses a bounded device-only history for explicitly instrumented sideloads.
+It does not require an active connection to the development host. Normal
+builds retain their existing telemetry configuration.

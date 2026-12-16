@@ -1,6 +1,7 @@
 // Aggregate HTTP results in constant space. No URL, headers, payload or
 // identifying information is passed into these counters.
 import operator from './operator.generated';
+export const localOnly = (operator as {localOnly?: boolean}).localOnly === true;
 export const validationBuild = (operator as {validationBuild?: string})
   .validationBuild;
 export const validationSampleMs =
