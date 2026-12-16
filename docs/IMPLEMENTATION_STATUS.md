@@ -4,6 +4,10 @@ Last updated: 2026-12-15
 
 See the [Astra 2.0 architecture issue register](ASTRA_2_ARCHITECTURE.md) for merges #101–113, verified fixes, partial recovery and pending hardware checks. Historical checkpoint results below refer to their original revisions.
 
+## Resume playback
+
+[Issue #115](ASTRA_2_ARCHITECTURE.md#resume-and-long-seeks-issue-115) has regression coverage for full and shortened playlists. Verification against the reported server remains open.
+
 ## Unattended diagnostics
 
 See the [playback and artwork follow-up](ASTRA_2_ARCHITECTURE.md#playback-and-artwork-follow-up-2026-12-15) for #129–130, matched memory analysis and pending device checks.

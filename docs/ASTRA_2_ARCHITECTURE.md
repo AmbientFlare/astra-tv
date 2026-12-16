@@ -380,3 +380,19 @@ Different initial conditions prevent attributing lower peaks to code changes.
   TypeScript, ESLint, native ARMv7 compilation and package verification.
   All 18 Python observer tests passed. VDA reported the Stick offline on
   reconnect. No post-change device performance or visual claims.
+
+## Resume and long seeks (issue #115)
+
+Reproduced the reporting error with a full HLS timeline in the 2.0 player
+test. A 996-second resume request and a 12-second media clock produced a
+1,008-second stop report. The same path asked Shaka to start at zero on a
+160-second seek reload. Both tests now pass. The full timeline uses the
+requested start and reports the media clock directly. Only a successful
+playlist rewrite resets Shaka to zero and enables offset calibration.
+A Windows-style CRLF test verifies that the first retained six-second
+segment at 16:36 is number 166.
+
+The reporter's exact playlist and first segment request are unavailable.
+Verify the picture and first segment on HEVC video copy with AC3 stereo
+after resume and a long forward seek. A server progress value alone cannot
+establish what played. The fix targets integration/2.0 only.

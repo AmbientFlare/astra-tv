@@ -430,6 +430,34 @@ describe('PlayerScreen native session integration', () => {
       await dispose(view);
     });
 
+    it('requests actual playback at 16:36 on an untrimmed HLS timeline', async () => {
+      const view = render(
+        <PlayerScreen
+          accessToken="token"
+          serverUrl="https://server"
+          item={{
+            ...item,
+            runTimeTicks: 3367 * 10000000,
+            resumePositionTicks: 996 * 10000000,
+          }}
+        />,
+      );
+      await start(view);
+      const video = mockVideos[0];
+      await act(async () => {
+        video.currentTime = 12;
+        video.emit('timeupdate');
+        await flush();
+      });
+      await dispose(view);
+      expect(reportPlaybackStopped).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.objectContaining({positionTicks: 12 * 10000000}),
+      );
+      expect(mockShakas[0].load.mock.calls[0][0].startTime).toBe(996);
+    });
+
     it('seeks a resumed HLS stream on its media timeline', async () => {
       const {view, video} = await atPosition(0);
       await act(async () => {
@@ -459,6 +487,7 @@ describe('PlayerScreen native session integration', () => {
       await advance();
       expect(getStreamUrl).toHaveBeenCalledTimes(2);
       expect((getStreamUrl as jest.Mock).mock.calls[1][4]).toBe(160 * 10000000);
+      expect(mockShakas[1].load.mock.calls[0][0].startTime).toBe(160);
       expect(mockVideos[1].paused).toBe(true);
       await dispose(view);
     });
@@ -505,30 +534,41 @@ describe('PlayerScreen native session integration', () => {
       await dispose(view);
     });
 
-    it('waits for a reloaded stream’s timeline before applying a queued skip', async () => {
-      const {view} = await atPosition();
-      mockPlayEmitsPlaying = false;
-      for (let n = 0; n < 6; n++) {
-        await press('right');
-      }
-      await advance();
-      expect(mockVideos).toHaveLength(2);
-      await press('right_down');
-      await advance();
-      const video = mockVideos[1];
-      expect(video.currentTime).toBe(0);
-      await act(async () => {
-        video.emit('playing');
-        await flush();
-      });
-      expect(video.currentTime).toBe(10);
-      expect(getStreamUrl).toHaveBeenCalledTimes(2);
-      await act(async () => {
-        video.emit('seeked');
-        await flush();
-      });
-      await dispose(view);
-    });
+    it.each([
+      {trimmed: true, mediaTarget: 10},
+      {trimmed: false, mediaTarget: 170},
+    ])(
+      'waits for the reloaded timeline before a queued skip (trimmed=$trimmed)',
+      async ({trimmed, mediaTarget}) => {
+        const {view} = await atPosition();
+        mockPlayEmitsPlaying = false;
+        for (let n = 0; n < 6; n++) {
+          await press('right');
+        }
+        await advance();
+        expect(mockVideos).toHaveLength(2);
+        await press('right_down');
+        await advance();
+        const video = mockVideos[1];
+        expect(video.currentTime).toBe(0);
+        await act(async () => {
+          if (trimmed) {
+            mockShakas[1].settings.onTimelineReady({skippedSeconds: 160});
+          } else {
+            video.currentTime = 160;
+          }
+          video.emit('playing');
+          await flush();
+        });
+        expect(video.currentTime).toBe(mediaTarget);
+        expect(getStreamUrl).toHaveBeenCalledTimes(2);
+        await act(async () => {
+          video.emit('seeked');
+          await flush();
+        });
+        await dispose(view);
+      },
+    );
 
     it('routes absolute KMC seeks on the movie timeline', async () => {
       const {view, video} = await atPosition();
