@@ -466,3 +466,22 @@ found the test library and tracked row without the four excluded rows.
 This samples visible rows only. Rotating hero contents still need review.
 Local validation passed 2,543 tests in 255 suites, TypeScript, ESLint,
 native ARMv7 compilation and package inspection.
+
+### Foreground and hero follow-up, 2026-12-16 UTC
+
+- **Reproduced without an update.** On isolated build 2026121604, launching
+  from the Vega screensaver brought the same app process forward, then the
+  saver took foreground again by the 14-second check. Dismissing the saver
+  first kept the same process visible through the 32-second check. The
+  harness now checks the exact foreground component before sending Back
+  and waits for the saver to leave. This explains a way to reproduce the
+  symptom. The foreground owner during the original upgrade was not recorded.
+- **Rotation observed.** Sampled the right side of the Home hero (56–97%
+  across, 10–47% down) every five seconds. Of 25 samples over two minutes,
+  12 changed by more than 10 mean absolute RGB levels after resizing to
+  96 × 54. Detected changes were 9.0–11.4 seconds apart. No sample had
+  more than 0.4% of pixels with all channels below 6. This cannot exclude
+  brief flashes, narrow edge strips or incorrect title selection.
+- **Library exclusions.** A hook test changes each exclusion source while
+  Home stays mounted and checks the actual requested libraries and resulting
+  hero items. Hardware title provenance and fast card transitions remain open.

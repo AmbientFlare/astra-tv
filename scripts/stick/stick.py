@@ -167,12 +167,33 @@ class Stick:
                 return int(fields[2]), fields[4]
         return None, None
 
+    def wake_screensaver(self) -> None:
+        """A direct launch can briefly cover the saver before it returns."""
+        def visible() -> bool:
+            for line in self.cmd('vlcm list').splitlines():
+                fields = line.split()
+                if (len(fields) >= 5 and fields[0] == 'com.amazon.screensaver.main'
+                        and fields[4] == 'VISIBLE'):
+                    return True
+            return False
+
+        if not visible():
+            return
+        self.press('BACK')
+        for _ in range(5):
+            if not visible():
+                return
+            time.sleep(0.4)
+        raise StickError('Screensaver still visible after wake')
+
     def launch(self) -> None:
         """Starts Astra. The CLI restarts the app if it is already running."""
+        self.wake_screensaver()
         self.vega('launch-app', '-a', self.app_id)
 
     def bring_forward(self) -> None:
         """Returns to a running Astra, as picking its tile on Home does."""
+        self.wake_screensaver()
         self.cmd('vlcm launch-app pkg://' + self.app_id)
 
     def send_home(self) -> None:
