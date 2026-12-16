@@ -32,7 +32,8 @@ import {
   UNPROBED_SOURCE_MAX_BANDWIDTH,
 } from '../hlsUnprobedVariant';
 import {
-  byteOffsetOfLine,
+  encodeByCopy,
+  playlistByteString,
   trimHlsMediaPlaylistForResume,
 } from '../hlsResumePlaylist';
 import {trace} from '../../services/logging/trace';
@@ -567,9 +568,13 @@ export class ShakaPlayer implements PlayerInterface {
 
         try {
           const decodeStart = Date.now();
-          const body = new global.window.TextDecoder('utf-8').decode(
-            response.data,
-          );
+          const sourceBytes = new Uint8Array(response.data);
+          let body: string;
+          try {
+            body = new global.window.TextDecoder('utf-8').decode(response.data);
+          } catch {
+            body = playlistByteString(sourceBytes);
+          }
           const decodeMs = Date.now() - decodeStart;
           trace(
             'manifest.decode',
@@ -598,40 +603,12 @@ export class ShakaPlayer implements PlayerInterface {
           // device for a 1.33 M-character playlist (and 5,008 ms before that,
           // when it also allocated two 1.3 M-element JS arrays). Copying the
           // untouched suffix with Uint8Array.set is a native memcpy instead.
-          const sourceBytes = new Uint8Array(response.data);
-          const cutOffset = trimmed.suffixCopyable
-            ? byteOffsetOfLine(sourceBytes, trimmed.firstKeptLineIndex)
-            : -1;
-
-          let encoded: ArrayBuffer;
-          let encodeMode: string;
-          if (cutOffset >= 0) {
-            const headerText = trimmed.header;
-            const headerBytes = new Uint8Array(headerText.length);
-            for (let index = 0; index < headerText.length; index += 1) {
-              headerBytes[index] = headerText.charCodeAt(index);
-            }
-            const suffix = sourceBytes.subarray(cutOffset);
-            const out = new Uint8Array(headerBytes.length + suffix.length);
-            out.set(headerBytes, 0);
-            out.set(suffix, headerBytes.length);
-            encoded = out.buffer;
-            encodeMode = 'copy';
-          } else {
-            // CRLF sources are normalised by the trim, so their bytes no
-            // longer match the original and the suffix cannot be copied.
-            const playlistText = trimmed.playlist;
-            const playlistBytes = new Uint8Array(playlistText.length);
-            for (let index = 0; index < playlistText.length; index += 1) {
-              playlistBytes[index] = playlistText.charCodeAt(index);
-            }
-            encoded = playlistBytes.buffer;
-            encodeMode = 'rebuild';
-          }
+          const encoded = encodeByCopy(sourceBytes, trimmed);
+          if (!encoded) return;
           // The bundled Shaka player reads its start time after manifest
           // filtering. A trimmed playlist is relative to its first segment.
           loadingPlayer.updateStartTime(0);
-          response.data = encoded;
+          response.data = encoded.buffer;
           resumePlaylistTrimmed = true;
           this.setting_.onTimelineReady?.({
             requestedSeconds: this.setting_.hlsResumePositionSeconds!,
@@ -639,7 +616,7 @@ export class ShakaPlayer implements PlayerInterface {
           });
           trace(
             'manifest.encode',
-            `mode=${encodeMode} chars=${trimmed.playlist.length} ms=${
+            `mode=copy chars=${trimmed.playlist.length} ms=${
               Date.now() - encodeStart
             }`,
           );

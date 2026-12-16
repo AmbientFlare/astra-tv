@@ -396,3 +396,29 @@ The reporter's exact playlist and first segment request are unavailable.
 Verify the picture and first segment on HEVC video copy with AC3 stereo
 after resume and a long forward seek. A server progress value alone cannot
 establish what played. The fix targets integration/2.0 only.
+
+### Issue #115 hardware follow-up
+
+Isolated Fire TV Stick 4K Select, HEVC video copy, AC3 stereo in MPEG-TS.
+Temporary validation probes recorded segment numbers and buffer ranges.
+
+- Build 2026121506 with #132 requested 3,738.930 s and received segment
+  623 first (3,738.068 s). Long seek to 3,838.159 s fetched segment 638
+  (3,834.331 s). Both entered playback. Segment alignment can start a few
+  seconds before the target.
+- Forcing the full playlist to bypass trimming fetched segment 644 for
+  3,868.108 s, but the native buffer covered 5.578–11.338 s while the
+  playhead stayed at 3,868.108 s. Zero decoded frames. Changing timestamp
+  reconciliation also failed and was discarded.
+- A failing text decoder had bypassed the trim in a controlled test.
+  The previous CRLF rebuild also corrupted non-ASCII URI bytes. The fallback
+  now reads control tags from bytes and copies the retained segment suffix.
+  Build 2026121512 with an injected decoder exception skipped 644 segments
+  (3,867.280 s), fetched 644 first and began playback in about three seconds.
+  The initial media clock of 5.811 s was inside the buffer. The first five
+  heartbeat intervals recorded 1,067 decoded frames and the logical clock
+  advanced 40.023 s over about 40 s.
+- The reporter's exact playlist was unavailable. The experiment establishes
+  recovery from decoder exceptions on a valid Jellyfin playlist. A genuinely
+  untrimmable or bypassed playlist can still stall on this hardware.
+  No change to the existing MPEG-TS mode or audio policy.

@@ -112,53 +112,63 @@ describe('actual Shaka wrapper error and cancellation channels', () => {
       Object.assign(global, {MediaSource: previous});
     }
   });
-  it('resets the requested start only for a trimmed media playlist', async () => {
-    const onTimelineReady = jest.fn();
-    const wrapper = new ShakaPlayer(null, {
-      ...settings,
-      hlsResumePositionSeconds: 996,
-      onTimelineReady,
-    });
-    const decoder = Reflect.get(global.window, 'TextDecoder');
-    const {TextDecoder} = require('util');
-    Object.assign(global.window, {TextDecoder});
-    try {
-      mockLoad = async () => {
-        const player = mockPlayers[0];
-        const filter = player.filters[player.filters.length - 1];
-        const manifest = (text: string) => {
-          const response = {data: Uint8Array.from(Buffer.from(text)).buffer};
-          filter(0, response);
-          return Buffer.from(response.data).toString();
+  it.each([false, true])(
+    'resets the requested start only for a trimmed media playlist (decoder failure %s)',
+    async (failDecode) => {
+      const onTimelineReady = jest.fn();
+      const wrapper = new ShakaPlayer(null, {
+        ...settings,
+        hlsResumePositionSeconds: 996,
+        onTimelineReady,
+      });
+      const decoder = Reflect.get(global.window, 'TextDecoder');
+      const {TextDecoder} = require('util');
+      const Decoder = failDecode
+        ? class {
+            decode() {
+              throw new Error('unavailable decoder');
+            }
+          }
+        : TextDecoder;
+      Object.assign(global.window, {TextDecoder: Decoder});
+      try {
+        mockLoad = async () => {
+          const player = mockPlayers[0];
+          const filter = player.filters[player.filters.length - 1];
+          const manifest = (text: string) => {
+            const response = {data: Uint8Array.from(Buffer.from(text)).buffer};
+            filter(0, response);
+            return Buffer.from(response.data).toString();
+          };
+          manifest('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nmain.m3u8');
+          expect(player.updateStartTime).not.toHaveBeenCalled();
+          const result = manifest(
+            [
+              '#EXTM3U',
+              '#EXT-X-MEDIA-SEQUENCE:0',
+              ...Array.from(
+                {length: 180},
+                (_, i) => '#EXTINF:6.0,\r\n' + i + '.ts?name=é',
+              ),
+              '#EXT-X-ENDLIST',
+            ].join('\r\n'),
+          );
+          expect(result).toContain('#EXT-X-MEDIA-SEQUENCE:166');
+          expect(result).toContain('\n166.ts?name=é');
+          expect(result).not.toContain('\n0.ts');
+          expect(player.updateStartTime).toHaveBeenCalledWith(0);
+          expect(onTimelineReady).toHaveBeenCalledWith({
+            requestedSeconds: 996,
+            skippedSeconds: 996,
+          });
         };
-        manifest('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nmain.m3u8');
-        expect(player.updateStartTime).not.toHaveBeenCalled();
-        const result = manifest(
-          [
-            '#EXTM3U',
-            '#EXT-X-MEDIA-SEQUENCE:0',
-            ...Array.from(
-              {length: 180},
-              (_, i) => '#EXTINF:6.0,\r\n' + i + '.ts',
-            ),
-            '#EXT-X-ENDLIST',
-          ].join('\r\n'),
-        );
-        expect(result).toContain('#EXT-X-MEDIA-SEQUENCE:166');
-        expect(result).toContain('\n166.ts');
-        expect(result).not.toContain('\n0.ts');
-        expect(player.updateStartTime).toHaveBeenCalledWith(0);
-        expect(onTimelineReady).toHaveBeenCalledWith({
-          requestedSeconds: 996,
-          skippedSeconds: 996,
-        });
-      };
-      await wrapper.load({...content, startTime: 996}, false);
-    } finally {
-      Object.assign(global.window, {TextDecoder: decoder});
-      await wrapper.unload();
-    }
-  });
+        await wrapper.load({...content, startTime: 996}, false);
+      } finally {
+        Object.assign(global.window, {TextDecoder: decoder});
+        await wrapper.unload();
+      }
+    },
+  );
 
   it('forwards only numeric error metadata after load and removes the listener on release', async () => {
     const onError = jest.fn();
