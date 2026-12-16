@@ -422,3 +422,29 @@ Temporary validation probes recorded segment numbers and buffer ranges.
   recovery from decoder exceptions on a valid Jellyfin playlist. A genuinely
   untrimmable or bypassed playlist can still stall on this hardware.
   No change to the existing MPEG-TS mode or audio policy.
+
+### Integration validation, 2026-12-16 UTC
+
+- **Partial, #83 / PR #135.** Two session cases demonstrated that a
+  zero-position watchdog retry requested the same copied HE-AAC audio.
+  They now request audio conversion while preserving the video policy.
+  AAC-LC and MPEG-TS controls kept their original behavior. A synthetic
+  timeout cannot prove recovery of the reporter's specific remux.
+- **Verified within the isolated package.** Installed v1.7.1 (ee12c45)
+  with a separate package ID and signed in via Quick Connect. Updating
+  in place to 2.0 build 2026121602 retained the session and opened the
+  new setup questions. Selected hardware conversion and stereo, hid four
+  libraries, retained the tracked row and reached Continue Watching.
+  The first launch after installation was backgrounded and required a
+  second launch. Recheck under normal store upgrade conditions.
+- **Corrected version mismatch.** The first 2.0 package still identified
+  itself to Jellyfin as 1.7.1. After updating to 2026121603, Jellyfin
+  reported 2.0.0 and the app displayed the revised notice and returned
+  to Home without repeating setup. The isolated install differs from
+  the distribution artifact. Production signing and store updates remain
+  unverified.
+- **Automation, PR #136.** Hosted run 49731380906 passed on 0375702.
+  The 2026121603 local build passed 2,539 Jest tests in 255 suites,
+  TypeScript, lint, ARMv7 native compilation and package inspection
+  including all 15 native views. Hosted CI excludes private hardware
+  and Vega packaging.
