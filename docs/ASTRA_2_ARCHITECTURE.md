@@ -448,3 +448,21 @@ Temporary validation probes recorded segment numbers and buffer ranges.
   TypeScript, lint, ARMv7 native compilation and package inspection
   including all 15 native views. Hosted CI excludes private hardware
   and Vega packaging.
+
+### Dedicated Play/Pause on Vega, 2026-12-16 UTC
+
+**Resolved on the tested Stick.** In the isolated 2026121603 app the
+transcoded test clip paused at 14.2 s. Pressing Play/Pause again advanced
+to 14.4 s and left it paused. Select on the player control resumed playback.
+The redesigned player accepted a second toggle via the D-pad after Vega
+had claimed the same transport button. Three session tests reproduced
+the duplicate toggle. Ignore that copy while native media focus is held,
+keeping Select, wake and the focus-failure fallback available.
+
+In build 2026121604 the same remote sequence held at 14.0 s across two
+samples, then advanced to 21.8 s and 26.8 s after one resume. Confirming
+exit cleared the active playback item on Jellyfin. The Home scan also
+found the test library and tracked row without the four excluded rows.
+This samples visible rows only. Rotating hero contents still need review.
+Local validation passed 2,543 tests in 255 suites, TypeScript, ESLint,
+native ARMv7 compilation and package inspection.

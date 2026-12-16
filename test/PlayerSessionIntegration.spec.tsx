@@ -20,6 +20,7 @@ const mockVideos: any[] = [];
 const mockShakas: any[] = [];
 let mockRemote: (event: any) => void;
 let mockPlayEmitsPlaying = true;
+const mockClaimFocus = jest.fn(async () => undefined);
 let mockLoadGate: Promise<void> | undefined;
 let mockAppState: (state: string) => void;
 const mockManager = {
@@ -47,7 +48,7 @@ jest.mock('@amazon-devices/react-native-w3cmedia', () => ({
       currentTime: 0,
       emit: (event: string) => listeners.get(event)?.forEach((fn) => fn()),
       initialize: jest.fn(async () => undefined),
-      setMediaControlFocus: jest.fn(async () => undefined),
+      setMediaControlFocus: jest.fn(() => mockClaimFocus()),
       setSurfaceHandle: jest.fn(),
       clearSurfaceHandle: jest.fn(),
       deinitialize: jest.fn(async () => undefined),
@@ -299,6 +300,31 @@ describe('PlayerScreen native session integration', () => {
         await dispose(view);
       },
     );
+
+    it.each(['play', 'playpause', 'playPause'])(
+      'ignores the duplicate %s key after Vega resumes playback',
+      async (key) => {
+        const {view, video} = await atPosition();
+        await act(async () => {
+          video.pause();
+          video.play();
+        });
+        await press(key);
+        expect(video.paused).toBe(false);
+        await dispose(view);
+      },
+    );
+
+    it('keeps Play/Pause working when Vega declines media focus', async () => {
+      mockClaimFocus.mockRejectedValueOnce(new Error('focus unavailable'));
+      const {view, video} = await atPosition();
+      await press('play');
+      expect(video.paused).toBe(true);
+      await advance();
+      await press('play');
+      expect(video.paused).toBe(false);
+      await dispose(view);
+    });
 
     it('accelerates a held direction without seeking at each preview step', async () => {
       const {view, video} = await atPosition();

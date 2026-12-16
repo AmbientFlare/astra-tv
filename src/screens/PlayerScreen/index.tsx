@@ -151,7 +151,7 @@ import {formatDiagnosticTime} from './formatDiagnostics';
 import {ExternalSubtitleOverlay} from './ExternalSubtitleOverlay';
 import {PlaybackStatsOverlay} from './PlaybackStatsOverlay';
 import {styles} from './styles';
-import {classifyRemoteKey} from './remoteKeys';
+import {classifyRemoteKey, isPlayPauseKey} from './remoteKeys';
 import {OverlayAdapter, useOverlayAdapter} from './overlay/useOverlayAdapter';
 import {PlayerOverlay} from './overlay/PlayerOverlay';
 import {useEpisodeContext} from './useEpisodeContext';
@@ -340,7 +340,7 @@ export const PlayerScreen = ({
   const mediaControlsTransport = useRef<(direction: 1 | -1) => void>(
     () => undefined,
   );
-  const mediaControlsOwnSeeking = useRef(false);
+  const hasMediaControlFocus = useRef(false);
   const playbackRecoveryAttempt = useRef(0);
   const playbackReadyAtMs = useRef<number | null>(null);
   const recoveryRetryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -810,6 +810,7 @@ export const PlayerScreen = ({
       detachPlaybackEvents.current?.();
       detachPlaybackEvents.current = null;
       videoRef.current = null;
+      hasMediaControlFocus.current = false;
       shakaPlayerRef.current = null;
       streamInfo.current = null;
       countdownRef.current?.cancel();
@@ -1632,10 +1633,11 @@ export const PlayerScreen = ({
             },
           ),
         );
-        mediaControlsOwnSeeking.current = true;
+        context.assertCurrent();
+        hasMediaControlFocus.current = true;
       } catch {
         context.assertCurrent();
-        mediaControlsOwnSeeking.current = false;
+        hasMediaControlFocus.current = false;
         console.warn('[Astra] Unable to claim Vega Media Controls.');
       }
       context.assertCurrent();
@@ -2411,6 +2413,15 @@ export const PlayerScreen = ({
       event.eventType,
       event.eventKeyAction,
     );
+    // Vega also sends a D-pad copy of the transport button. Toggling it
+    // again here immediately pauses a native resume. Select is independent.
+    if (
+      hasMediaControlFocus.current &&
+      !sleepingRef.current &&
+      isPlayPauseKey(key)
+    ) {
+      return;
+    }
     // The front half is today's: seek keys skip the dedupe, and so do Select
     // and Back while a seek is pending. A transport key's D-pad copy doesn't
     // tap a second time when Media Controls already did (the adapter pairs
