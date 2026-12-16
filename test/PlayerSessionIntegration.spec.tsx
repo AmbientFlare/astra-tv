@@ -273,6 +273,33 @@ describe('PlayerScreen native session integration', () => {
       });
     };
 
+    it.each([
+      ['HE-AAC', 'mp4', false],
+      ['HE-AACv2', 'fMP4 HLS', false],
+      ['LC', 'mp4', true],
+      ['HE-AAC', 'ts', true],
+    ] as const)(
+      'handles a frozen %s startup in %s',
+      async (profile, container, copy) => {
+        (getStreamUrl as jest.Mock).mockResolvedValueOnce({
+          ...stream,
+          sourceAudioProfile: profile,
+          sourceAudioCodec: 'aac',
+          audioDeliveryMethod: 'Copy',
+          outputContainer: container,
+        });
+        const {view} = await atPosition(0);
+        await advance(39000);
+        const calls = (getStreamUrl as jest.Mock).mock.calls;
+        expect(calls[0][5].allowAudioStreamCopy).toBe(true);
+        expect(calls[1][5]).toMatchObject({
+          allowAudioStreamCopy: copy,
+          forceTranscode: false,
+        });
+        await dispose(view);
+      },
+    );
+
     it('accelerates a held direction without seeking at each preview step', async () => {
       const {view, video} = await atPosition();
       await press('right');
