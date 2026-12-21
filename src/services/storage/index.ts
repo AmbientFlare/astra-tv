@@ -42,6 +42,10 @@ interface AppStateConfig {
   playbackCount: number;
   /** The one-time Ko-fi card has been shown and dismissed. */
   supportCardShown: boolean;
+  /** The Appstore rating card was answered for good (Done, or a second Not now). */
+  reviewCardDone: boolean;
+  /** `playbackCount` when the rating card got its first Not now; 0 if never. */
+  reviewCardSnoozedAt: number;
   version: 1;
 }
 
@@ -153,6 +157,8 @@ const emptyAppState: AppStateConfig = {
   launchCount: 0,
   playbackCount: 0,
   supportCardShown: false,
+  reviewCardDone: false,
+  reviewCardSnoozedAt: 0,
   version: 1,
 };
 
@@ -387,6 +393,8 @@ const parseAppState = (rawState: string | null): AppStateConfig => {
       launchCount: Number(parsed.launchCount) || 0,
       playbackCount: Number(parsed.playbackCount) || 0,
       supportCardShown: Boolean(parsed.supportCardShown),
+      reviewCardDone: Boolean(parsed.reviewCardDone),
+      reviewCardSnoozedAt: Number(parsed.reviewCardSnoozedAt) || 0,
       version: 1,
     };
   } catch {
@@ -417,6 +425,12 @@ const patchAppState = (
       supportCardShown: Boolean(
         state.supportCardShown ?? currentState.supportCardShown,
       ),
+      reviewCardDone: Boolean(
+        state.reviewCardDone ?? currentState.reviewCardDone,
+      ),
+      reviewCardSnoozedAt:
+        Number(state.reviewCardSnoozedAt ?? currentState.reviewCardSnoozedAt) ||
+        0,
       version: 1,
     };
 
@@ -446,6 +460,38 @@ export const shouldShowSupportCard = (state: AppStateConfig): boolean =>
   !state.isPro &&
   !state.supportCardShown &&
   state.playbackCount >= SUPPORT_CARD_AFTER_PLAYBACKS;
+
+/** Playbacks after which Astra asks for an Appstore rating. */
+export const REVIEW_CARD_AFTER_PLAYBACKS = 8;
+/** Playbacks between a first Not now and the one repeat ask. */
+export const REVIEW_CARD_SNOOZE_PLAYBACKS = 15;
+
+/**
+ * The rating card asks at most twice: once after
+ * `REVIEW_CARD_AFTER_PLAYBACKS` videos, and once more after a Not now. It asks
+ * everyone the same way, whatever they think of Astra: no "do you like it?"
+ * step that sends only happy viewers to the store.
+ */
+export const shouldShowReviewCard = (state: AppStateConfig): boolean => {
+  if (state.reviewCardDone) {
+    return false;
+  }
+  if (state.reviewCardSnoozedAt > 0) {
+    return (
+      state.playbackCount >=
+      state.reviewCardSnoozedAt + REVIEW_CARD_SNOOZE_PLAYBACKS
+    );
+  }
+  return state.playbackCount >= REVIEW_CARD_AFTER_PLAYBACKS;
+};
+
+/** Done ends the asks. Not now snoozes once; the second Not now also ends them. */
+export const answerReviewCard = (answer: 'done' | 'later') =>
+  patchAppState(({playbackCount, reviewCardSnoozedAt}) =>
+    answer === 'done' || reviewCardSnoozedAt > 0
+      ? {reviewCardDone: true}
+      : {reviewCardSnoozedAt: Math.max(1, playbackCount)},
+  );
 
 export const setProStatus = async (isPro: boolean): Promise<void> => {
   await writeAppState({isPro});

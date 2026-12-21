@@ -132,6 +132,13 @@ export const en = {
   'support.note':
     "You won't see this message again. The code is also under Settings → About.",
   'support.dismissLabel': 'Dismiss support message',
+  'review.title': 'Got a minute to rate Astra?',
+  'review.body':
+    'Astra is made by one person, and Appstore ratings are how other Fire TV owners find it. Scan the code with your phone to leave a rating or a short review. Honest ones help most, good or bad.',
+  'review.note':
+    'Not now asks once more later. Done hides this for good.',
+  'review.later': 'Not now',
+  'review.done': 'Done',
   'profiles.user': 'User',
   'profiles.title': "Who's watching?",
   'profiles.signedOut': 'Signed out',

@@ -64,6 +64,8 @@ describe('support card', () => {
       isPro: false,
       launchCount: 4,
       playbackCount: 2,
+      reviewCardDone: false,
+      reviewCardSnoozedAt: 0,
       supportCardShown: false,
       version: 1,
     });
@@ -92,6 +94,8 @@ describe('support card', () => {
         isPro: true,
         launchCount: 0,
         playbackCount: 99,
+        reviewCardDone: false,
+        reviewCardSnoozedAt: 0,
         supportCardShown: false,
         version: 1,
       }),

@@ -132,6 +132,13 @@ export const es: Messages = {
   'support.note':
     'Este mensaje no volverá a aparecer. El código también está en Ajustes → Acerca de.',
   'support.dismissLabel': 'Cerrar el mensaje de apoyo',
+  'review.title': '¿Tienes un minuto para valorar Astra?',
+  'review.body':
+    'Astra lo hace una sola persona, y las valoraciones en la Appstore son la forma en que otros usuarios de Fire TV lo encuentran. Escanea el código con tu teléfono para dejar una valoración o una reseña breve. Las sinceras son las que más ayudan, buenas o malas.',
+  'review.note':
+    '«Ahora no» vuelve a preguntar una sola vez más adelante. «Listo» lo oculta para siempre.',
+  'review.later': 'Ahora no',
+  'review.done': 'Listo',
   'profiles.user': 'Usuario',
   'profiles.title': '¿Quién está viendo?',
   'profiles.signedOut': 'Sesión cerrada',

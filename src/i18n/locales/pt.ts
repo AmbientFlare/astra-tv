@@ -132,6 +132,13 @@ export const pt: Messages = {
   'support.note':
     'Esta mensagem não vai aparecer de novo. O código também está em Configurações → Sobre.',
   'support.dismissLabel': 'Fechar a mensagem de apoio',
+  'review.title': 'Tem um minuto para avaliar o Astra?',
+  'review.body':
+    'O Astra é feito por uma só pessoa, e as avaliações na Appstore são como outros usuários de Fire TV o encontram. Aponte a câmera do celular para o código para deixar uma nota ou um comentário curto. As avaliações sinceras ajudam mais, boas ou ruins.',
+  'review.note':
+    '“Agora não” pergunta só mais uma vez depois. “Concluído” esconde isto de vez.',
+  'review.later': 'Agora não',
+  'review.done': 'Concluído',
   'profiles.user': 'Usuário',
   'profiles.title': 'Quem está assistindo?',
   'profiles.signedOut': 'Desconectado',

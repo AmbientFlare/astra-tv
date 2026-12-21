@@ -10,6 +10,7 @@ import {FocusableItem} from '../components/FocusableItem';
 import {ProfileSwitcher} from '../components/ProfileSwitcher';
 import {CURRENT_NOTICE_ID, WhatsNewNotice} from '../components/WhatsNewNotice';
 import {CapabilityNotice} from '../components/CapabilityNotice';
+import {ReviewCard} from '../components/ReviewCard';
 import {SupportCard} from '../components/SupportCard';
 import {trimMemory} from '../services/memoryTrim';
 import {trace} from '../services/logging/trace';
@@ -67,11 +68,13 @@ import {
 } from '../services/jellyfin';
 import {homeRowHiddenFor} from '../services/storage/homeLibraries';
 import {
+  answerReviewCard,
   defaultUserPreferences,
   getUserPreferences,
   lastUsedServerProfile,
   readServerProfiles,
   ServerProfile,
+  shouldShowReviewCard,
   shouldShowSupportCard,
   upsertServerProfile,
   writePlaybackPreferences,
@@ -892,6 +895,42 @@ export const RootNavigator = () => {
     });
   }, []);
 
+  // The rating card waits for a return to Home from a video, never launch:
+  // right after watching something is when a rating is easiest to give. The
+  // Ko-fi card goes first when both are due; the rating card can follow on a
+  // later return.
+  const [reviewCardVisible, setReviewCardVisible] = useState(false);
+  const reviewWasHome = useRef(atHome);
+  useEffect(() => {
+    const returned = !reviewWasHome.current && atHome;
+    reviewWasHome.current = atHome;
+    if (!returned) {
+      return;
+    }
+    let mounted = true;
+    readAppState()
+      .then((state) => {
+        if (
+          mounted &&
+          !shouldShowSupportCard(state) &&
+          shouldShowReviewCard(state)
+        ) {
+          setReviewCardVisible(true);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      mounted = false;
+    };
+  }, [atHome]);
+
+  const answerReview = useCallback((answer: 'done' | 'later') => {
+    setReviewCardVisible(false);
+    answerReviewCard(answer).catch(() => {
+      // Hidden for this session even if the write fails.
+    });
+  }, []);
+
   // Playback can change the record while away. The initial read above
   // already covers launch and server switches, including setup completion.
   const wasHome = useRef(atHome);
@@ -1138,6 +1177,14 @@ export const RootNavigator = () => {
       <SupportCard onDismiss={dismissSupportCard} />
     ) : null;
 
+  const reviewCard =
+    serverProfile && atHome && reviewCardVisible && !supportCardVisible ? (
+      <ReviewCard
+        onDone={() => answerReview('done')}
+        onLater={() => answerReview('later')}
+      />
+    ) : null;
+
   const connectionNotice =
     connection.lost && !inPlayer ? (
       <ConnectionNotice
@@ -1167,7 +1214,11 @@ export const RootNavigator = () => {
   // None of them cover onboarding: replacing it would lose its place.
   const blockingNotice = onboardingShown
     ? null
-    : connectionNotice ?? developerNotice ?? capabilityNotice ?? supportCard;
+    : connectionNotice ??
+      developerNotice ??
+      capabilityNotice ??
+      supportCard ??
+      reviewCard;
   const withExitPrompt = (screen: React.ReactElement, primary = false) => (
     <View style={styles.appShell}>
       <View key={screenKey} style={styles.appScreen}>

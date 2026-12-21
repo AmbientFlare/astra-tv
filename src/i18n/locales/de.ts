@@ -135,6 +135,13 @@ export const de: Messages = {
   'support.note':
     'Diese Nachricht erscheint nicht noch einmal. Den Code findest du auch unter Einstellungen → Info.',
   'support.dismissLabel': 'Unterstützungshinweis schließen',
+  'review.title': 'Hast du kurz Zeit, Astra zu bewerten?',
+  'review.body':
+    'Astra wird von einer einzigen Person entwickelt, und über Bewertungen im Appstore finden andere Fire-TV-Nutzer die App. Scanne den Code mit deinem Handy, um eine Bewertung oder eine kurze Rezension abzugeben. Ehrliche Bewertungen helfen am meisten, gute wie schlechte.',
+  'review.note':
+    'Mit „Später“ fragen wir noch ein einziges Mal. „Fertig“ blendet dies dauerhaft aus.',
+  'review.later': 'Später',
+  'review.done': 'Fertig',
   'profiles.user': 'Benutzer',
   'profiles.title': 'Wer schaut?',
   'profiles.signedOut': 'Abgemeldet',
