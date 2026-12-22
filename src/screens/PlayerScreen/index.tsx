@@ -1,3 +1,4 @@
+import {metric, validationBuild} from '../../services/telemetry/metrics';
 import React, {
   useCallback,
   useEffect,
@@ -76,6 +77,8 @@ import {
   shouldTranscodeForDecoder,
   shouldWarnAboutDecoderRisk,
   decoderRiskWarning,
+  shouldWarnServerConverting,
+  serverConvertingWarning,
   MAX_PLAYBACK_RECOVERIES,
   shouldRetryFailedRecovery,
 } from '../../services/playbackHealth';
@@ -87,6 +90,7 @@ import {
 import {
   defaultUserPreferences,
   readSeriesTrackPick,
+  readVersionPick,
   recordPlayback,
   rememberSeriesTrackPick,
   seriesTrackPickKey,
@@ -100,6 +104,8 @@ import {
   decideEndOfPlayback,
   findCreditsWindow,
   isInsideWindow,
+  nextUnattendedSince,
+  unattendedMinutesSince,
 } from '../../services/episodePlayback';
 import {audioPlayback} from '../../services/audioPlayer';
 import {
@@ -108,7 +114,6 @@ import {
   VideoSeekController,
 } from '../../services/videoSeeking';
 import {SeekMediaControlHandler} from './SeekMediaControlHandler';
-import {SeekThumbnail} from './SeekThumbnail';
 import {SeekAcceleration} from '../../services/videoSeeking/acceleration';
 import {VideoPauseIdleVisual} from '../../components/VideoPauseIdleVisual';
 import {
@@ -119,7 +124,6 @@ import {
 import {createPositionStore} from './positionStore';
 import {syncPlay, type SyncPlayPlayer} from '../../services/syncPlay';
 import {t} from '../../i18n';
-import {ConnectionNotice} from '../../components/ConnectionNotice';
 import {useConnectionLoss} from '../../services/network/connection';
 import {
   clearSleepTimer,
@@ -133,12 +137,10 @@ import {
   emptyPlaybackEventDiagnostics,
   EndPrompt,
   PlaybackEventDiagnostics,
-  PlaybackPanel,
   TICKS_PER_SECOND,
 } from './types';
 import {
   assertPlayableUrl,
-  episodeLabel,
   isAdaptiveStream,
   RELOAD_JUMP_THRESHOLD_SECONDS,
   seriesPickFor,
@@ -147,30 +149,41 @@ import {
 } from './playbackPolicy';
 import {formatDiagnosticTime} from './formatDiagnostics';
 import {ExternalSubtitleOverlay} from './ExternalSubtitleOverlay';
-import {PlaybackSettingsOverlay} from './PlaybackSettingsOverlay';
 import {PlaybackStatsOverlay} from './PlaybackStatsOverlay';
 import {styles} from './styles';
-import {classifyRemoteKey, isMenuKey, isPlayPauseKey} from './remoteKeys';
-import {useControlsVisibility} from './useControlsVisibility';
+import {classifyRemoteKey, isPlayPauseKey} from './remoteKeys';
+import {OverlayAdapter, useOverlayAdapter} from './overlay/useOverlayAdapter';
+import {PlayerOverlay} from './overlay/PlayerOverlay';
 import {useEpisodeContext} from './useEpisodeContext';
 import {useExternalSubtitleCues} from './useExternalSubtitleCues';
 import {usePlaybackDiagnostics} from './usePlaybackDiagnostics';
 import {usePlaybackPreferences} from './usePlaybackPreferences';
 import {useServerTranscodeCapability} from './useServerTranscodeCapability';
 import {attachPlaybackEvents as listenToPlaybackEvents} from './attachPlaybackEvents';
-import {loadVideoSource as loadSourceIntoVideo} from './loadVideoSource';
 import {
-  ControlsBar,
-  CreditsPrompt,
-  EndOfEpisodePrompt,
-  ExitConfirm,
-  SleepNotice,
-  StartupPanel,
-} from './PlayerPanels';
+  loadVideoSource as loadSourceIntoVideo,
+  preloadStreamEngine,
+} from './loadVideoSource';
 import type {PlayerRefs} from './playerRefs';
 import {releaseNativePlayer} from './releaseNativePlayer';
 import {closeOutSessionTelemetry, emitStreamDecision} from './sessionTelemetry';
 import {usePlaybackWatchdog} from './usePlaybackWatchdog';
+import {settleTogether} from './settleTogether';
+import {rememberedSourceFor} from './versionPick';
+import {useNextStreamPrefetch} from './useNextStreamPrefetch';
+import {
+  peekPrefetchedStream,
+  prefetchStream,
+  takePrefetchedStream,
+  type PrefetchKey,
+} from '../../services/episodePlayback/streamPrefetch';
+import {
+  needsWarmup,
+  serverTransport,
+  warmTranscode,
+} from '../../services/episodePlayback/transcodeWarmup';
+import type {PlayOrder} from '../LibraryScreen/playOrder';
+import type {ShuffleSource} from '../LibraryScreen/shuffleSource';
 
 /** Pause before restarting after a restart that failed to start. */
 const RECOVERY_RETRY_DELAY_MS = 2000;
@@ -183,7 +196,6 @@ export {
   startupFailureMessage,
 } from './playbackPolicy';
 export {ExternalSubtitleOverlay} from './ExternalSubtitleOverlay';
-export {PlaybackSettingsOverlay} from './PlaybackSettingsOverlay';
 export {PlaybackStatsOverlay} from './PlaybackStatsOverlay';
 
 interface PlayerScreenProps {
@@ -193,12 +205,26 @@ interface PlayerScreenProps {
    * the viewer chose it; the navigator supplies the count on an advance.
    */
   consecutiveAutoAdvances?: number;
+  /**
+   * When the viewer last chose to play, if titles have played on by
+   * themselves since; a shuffle asks if still watching after a set time.
+   */
+  unattendedSinceMs?: number;
   item: JellyfinMediaItem;
   /**
    * The channel list a live channel was chosen from. Up and Down move
    * through it; without it a channel just plays.
    */
   liveChannels?: LiveTvChannel[];
+  /**
+   * The version (media source) of the item to open. Absent means the
+   * remembered pick for the title, and without one the server's default.
+   */
+  mediaSourceId?: string;
+  /** The audio track to open with; absent leaves it to the server. */
+  audioStreamIndex?: number;
+  /** The subtitle track to open with, Off as -1; absent follows the preference. */
+  subtitleStreamIndex?: number;
   onBack?: () => void;
   /** Replaces this player with another channel once the stream is closed. */
   onChangeChannel?: (channel: LiveTvChannel) => void;
@@ -206,20 +232,48 @@ interface PlayerScreenProps {
    * Replaces this player with the given episode once this one has released
    * its media resources. Absent means the player never advances.
    */
-  onPlayNext?: (item: JellyfinMediaItem, options: {automatic: boolean}) => void;
+  onPlayNext?: (
+    item: JellyfinMediaItem,
+    options: {
+      automatic: boolean;
+      shuffleIds?: string[];
+      /** The play order, when more of it was read for this step. */
+      playOrderIds?: string[];
+      unattendedSinceMs?: number;
+    },
+  ) => void;
+  /** A shuffled play order; the next episode is the id after this one. */
+  shuffleIds?: string[];
+  /** At the end of the order a fresh one starts; see useEpisodeContext. */
+  shuffleRepeat?: boolean;
+  /** Where more of a library shuffle's order comes from. */
+  shuffleSource?: ShuffleSource;
+  /** The films after this one on the page it was picked from. */
+  playOrder?: PlayOrder;
   serverUrl: string;
+  /** Stable saved server identity; serverUrl may be Tailscale's loopback route. */
+  capabilityKey?: string;
   userId?: string;
 }
 
 export const PlayerScreen = ({
   accessToken,
+  audioStreamIndex,
   consecutiveAutoAdvances = 0,
+  unattendedSinceMs,
   item,
   liveChannels,
+  mediaSourceId,
   onBack,
   onChangeChannel,
   onPlayNext,
+  shuffleIds,
+  shuffleRepeat,
+  shuffleSource,
+  playOrder,
   serverUrl,
+  capabilityKey,
+  subtitleStreamIndex,
   userId,
 }: PlayerScreenProps) => {
   // A live channel has no length, so there is nothing to seek, resume, mark
@@ -253,16 +307,16 @@ export const PlayerScreen = ({
   const sessionFailed = useRef(false);
   const navigationSent = useRef(false);
   const firstAvailableSeconds = useRef(0);
-  const selectedAudioIndex = useRef<number | undefined>(undefined);
+  const selectedAudioIndex = useRef<number | undefined>(audioStreamIndex);
   const selectedAllowAudioStreamCopy = useRef(true);
   const selectedBitrate = useRef<number | undefined>(undefined);
   const decoderRequiresConversion = useRef(false);
   const selectedSubtitleBurnIn = useRef(false);
-  const selectedSubtitleIndex = useRef<number | undefined>(undefined);
+  const selectedSubtitleIndex = useRef<number | undefined>(subtitleStreamIndex);
   // False only until the first stream resolves. From then on every reload
   // carries the session's subtitle choice explicitly (Off as -1 on the wire)
   // instead of re-running the global preference against the server.
-  const subtitleSelectionPinned = useRef(false);
+  const subtitleSelectionPinned = useRef(subtitleStreamIndex !== undefined);
   const playbackGeneration = useRef(0);
   const playbackDiagnosticsStartedAt = useRef(Date.now());
   const playbackEventDiagnostics = useRef<PlaybackEventDiagnostics>(
@@ -282,7 +336,11 @@ export const PlayerScreen = ({
     () => undefined,
   );
   const requestSeek = useRef<(position: number) => void>(() => undefined);
-  const mediaControlsOwnSeeking = useRef(false);
+  // Media Controls Rewind and Fast forward: one tap per press.
+  const mediaControlsTransport = useRef<(direction: 1 | -1) => void>(
+    () => undefined,
+  );
+  const hasMediaControlFocus = useRef(false);
   const playbackRecoveryAttempt = useRef(0);
   const playbackReadyAtMs = useRef<number | null>(null);
   const recoveryRetryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -320,14 +378,27 @@ export const PlayerScreen = ({
       serverUrl,
     });
   }
+  const statsFallbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const statsFinished = useRef(false);
+  const finishStats = useCallback((handle?: object) => {
+    if (statsFinished.current) return;
+    statsFinished.current = true;
+    if (statsFallbackTimer.current !== null) {
+      clearTimeout(statsFallbackTimer.current);
+      statsFallbackTimer.current = null;
+    }
+    endPlayback(handle);
+  }, []);
   useEffect(() => {
     const handle = statsPlayback.current;
     // stopPlayback ends it once the last session's totals are in; this only
     // covers an unmount that never stopped.
     return () => {
-      setTimeout(() => endPlayback(handle), 5000);
+      if (!statsFinished.current) {
+        statsFallbackTimer.current = setTimeout(() => finishStats(handle), 5000);
+      }
     };
-  }, []);
+  }, [finishStats]);
   const episodePreferences = useRef<
     Pick<
       UserPreferences,
@@ -335,8 +406,12 @@ export const PlayerScreen = ({
       | 'nextEpisodeCountdownSeconds'
       | 'skipIntroCredits'
       | 'stillWatchingAfterEpisodes'
+      | 'shuffleStillWatchingAfterMinutes'
     >
   >(defaultUserPreferences);
+  // The stretch of unattended play this title belongs to began when the
+  // viewer last chose a title: this one, unless it came on by itself.
+  const unattendedSince = useRef(unattendedSinceMs ?? Date.now());
   // The only timer behind an unattended advance. Every exit path cancels it
   // through cancelCountdown so a late expiry can never navigate.
   const countdownRef = useRef<Countdown | null>(null);
@@ -378,9 +453,6 @@ export const PlayerScreen = ({
   // frame. Distinct from `isPaused`: a paused movie is still the viewer's, a
   // finished one is not. Drives the user-engagement release below.
   const [playbackFinished, setPlaybackFinished] = useState(false);
-  const [settingsPanel, setSettingsPanel] = useState<PlaybackPanel | null>(
-    null,
-  );
   const [selectedAudioTrackIndex, setSelectedAudioTrackIndex] = useState<
     number | undefined
   >(undefined);
@@ -388,6 +460,8 @@ export const PlayerScreen = ({
     number | undefined
   >(undefined);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
+  // The app went to the background: the overlay drops its pictures.
+  const [imagesReleased, setImagesReleased] = useState(false);
   const [creditsPrompt, setCreditsPrompt] = useState<CreditsWindow | null>(
     null,
   );
@@ -411,6 +485,17 @@ export const PlayerScreen = ({
     const timer = setTimeout(() => setDecoderRiskWarned(false), 12000);
     return () => clearTimeout(timer);
   }, [decoderRiskWarned]);
+  // Shown when the viewer said the server has no video card yet Jellyfin
+  // converts the video on its processor anyway. The decoder-risk text wins
+  // when both apply.
+  const [serverConvertingWarned, setServerConvertingWarned] = useState(false);
+  useEffect(() => {
+    if (!serverConvertingWarned) {
+      return;
+    }
+    const timer = setTimeout(() => setServerConvertingWarned(false), 12000);
+    return () => clearTimeout(timer);
+  }, [serverConvertingWarned]);
   const forcedDecoderTranscode = useRef(false);
   // A heavy title (see assessDecoderRisk) going out untouched because the
   // server cannot re-encode it. The largest media load the device ever takes,
@@ -418,9 +503,13 @@ export const PlayerScreen = ({
   const heavyPassthrough = useRef(false);
   const decodedFramesThisSession = useRef(0);
   const forcedTranscodeReadyAtMs = useRef<number | null>(null);
-  const serverKey = serverCapabilityKey(serverUrl);
-  const {decoderTranscodeUnusable, transcodeProbeArmed} =
-    useServerTranscodeCapability(serverKey);
+  const serverKey = capabilityKey || serverCapabilityKey(serverUrl);
+  const {
+    capabilityRead,
+    decoderTranscodeUnusable,
+    storedVideoTranscode,
+    transcodeProbeArmed,
+  } = useServerTranscodeCapability(serverKey);
   const transcodeSuccessRecorded = useRef(false);
   // The refs the player's other files work on, as one stable object.
   const playerRefs = useRef<PlayerRefs>({
@@ -459,6 +548,9 @@ export const PlayerScreen = ({
   }).current;
 
   const [isStarting, setStarting] = useState(true);
+  // Set once, when the first start reaches playback. Seek thumbnails are
+  // only for seeking, so their lookup stays off the network until then.
+  const [firstFrameShown, setFirstFrameShown] = useState(false);
   const onSurfaceViewCreatedRef = useRef<
     ((handle: string) => Promise<void>) | null
   >(null);
@@ -509,45 +601,46 @@ export const PlayerScreen = ({
   // beneath an active movie.
   // The session transition below awaits audio release before claiming video.
 
-  const {mediaSegments, nextEpisode} = useEpisodeContext({
-    accessToken,
-    item,
-    serverUrl,
-    userId,
-    onPreferences: (preferences) => {
-      episodePreferences.current = preferences;
-      setSubtitleAppearance(preferences.subtitleAppearance);
-      setSubtitleSize(preferences.subtitleSize);
-      setSubtitleColor(preferences.subtitleColor);
-    },
-  });
+  const {mediaSegments, nextEpisode, nextShuffleIds, nextPlayOrderIds} =
+    useEpisodeContext({
+      accessToken,
+      item,
+      serverUrl,
+      userId,
+      shuffleIds,
+      shuffleRepeat,
+      shuffleSource,
+      playOrder,
+      onPreferences: (preferences) => {
+        episodePreferences.current = preferences;
+        setSubtitleAppearance(preferences.subtitleAppearance);
+        setSubtitleSize(preferences.subtitleSize);
+        setSubtitleColor(preferences.subtitleColor);
+      },
+    });
   const externalSubtitleCues = useExternalSubtitleCues(
     currentStream,
     selectedSubtitleTrackIndex,
   );
-  const keepControlsVisible = Boolean(
-    isPaused ||
-      isBuffering ||
-      isStarting ||
-      startupError ||
-      settingsPanel ||
-      showExitConfirm ||
-      creditsPrompt ||
-      endPrompt ||
-      playbackFinished,
+  // The Menu pop-up is the overlay's `options` layer, and the overlay's own
+  // timers hide the controls (overlay/useOverlayTimers). The adapter is built
+  // further down, so the playback code below reaches it through these. The
+  // hide-timer names stay for the code that still calls them.
+  const overlayAdapter = useRef<OverlayAdapter | null>(null);
+  const optionsOpen = useCallback(
+    () => overlayAdapter.current?.overlay.layer === 'options',
+    [],
   );
-  const {
-    showControls,
-    clearControlsHideTimer,
-    scheduleControlsHide,
-    revealControls,
-    hideControls,
-  } = useControlsVisibility({
-    videoRef,
-    unmountedRef,
-    sessionReady,
-    keepControlsVisible,
-  });
+  const closeOptionsPanel = useCallback(
+    () => overlayAdapter.current?.closeOptions(),
+    [],
+  );
+  const clearControlsHideTimer = useCallback(() => undefined, []);
+  const scheduleControlsHide = useCallback(() => undefined, []);
+  const revealControls = useCallback(
+    (_autoHide?: boolean) => overlayAdapter.current?.reveal(),
+    [],
+  );
 
   const currentPositionTicks = useCallback(() => {
     if (
@@ -636,7 +729,7 @@ export const PlayerScreen = ({
       if (!stream || !sessionReady.current) {
         return;
       }
-      void reporter.current?.progress({
+      reporter.current?.progress({
         ...stream,
         audioStreamIndex: selectedAudioIndex.current,
         subtitleStreamIndex: selectedSubtitleIndex.current,
@@ -717,6 +810,7 @@ export const PlayerScreen = ({
       detachPlaybackEvents.current?.();
       detachPlaybackEvents.current = null;
       videoRef.current = null;
+      hasMediaControlFocus.current = false;
       shakaPlayerRef.current = null;
       streamInfo.current = null;
       countdownRef.current?.cancel();
@@ -726,6 +820,7 @@ export const PlayerScreen = ({
         clearTimeout(initialSeekTimer.current);
         initialSeekTimer.current = null;
       }
+      const releaseStart = validationBuild && video ? Date.now() : undefined;
       const unloaded = releaseNativePlayer(
         video,
         shaka,
@@ -741,8 +836,11 @@ export const PlayerScreen = ({
       releasePromise.current = cleanup;
       // Keep a rejected cleanup barrier: a failed native release must not allow
       // a new player to attach to resources whose lifetime is still unresolved.
-      void cleanup.then(
+      cleanup.then(
         () => {
+          if (releaseStart !== undefined) {
+            metric('decoder.release', {elapsedMs: Date.now() - releaseStart, immediate});
+          }
           if (releasePromise.current === cleanup) {
             releasePromise.current = null;
           }
@@ -778,17 +876,17 @@ export const PlayerScreen = ({
       sessionController.current.invalidate();
       sessionReady.current = false;
       countdownRef.current?.cancel();
-      void shakaPlayerRef.current?.cancelLoad().catch(() => undefined);
+      shakaPlayerRef.current?.cancelLoad().catch(() => undefined);
       const handle = statsPlayback.current;
       const disposed = sessionController.current.dispose(() =>
         releaseMedia(immediate, 'session.exit'),
       );
-      void Promise.resolve(disposed)
+      Promise.resolve(disposed)
         .catch(() => undefined)
-        .then(() => endPlayback(handle));
+        .then(() => finishStats(handle));
       return disposed;
     },
-    [currentPositionTicks, releaseMedia],
+    [currentPositionTicks, finishStats, releaseMedia],
   );
   stopPlaybackRef.current = stopPlayback;
 
@@ -814,7 +912,7 @@ export const PlayerScreen = ({
   }, []);
 
   const handleBack = useCallback(() => {
-    void stopPlayback(true)
+    stopPlayback(true)
       .then(() => {
         // What the player freed goes back to the system before the next
         // screen allocates, as on the background path.
@@ -941,14 +1039,20 @@ export const PlayerScreen = ({
         video.pause();
       }
       if (closeSettings) {
-        setSettingsPanel(null);
+        closeOptionsPanel();
       }
       scheduleControlsHide();
       setStatusText(t('player.jumpedTo', {time: formatDiagnosticTime(target)}));
 
       reportProgress(positionTicks, paused);
     },
-    [applyPosition, item.runTimeTicks, reportProgress, scheduleControlsHide],
+    [
+      applyPosition,
+      closeOptionsPanel,
+      item.runTimeTicks,
+      reportProgress,
+      scheduleControlsHide,
+    ],
   );
 
   const seekToSeconds = useCallback(
@@ -960,14 +1064,14 @@ export const PlayerScreen = ({
       if (syncPlay.controlsPlayer(item.id)) {
         // The group moves everyone, this player included, when it seeks.
         if (closeSettings) {
-          setSettingsPanel(null);
+          closeOptionsPanel();
         }
         syncPlay.requestSeek(toTicks(Math.max(0, targetSeconds)));
         return;
       }
       await moveToSeconds(targetSeconds, closeSettings, signal);
     },
-    [item.id, moveToSeconds],
+    [closeOptionsPanel, item.id, moveToSeconds],
   );
 
   syncPlayHandlers.current = {
@@ -1059,7 +1163,7 @@ export const PlayerScreen = ({
     !isLive &&
     !unmountedRef.current &&
     !handoffInProgress.current &&
-    !settingsPanel &&
+    !optionsOpen() &&
     !showExitConfirm &&
     !creditsPrompt &&
     !endPrompt &&
@@ -1068,7 +1172,6 @@ export const PlayerScreen = ({
     if (!canRequestSeek()) {
       return;
     }
-    revealControls(false);
     if (delta === undefined) {
       const step = seekAcceleration.current.step(
         direction,
@@ -1086,17 +1189,10 @@ export const PlayerScreen = ({
     if (!canRequestSeek()) {
       return;
     }
-    revealControls(false);
     seekAcceleration.current.reset();
     setScanStep(null);
     seekController.current?.request(position);
   };
-
-  useEffect(() => {
-    if (seekPreview === null && !isPaused) {
-      scheduleControlsHide();
-    }
-  }, [isPaused, scheduleControlsHide, seekPreview]);
 
   const cancelCountdown = useCallback(() => {
     countdownRef.current?.cancel();
@@ -1161,7 +1257,7 @@ export const PlayerScreen = ({
       setEndPrompt(null);
       setCreditsPrompt(null);
       setShowExitConfirm(false);
-      setSettingsPanel(null);
+      closeOptionsPanel();
       setStarting(true);
       setStatusText(t('player.startingNext'));
 
@@ -1187,9 +1283,29 @@ export const PlayerScreen = ({
         return;
       }
       trace('handoff.navigate', 'replacing player');
-      onPlayNext(next, {automatic});
+      // A shuffle whose order changed passes the new one on.
+      const carriedSince = nextUnattendedSince(
+        unattendedSince.current,
+        automatic,
+      );
+      onPlayNext(next, {
+        automatic,
+        ...(nextShuffleIds ? {shuffleIds: nextShuffleIds} : {}),
+        ...(nextPlayOrderIds ? {playOrderIds: nextPlayOrderIds} : {}),
+        ...(carriedSince === undefined
+          ? {}
+          : {unattendedSinceMs: carriedSince}),
+      });
     },
-    [cancelCountdown, consecutiveAutoAdvances, onPlayNext, releaseForHandoff],
+    [
+      closeOptionsPanel,
+      cancelCountdown,
+      consecutiveAutoAdvances,
+      nextShuffleIds,
+      nextPlayOrderIds,
+      onPlayNext,
+      releaseForHandoff,
+    ],
   );
 
   const nextChannel = useCallback(
@@ -1217,7 +1333,7 @@ export const PlayerScreen = ({
       trackReloadInProgress.current = true;
       trace('channel.change', `to=${next.id.slice(0, 8)}`);
       setShowExitConfirm(false);
-      setSettingsPanel(null);
+      closeOptionsPanel();
       setStarting(true);
       try {
         await releaseForHandoff();
@@ -1235,7 +1351,7 @@ export const PlayerScreen = ({
         onChangeChannel(next);
       }
     },
-    [nextChannel, onChangeChannel, releaseForHandoff],
+    [closeOptionsPanel, nextChannel, onChangeChannel, releaseForHandoff],
   );
 
   // The sleep timer ran out: hold the picture, and tell the server where the
@@ -1246,7 +1362,7 @@ export const PlayerScreen = ({
     cancelCountdown();
     setEndPrompt(null);
     setCreditsPrompt(null);
-    setSettingsPanel(null);
+    closeOptionsPanel();
     seekController.current?.cancelPreview();
     latestPositionTicks.current = currentPositionTicks();
     videoRef.current?.pause();
@@ -1255,13 +1371,13 @@ export const PlayerScreen = ({
     reportStopped();
     sleepingRef.current = true;
     setSleeping(true);
-  }, [cancelCountdown, currentPositionTicks, reportStopped]);
+  }, [cancelCountdown, closeOptionsPanel, currentPositionTicks, reportStopped]);
   const {minutesLeft: sleepMinutesLeft, timer: sleepTimer} =
     useSleepTimer(goToSleep);
 
-  // Runs once per player generation when the stream ends. Movies finish;
-  // an episode with a known successor counts down or asks, per the decision
-  // rules in services/episodePlayback.
+  // Runs once per player generation when the stream ends. A title with a
+  // known next one (an episode, or a film in its play order) counts down or
+  // asks, per the decision rules in services/episodePlayback; others finish.
   endedHandler.current = () => {
     setCreditsPrompt(null);
     if (getSleepTimer()?.kind === 'endOfItem') {
@@ -1274,8 +1390,15 @@ export const PlayerScreen = ({
       consecutiveAutoAdvances,
       hasNextEpisode: Boolean(nextEpisode && onPlayNext),
       itemType: item.type,
+      shuffled: Boolean(shuffleIds),
       stillWatchingAfterEpisodes:
         episodePreferences.current.stillWatchingAfterEpisodes,
+      shuffleStillWatchingAfterMinutes:
+        episodePreferences.current.shuffleStillWatchingAfterMinutes,
+      unattendedMinutes: unattendedMinutesSince(
+        unattendedSince.current,
+        Date.now(),
+      ),
     });
     trace(
       'ended',
@@ -1289,6 +1412,12 @@ export const PlayerScreen = ({
     }
     if (action === 'confirm') {
       setEndPrompt({kind: 'confirm'});
+      return;
+    }
+    if (action === 'advance') {
+      advanceToEpisode(nextEpisode, true).catch((error) => {
+        console.warn('[Astra] Unable to play the next title:', error);
+      });
       return;
     }
 
@@ -1392,7 +1521,7 @@ export const PlayerScreen = ({
 
     if (!sessionReady.current) {
       if (!trackReloadInProgress.current) {
-        void reloadAtSecondsRef.current?.(0);
+        reloadAtSecondsRef.current?.(0);
       }
       return;
     }
@@ -1497,12 +1626,18 @@ export const PlayerScreen = ({
                 requestSeek.current(position);
               }
             },
+            (direction) => {
+              if (videoRef.current === video) {
+                mediaControlsTransport.current(direction);
+              }
+            },
           ),
         );
-        mediaControlsOwnSeeking.current = true;
+        context.assertCurrent();
+        hasMediaControlFocus.current = true;
       } catch {
         context.assertCurrent();
-        mediaControlsOwnSeeking.current = false;
+        hasMediaControlFocus.current = false;
         console.warn('[Astra] Unable to claim Vega Media Controls.');
       }
       context.assertCurrent();
@@ -1539,7 +1674,9 @@ export const PlayerScreen = ({
     async (
       startTicks: number,
       context: PlaybackSessionContext,
-      mediaSourceId?: string,
+      // A read still in flight (the remembered version) is awaited together
+      // with the other reads below.
+      mediaSourceIdRead?: string | Promise<string | undefined>,
     ) => {
       context.assertCurrent();
       const sourceVideoStream = item.mediaStreams?.find(
@@ -1552,18 +1689,38 @@ export const PlayerScreen = ({
       // may re-encode we ask it to; when it may not, the source is delivered
       // as-is and the viewer is told it may not play smoothly.
       const decoderRisk = assessDecoderRisk(sourceVideoStream);
-      // Once this server has been observed failing the re-encode, its stated
-      // permission is worthless and asking again only wastes a request.
-      const serverCanTranscodeVideo = decoderTranscodeUnusable.current
-        ? false
-        : decoderRisk.risk === 'heavy' && userId
-        ? await canServerTranscodeVideo(
-            serverUrl,
-            accessToken,
-            userId,
-            context.signal,
-          )
-        : true;
+      // Only a choice this session has not made yet takes the series pick, and
+      // getStreamUrl applies it to just those.
+      const seriesPickKey =
+        item.seriesId &&
+        userId &&
+        (selectedAudioIndex.current === undefined ||
+          !subtitleSelectionPinned.current)
+          ? seriesTrackPickKey(userId, item.seriesId)
+          : undefined;
+      // Nothing below depends on another, so the reads go out together.
+      const [serverCanTranscodeVideo, seriesTrackPick, selectedSourceId] =
+        await Promise.all([
+          // The stored verdict first: once this server has been observed
+          // failing the re-encode, its stated permission is worthless and
+          // asking again only wastes a request.
+          capabilityRead.current.then(() =>
+            decoderTranscodeUnusable.current
+              ? false
+              : decoderRisk.risk === 'heavy' && userId
+              ? canServerTranscodeVideo(
+                  serverUrl,
+                  accessToken,
+                  userId,
+                  context.signal,
+                )
+              : true,
+          ),
+          seriesPickKey
+            ? readSeriesTrackPick(seriesPickKey).catch(() => undefined)
+            : undefined,
+          mediaSourceIdRead,
+        ]);
       context.assertCurrent();
       const transcodeForDecoder = shouldTranscodeForDecoder(
         decoderRisk.risk,
@@ -1576,7 +1733,7 @@ export const PlayerScreen = ({
       const probing = transcodeForDecoder && transcodeProbeArmed.current;
       if (probing) {
         transcodeProbeArmed.current = false;
-        void recordTranscodeProbe(serverKey);
+        recordTranscodeProbe(serverKey);
       }
       decodedFramesThisSession.current = 0;
       forcedTranscodeReadyAtMs.current = null;
@@ -1600,25 +1757,32 @@ export const PlayerScreen = ({
       setDecoderRiskWarned(
         shouldWarnAboutDecoderRisk(decoderRisk.risk, serverCanTranscodeVideo),
       );
-      // Only a choice this session has not made yet takes the series pick, and
-      // getStreamUrl applies it to just those.
-      const seriesTrackPick =
-        item.seriesId &&
-        userId &&
-        (selectedAudioIndex.current === undefined ||
-          !subtitleSelectionPinned.current)
-          ? await readSeriesTrackPick(
-              seriesTrackPickKey(userId, item.seriesId),
-            ).catch(() => undefined)
+      // In a shuffle the previous title asked for this stream in its last
+      // seconds. It is taken only when nothing here differs from what that
+      // request assumed: no viewer choice, no conversion, the same source.
+      const prefetched =
+        !isLive &&
+        decoderRisk.risk !== 'heavy' &&
+        selectedAudioIndex.current === undefined &&
+        selectedSubtitleIndex.current === undefined &&
+        !subtitleSelectionPinned.current &&
+        selectedBitrate.current === undefined &&
+        selectedAllowAudioStreamCopy.current &&
+        !selectedSubtitleBurnIn.current &&
+        !decoderRequiresConversion.current
+          ? takePrefetchedStream({
+              serverUrl,
+              userId,
+              itemId: item.id,
+              startTicks,
+              mediaSourceId: selectedSourceId,
+            })
           : undefined;
-      context.assertCurrent();
-      const stream = await getStreamUrl(
-        serverUrl,
-        accessToken,
-        item.id,
-        userId,
-        startTicks,
-        {
+      if (prefetched) {
+        trace('stream.prefetched', 'used');
+      }
+      const requestStream = () =>
+        getStreamUrl(serverUrl, accessToken, item.id, userId, startTicks, {
           allowAudioStreamCopy: selectedAllowAudioStreamCopy.current,
           audioStreamIndex: selectedAudioIndex.current,
           alwaysBurnInSubtitleWhenTranscoding: selectedSubtitleBurnIn.current,
@@ -1631,7 +1795,7 @@ export const PlayerScreen = ({
           maxStreamingBitrate: selectedBitrate.current ?? preferredMaxBitrate,
           // On a reload the server has already named its source; reusing that
           // id keeps a track change pointed at the same one.
-          mediaSourceId,
+          mediaSourceId: selectedSourceId,
           onLiveStreamOpened: (liveStreamId) => {
             openLiveStreamId.current = liveStreamId;
           },
@@ -1641,8 +1805,13 @@ export const PlayerScreen = ({
           sourceWidth: sourceVideoStream?.width,
           subtitleSelectionIsManual: subtitleSelectionPinned.current,
           subtitleStreamIndex: selectedSubtitleIndex.current,
-        },
-      );
+        });
+      const stream = await (prefetched
+        ? prefetched.catch(() => {
+            context.assertCurrent();
+            return requestStream();
+          })
+        : requestStream());
       context.assertCurrent();
       console.log(
         '[Astra] Stream URL parts:',
@@ -1659,6 +1828,9 @@ export const PlayerScreen = ({
       );
       streamInfo.current = stream;
       setCurrentStream(stream);
+      setServerConvertingWarned(
+        shouldWarnServerConverting(storedVideoTranscode.current, stream),
+      );
       // PlaySessionId is the join key between this log, the Jellyfin server
       // log and FFmpeg.Transcode-*.log. Set it before the decision event so
       // every event on this session carries it.
@@ -1713,6 +1885,7 @@ export const PlayerScreen = ({
     [
       accessToken,
       applyPosition,
+      capabilityRead,
       decoderTranscodeUnusable,
       isLive,
       item.id,
@@ -1722,6 +1895,7 @@ export const PlayerScreen = ({
       preferredMaxBitrate,
       serverKey,
       serverUrl,
+      storedVideoTranscode,
       transcodeProbeArmed,
       userId,
     ],
@@ -1735,19 +1909,38 @@ export const PlayerScreen = ({
       audioTrack,
       subtitleTrack,
       failure,
+      bitrate,
       reason = 'reload',
     }: {
       position?: number;
       audioTrack?: JellyfinMediaTrack;
       subtitleTrack?: JellyfinMediaTrack | null;
       failure?: PlaybackFailure;
+      bitrate?: number;
       reason?: string;
     } = {}) => {
       if (reason !== 'seek') {
         seekController.current?.cancel();
       }
-      const sourceId = streamInfo.current?.mediaSourceId;
+      const initStart = validationBuild ? Date.now() : 0;
+      metric('session.request');
+      const priorSourceId = streamInfo.current?.mediaSourceId;
       const priorAudioDelivery = streamInfo.current?.audioDeliveryMethod;
+      // A stalled HE-AAC remux can time out before Vega emits a decoder
+      // error (#83). Retry audio conversion without forcing video conversion.
+      const stalledAudioCopy =
+        failure?.source === 'watchdog' &&
+        !isLive &&
+        position === 0 &&
+        decodedFramesThisSession.current === 0 &&
+        priorAudioDelivery === 'Copy' &&
+        streamInfo.current?.sourceAudioCodec?.toLowerCase() === 'aac' &&
+        /^he[- ]?aac(?:v?2)?$/i.test(
+          streamInfo.current.sourceAudioProfile ?? '',
+        ) &&
+        /^(?:f?mp4(?: HLS)?|m4s)$/i.test(
+          streamInfo.current.outputContainer ?? '',
+        );
       reportStopped();
       const duration = logicalDurationSeconds(
         streamInfo.current?.runTimeTicks ?? item.runTimeTicks,
@@ -1759,14 +1952,37 @@ export const PlayerScreen = ({
             0,
             duration > 0 ? Math.min(duration - 1, position) : position,
           );
-      const restorePaused = reason === 'seek' && isPausedRef.current;
+      const restorePaused =
+        (reason === 'seek' || reason === 'bitrate') && isPausedRef.current;
+      const previousBitrate = selectedBitrate.current;
+      if (reason === 'bitrate') {
+        selectedBitrate.current = bitrate;
+      }
       const targetTicks = toTicks(target);
       trackReloadInProgress.current = true;
       sessionReady.current = false;
       healthMonitor.current.reset();
       setStarting(true);
       setStartupError(null);
-      setSettingsPanel(null);
+      // A track pick leaves its panel open while the stream reloads.
+      if (reason !== 'track') {
+        closeOptionsPanel();
+      }
+      // The check mark moves at once, not after the old stream is released;
+      // a reload that fails puts the pick back to the track that played.
+      const previousAudioIndex = selectedAudioIndex.current;
+      if (audioTrack) {
+        setSelectedAudioTrackIndex(audioTrack.index);
+      }
+      const restoreSelection = () => {
+        if (reason === 'bitrate') {
+          selectedBitrate.current = previousBitrate;
+        }
+        if (audioTrack) {
+          selectedAudioIndex.current = previousAudioIndex;
+          setSelectedAudioTrackIndex(previousAudioIndex);
+        }
+      };
       setEndPrompt(null);
       cancelCountdown();
       setStatusText(
@@ -1795,7 +2011,6 @@ export const PlayerScreen = ({
             selectedAudioIndex.current = audioTrack.index;
             selectedAllowAudioStreamCopy.current = true;
             playbackRecoveryAttempt.current = 0;
-            setSelectedAudioTrackIndex(audioTrack.index);
           }
           if (subtitleTrack !== undefined) {
             selectedSubtitleIndex.current = subtitleTrack?.index;
@@ -1805,7 +2020,9 @@ export const PlayerScreen = ({
             subtitleSelectionPinned.current = true;
             setSelectedSubtitleTrackIndex(subtitleTrack?.index);
           }
-          if (failure && isMediaFailure(failure)) {
+          if (stalledAudioCopy) {
+            selectedAllowAudioStreamCopy.current = false;
+          } else if (failure && isMediaFailure(failure)) {
             const recovery = getNextPlaybackRecovery({
               attempt: decoderRequiresConversion.current ? 2 : 0,
               audioDeliveryMethod: priorAudioDelivery,
@@ -1823,20 +2040,43 @@ export const PlayerScreen = ({
           mediaTimelineOffsetSeconds.current = 0;
           pendingAdaptiveResumeSeconds.current = null;
           applyPosition(target);
+          // The native player and the stream request do not depend on each
+          // other, so the server answers PlaybackInfo while the decoder
+          // starts. Both settle before anything goes on, or fails, as when
+          // one followed the other.
           startStage = 'player';
-          const video = await createFreshVideoPlayer(context);
-          context.assertCurrent();
-          trace(
-            'session.start',
-            'generation=' +
-              context.generation +
-              ' reason=' +
-              reason +
-              ' position=' +
-              target.toFixed(1),
+          const playerReady = createFreshVideoPlayer(context).then(
+            (created) => {
+              context.assertCurrent();
+              trace(
+                'session.start',
+                'generation=' +
+                  context.generation +
+                  ' reason=' +
+                  reason +
+                  ' position=' +
+                  target.toFixed(1),
+              );
+              return created;
+            },
           );
-          startStage = 'stream';
-          const stream = await loadStream(targetTicks, context, sourceId);
+          // A reload keeps the source the server named; the first load opens
+          // the chosen version, else the one remembered for this title.
+          const sourceId =
+            priorSourceId ??
+            mediaSourceId ??
+            (isLive
+              ? undefined
+              : readVersionPick(item.id)
+                  .catch(() => undefined)
+                  .then((pick) => rememberedSourceFor(item, pick)));
+          preloadStreamEngine();
+          const [video, stream] = await settleTogether(
+            [playerReady, loadStream(targetTicks, context, sourceId)] as const,
+            (failed) => {
+              startStage = failed === 0 ? 'player' : 'stream';
+            },
+          );
           context.assertCurrent();
 
           const previousReports = reportBarrier.current;
@@ -1847,15 +2087,15 @@ export const PlayerScreen = ({
               // report, the next launch can send it and free the transcode.
               const owner = {serverUrl, userId: userId ?? ''};
               if (event === 'start') {
-                void noteSessionOpen(owner, value);
+                noteSessionOpen(owner, value);
                 return reportPlaybackStart(serverUrl, accessToken, value);
               }
               if (event === 'stop') {
                 await reportPlaybackStopped(serverUrl, accessToken, value);
-                void noteSessionClosed(value.playSessionId);
+                noteSessionClosed(value.playSessionId);
                 return;
               }
-              void noteSessionOpen(owner, value);
+              noteSessionOpen(owner, value);
               return reportPlaybackProgress(serverUrl, accessToken, value);
             },
             () => trace('report.error', 'Jellyfin playback report failed'),
@@ -1868,6 +2108,9 @@ export const PlayerScreen = ({
           startStage = 'load';
           await loadVideoSource(video, stream, target, context);
           context.assertCurrent();
+          if (validationBuild) {
+            metric('decoder.ready', {elapsedMs: Date.now() - initStart});
+          }
           sessionReady.current = true;
           startStage = 'play';
           // The sleep timer ran out while this was loading: hold the picture
@@ -1889,7 +2132,7 @@ export const PlayerScreen = ({
             playbackCounted.current = true;
             recordPlayback().catch(() => undefined);
           }
-          void reporter.current?.start({
+          reporter.current?.start({
             ...stream,
             audioStreamIndex: selectedAudioIndex.current,
             subtitleStreamIndex: selectedSubtitleIndex.current,
@@ -1912,6 +2155,7 @@ export const PlayerScreen = ({
           isPausedRef.current = restorePaused;
           setPaused(restorePaused);
           setStarting(false);
+          setFirstFrameShown(true);
           syncPlay.notifyPlayerStarted(syncPlayPlayer.current);
           scheduleControlsHide();
           setStatusText(t('player.startingVideo'));
@@ -1953,12 +2197,15 @@ export const PlayerScreen = ({
                 !unmountedRef.current &&
                 playbackGeneration.current === generation
               ) {
-                void startPlaybackRef.current({failure, reason: 'recovery'});
+                startPlaybackRef.current({failure, reason: 'recovery'});
               }
             }, RECOVERY_RETRY_DELAY_MS);
             return;
           }
           setStarting(false);
+          restoreSelection();
+          // The error prompt takes over; no panel stays open under it.
+          closeOptionsPanel();
           setStartupError(
             startupFailureMessage(
               sourceVideoRangeType.current,
@@ -1977,11 +2224,14 @@ export const PlayerScreen = ({
       } catch (error) {
         if (!isPlaybackCancelled(error) && !unmountedRef.current) {
           setStarting(false);
+          restoreSelection();
+          closeOptionsPanel();
           setStartupError(t('player.releasePlayerFailed'));
         }
       }
     },
     [
+      closeOptionsPanel,
       accessToken,
       addSelectedSubtitleTrack,
       applyPosition,
@@ -1990,9 +2240,10 @@ export const PlayerScreen = ({
       currentPositionTicks,
       heartbeatRef,
       isLive,
-      item.runTimeTicks,
+      item,
       loadStream,
       loadVideoSource,
+      mediaSourceId,
       releaseMedia,
       reportStopped,
       scheduleControlsHide,
@@ -2032,7 +2283,6 @@ export const PlayerScreen = ({
         selectedSubtitleBurnIn.current = false;
         subtitleSelectionPinned.current = true;
         setSelectedSubtitleTrackIndex(track?.index);
-        setSettingsPanel(null);
         trace('subtitle.switch', `inPlace index=${track?.index ?? 'off'}`);
         reportProgress();
         return;
@@ -2125,23 +2375,24 @@ export const PlayerScreen = ({
       )
     ) {
       decoderTranscodeUnusable.current = true;
-      void recordTranscodeFailure(serverKey);
+      recordTranscodeFailure(serverKey);
       playbackRecoveryAttempt.current = 0;
       trace(
         'playback.decoderRisk',
         'forced transcode produced no frames; falling back to passthrough',
       );
-      void startPlayback({failure, reason: 'recovery'});
+      startPlayback({failure, reason: 'recovery'});
       return;
     }
     if (playbackRecoveryAttempt.current >= MAX_PLAYBACK_RECOVERIES) {
       sessionReady.current = false;
       videoRef.current?.pause();
-      void sessionController.current
+      sessionController.current
         .replace(async () => {
           await releaseMedia();
           if (!unmountedRef.current) {
             setStarting(false);
+            closeOptionsPanel();
             setStartupError(
               startupFailureMessage(
                 sourceVideoRangeType.current,
@@ -2154,163 +2405,43 @@ export const PlayerScreen = ({
       return;
     }
     playbackRecoveryAttempt.current += 1;
-    void startPlayback({failure, reason: 'recovery'});
+    startPlayback({failure, reason: 'recovery'});
   };
 
   useTVEventHandler((event) => {
-    const {key, seekDirection, released, transport} = classifyRemoteKey(
+    const {key, seekDirection, released} = classifyRemoteKey(
       event.eventType,
       event.eventKeyAction,
     );
-    if (released) {
-      if (seekDirection && seekAcceleration.current.release(seekDirection)) {
-        setScanStep(null);
-      }
+    // Vega also sends a D-pad copy of the transport button. Toggling it
+    // again here immediately pauses a native resume. Select is independent.
+    if (
+      hasMediaControlFocus.current &&
+      !sleepingRef.current &&
+      isPlayPauseKey(key)
+    ) {
       return;
     }
-    if (seekDirection) {
-      if (!transport || !mediaControlsOwnSeeking.current) {
-        requestSkip.current(undefined, seekDirection);
-      }
-      return;
-    }
-    if (seekController.current?.pending) {
-      if (key === 'select' || key === 'back') {
-        if (key === 'select') {
-          seekController.current.commit();
-        } else {
-          seekController.current.cancelPreview();
-        }
+    // The front half is today's: seek keys skip the dedupe, and so do Select
+    // and Back while a seek is pending. A transport key's D-pad copy doesn't
+    // tap a second time when Media Controls already did (the adapter pairs
+    // them); it still feeds the hold. The overlay's dispatcher owns the rest.
+    const bypassDedupe =
+      !released &&
+      (seekDirection !== 0 ||
+        (Boolean(seekController.current?.pending) &&
+          (key === 'select' || key === 'back')));
+    if (!released && !bypassDedupe) {
+      const now = Date.now();
+      if (
+        lastHandledKeyEvent.current.type === key &&
+        now - lastHandledKeyEvent.current.time < 350
+      ) {
         return;
       }
+      lastHandledKeyEvent.current = {time: now, type: key};
     }
-    const now = Date.now();
-    // Keep duplicate non-seek actions collapsed. Seek repeats are accumulated
-    // above; key-up events never dispatch another action.
-
-    if (
-      lastHandledKeyEvent.current.type === key &&
-      now - lastHandledKeyEvent.current.time < 350
-    ) {
-      return;
-    }
-    lastHandledKeyEvent.current = {time: now, type: key};
-
-    // The connection panel's buttons own every key but Back, which leaves.
-    if (connection.lost) {
-      if (key === 'back') {
-        handleBack();
-      }
-      return;
-    }
-
-    if (sleeping) {
-      if (key === 'back') {
-        handleBack();
-      } else if (key === 'select' || isPlayPauseKey(key)) {
-        togglePlayPause();
-      }
-      return;
-    }
-
-    // While this player hands off to the next episode nothing but Back has
-    // a target any more.
-    if (handoffInProgress.current && key !== 'back') {
-      return;
-    }
-
-    if (key === 'back' && endPrompt) {
-      // Declining the next episode is not leaving the player: cancel the
-      // countdown and stay on the finished video.
-      cancelCountdown();
-      setEndPrompt(null);
-      setStatusText(t('player.finished'));
-      return;
-    }
-    if (key === 'back' && creditsPrompt) {
-      dismissCreditsPrompt(creditsPrompt);
-      return;
-    }
-    if (endPrompt && isMenuKey(key)) {
-      return;
-    }
-    if (creditsPrompt && isMenuKey(key)) {
-      dismissCreditsPrompt(creditsPrompt);
-    }
-
-    // Back dismisses one layer at a time and must not reveal the controls
-    // it is about to dismiss.
-    if (key !== 'back') {
-      revealControls(
-        !settingsPanel &&
-          !showExitConfirm &&
-          !creditsPrompt &&
-          !endPrompt &&
-          !startupError,
-      );
-    }
-
-    // Focusable controls own their Select and directional events while a
-    // modal is open. The global playback handler must not also pause, seek,
-    // or commit a second action for the key-up phase of the same click.
-    if (
-      (settingsPanel ||
-        showExitConfirm ||
-        creditsPrompt ||
-        endPrompt ||
-        startupError) &&
-      key !== 'back' &&
-      !isMenuKey(key)
-    ) {
-      return;
-    }
-
-    if (isLive && (key === 'up' || key === 'down')) {
-      void changeChannel(key === 'up' ? 1 : -1);
-      return;
-    }
-
-    switch (key) {
-      case 'back':
-        if (startupError) {
-          // The error panel's own Back button leaves at once; the remote's
-          // Back must not first hide hidden controls and then ask to confirm.
-          handleBack();
-        } else if (settingsPanel) {
-          setSettingsPanel(null);
-        } else if (showExitConfirm) {
-          setShowExitConfirm(false);
-        } else if (showControls) {
-          hideControls();
-        } else {
-          setShowExitConfirm(true);
-        }
-        break;
-      case 'menu':
-      case 'context_menu':
-        seekController.current?.cancelPreview();
-        revealControls(false);
-        setSettingsPanel((panel) => (panel ? null : 'audio'));
-        break;
-      case 'playPause':
-      case 'playpause':
-        togglePlayPause();
-        break;
-      case 'select':
-        if (!showControls) {
-          revealControls(true);
-          break;
-        }
-        togglePlayPause();
-        break;
-      case 'down':
-        // The first Down only brings the controls, and their hint, back.
-        if (showControls && nextEpisode && onPlayNext) {
-          trace('next.manual', 'down');
-          playNextEpisode(nextEpisode);
-        }
-        break;
-    }
+    overlay.onKey(event);
   });
 
   useLayoutEffect(() => {
@@ -2326,7 +2457,7 @@ export const PlayerScreen = ({
       if (!handoffInProgress.current) {
         clearSleepTimer();
       }
-      void stopPlaybackRef.current().catch(() => {
+      stopPlaybackRef.current().catch(() => {
         trace('session.cleanup', 'native release failed');
       });
     };
@@ -2339,9 +2470,10 @@ export const PlayerScreen = ({
         if (nextState === 'background') {
           syncPlay.playerBackgrounded(syncPlayPlayer.current);
           trace('session.background', 'releasing decoder');
+          setImagesReleased(true);
           // Before anything else: nothing after the first await is
           // guaranteed to run once the app is in the background.
-          void releaseMedia(true).catch(() =>
+          releaseMedia(true).catch(() =>
             trace('session.background', 'decoder release failed'),
           );
           // The stop report goes out now, not after the native release: that
@@ -2352,7 +2484,7 @@ export const PlayerScreen = ({
           // still mounted then keeps ~100 MB that the low-memory killer counts
           // against Astra behind the screensaver. A later player waits on this
           // release through the shared native queue.
-          void stopPlaybackRef
+          stopPlaybackRef
             .current()
             .catch(() => trace('session.background', 'native release failed'))
             .then(collectGarbage);
@@ -2498,7 +2630,7 @@ export const PlayerScreen = ({
       } catch {
         /* The native side may already have let it go. */
       }
-      void stopPlaybackRef
+      stopPlaybackRef
         .current()
         .then(returnToLibrary)
         .catch(() => trace('session.surface', 'native release failed'));
@@ -2511,20 +2643,294 @@ export const PlayerScreen = ({
     videoRef.current?.duration,
     mediaTimelineOffsetSeconds.current,
   );
+
+  // A shuffle goes straight on, so the next title's stream is asked for in
+  // the last seconds of this one and the next player starts without the wait.
+  // Same request the next player would make with no choices of its own; it
+  // takes the answer only if that still holds (see loadStream).
+  const prefetchKeyRef = useRef<PrefetchKey | null>(null);
+  const prefetchNext = useCallback(
+    (next: JellyfinMediaItem) => {
+      const video = next.mediaStreams?.find((track) => track.type === 'Video');
+      if (isLiveItem(next) || assessDecoderRisk(video).risk === 'heavy') {
+        return;
+      }
+      const startTicks = next.resumePositionTicks ?? 0;
+      readVersionPick(next.id)
+        .catch(() => undefined)
+        .then((pick) => {
+          const nextSourceId = rememberedSourceFor(next, pick);
+          trace('stream.prefetch', `to=${next.id.slice(0, 8)}`);
+          const key: PrefetchKey = {
+            serverUrl,
+            userId,
+            itemId: next.id,
+            startTicks,
+            mediaSourceId: nextSourceId,
+          };
+          prefetchKeyRef.current = key;
+          prefetchStream(key, async () => {
+            const seriesTrackPick =
+              next.seriesId && userId
+                ? await readSeriesTrackPick(
+                    seriesTrackPickKey(userId, next.seriesId),
+                  ).catch(() => undefined)
+                : undefined;
+            return getStreamUrl(
+              serverUrl,
+              accessToken,
+              next.id,
+              userId,
+              startTicks,
+              {
+                allowAudioStreamCopy: true,
+                alwaysBurnInSubtitleWhenTranscoding: false,
+                forceTranscode: false,
+                live: false,
+                // Left to the saved cap, as the next player's first
+                // request does.
+                mediaSourceId: nextSourceId,
+                seriesTrackPick,
+                sourceHeight: video?.height,
+                sourceWidth: video?.width,
+                subtitleSelectionIsManual: false,
+              },
+            );
+          });
+        })
+        .catch(() => undefined);
+    },
+    [accessToken, serverUrl, userId],
+  );
+  // Starts the next title's transcode on the server. It runs under the next
+  // title's own play session, so the title playing now is never stopped.
+  const warmNext = useCallback(
+    (next: JellyfinMediaItem) => {
+      const key = prefetchKeyRef.current;
+      const pending =
+        key && key.itemId === next.id ? peekPrefetchedStream(key) : undefined;
+      pending
+        ?.then((stream) => {
+          if (!needsWarmup(stream)) {
+            return undefined;
+          }
+          trace('stream.warm', `to=${next.id.slice(0, 8)}`);
+          return warmTranscode(stream.url, serverTransport(accessToken)).then(
+            (ok) =>
+              trace('stream.warmed', `to=${next.id.slice(0, 8)} ok=${ok}`),
+          );
+        })
+        .catch(() => undefined);
+    },
+    [accessToken],
+  );
+  useNextStreamPrefetch({
+    enabled: Boolean(shuffleIds) && !isLive,
+    next: nextEpisode ?? undefined,
+    durationSeconds,
+    positionStore,
+    prefetch: prefetchNext,
+    warm: warmNext,
+  });
   const liveSession = useMemo(
     () => ({accessToken, serverUrl, userId: userId ?? ''}),
     [accessToken, serverUrl, userId],
   );
-  const controlsVisible =
-    showControls ||
-    seekPreview !== null ||
-    Boolean(settingsPanel) ||
-    showExitConfirm;
   const playNextEpisode = (next: JellyfinMediaItem) => {
     advanceToEpisode(next, false).catch((error) => {
       console.warn('[Astra] Unable to play the next episode:', error);
     });
   };
+  const onToggleStats = () =>
+    setShowPlaybackStats((visible) => {
+      const next = !visible;
+      writePlaybackPreferences({showPlaybackStats: next}).catch((error) =>
+        console.warn('[Astra] Failed to save diagnostics preference:', error),
+      );
+      return next;
+    });
+  const onToggleTraces = () => setShowPlaybackTraces((value) => !value);
+  const canPlayNext = Boolean(nextEpisode && onPlayNext);
+  const findTrack = (tracks: JellyfinMediaTrack[] | undefined, index: number) =>
+    tracks?.find((track) => track.index === index);
+
+  // The overlay adapter: builds PlayerUiState from this screen's state and
+  // maps every PlayerCommand onto the functions above (spec section 8).
+  const overlay = useOverlayAdapter({
+    readPositionSec: positionStore.get,
+    screen: {
+      positionSec: positionStore.get(),
+      durationSec: durationSeconds,
+      isPaused,
+      isBuffering,
+      isStarting,
+      playbackFinished,
+      isLive,
+      seekPreview,
+      seekInProgress,
+      scanStep,
+      preferredSeekSeconds,
+      item,
+      nextEpisode: canPlayNext ? nextEpisode ?? null : null,
+      currentStream,
+      selectedAudioTrackIndex,
+      selectedSubtitleTrackIndex,
+      statusText,
+      selectedBitrate: selectedBitrate.current,
+      preferredMaxBitrate,
+      sleepChoice: sleepTimerChoice(sleepTimer),
+      sleepMinutesLeft: sleepMinutesLeft,
+      showStats: showPlaybackStats,
+      showTraces: showPlaybackTraces,
+      ticksPerSecond: TICKS_PER_SECOND,
+      connectionLost: connection.lost,
+      connectionChecking: connection.checking,
+      connectionStillOffline,
+      sleeping,
+      handoff: handoffInProgress.current,
+      startupError,
+      showExitConfirm,
+      endPrompt,
+      creditsPrompt: creditsPrompt !== null,
+      // The overlay reads this from its own layer (useOverlayAdapter).
+      optionsOpen: false,
+    },
+    surface: {
+      isLive: () => isLive,
+      hasNext: () => canPlayNext,
+      canSeek: () => canRequestSeek(),
+      positionSec: () => currentPositionTicks() / TICKS_PER_SECOND,
+      pendingSeekSec: () => seekPreview,
+      chapters: () =>
+        (item.chapters ?? []).map((chapter) => ({
+          name: chapter.name,
+          startSec: chapter.startPositionTicks / TICKS_PER_SECOND,
+        })),
+      togglePlay: togglePlayPause,
+      skipStep: (direction) => requestSkip.current(undefined, direction),
+      releaseSeekKey: (direction) => {
+        if (seekAcceleration.current.release(direction)) {
+          setScanStep(null);
+        }
+      },
+      commitSeek: () => seekController.current?.commit(),
+      cancelSeek: () => seekController.current?.cancelPreview(),
+      seekToSeconds: (seconds) => {
+        seekToSeconds(seconds).catch(() => undefined);
+      },
+      // The pop-up opens on the checked row, so a Select there must not
+      // restart the track already playing. Compare against the state the
+      // check marks are drawn from, so the two always agree.
+      selectAudio: (index) => {
+        if (index === selectedAudioTrackIndex) {
+          return;
+        }
+        const track = findTrack(currentStream?.audioTracks, index);
+        if (track) {
+          reloadWithTrack({audioTrack: track});
+        }
+      },
+      selectSubtitle: (index) => {
+        if (index === (selectedSubtitleTrackIndex ?? null)) {
+          return;
+        }
+        if (index === null) {
+          reloadWithTrack({subtitleTrack: null});
+          return;
+        }
+        const track = findTrack(currentStream?.subtitleTracks, index);
+        if (track) {
+          reloadWithTrack({subtitleTrack: track});
+        }
+      },
+      setBitrate: (bitrate) => {
+        if (
+          isLive ||
+          trackReloadInProgress.current ||
+          !sessionReady.current ||
+          selectedBitrate.current === bitrate
+        ) {
+          return;
+        }
+        startPlayback({reason: 'bitrate', bitrate});
+      },
+      setSleep: (choice) => {
+        trace('sleep.set', String(choice ?? 'off'));
+        setSleepTimer(choice);
+      },
+      toggleStats: onToggleStats,
+      toggleTraces: onToggleTraces,
+      playNext: () => {
+        if (nextEpisode && onPlayNext) {
+          trace('next.manual', 'overlay');
+          playNextEpisode(nextEpisode);
+        }
+      },
+      skipCredits: () => {
+        if (creditsPrompt) {
+          skipCredits(creditsPrompt).catch((error) => {
+            console.warn('[Astra] Unable to skip credits:', error);
+          });
+        }
+      },
+      dismissCredits: () => {
+        if (creditsPrompt) {
+          dismissCreditsPrompt(creditsPrompt);
+        }
+      },
+      declineUpNext: () => {
+        if (endPrompt?.kind === 'countdown') {
+          cancelCountdown();
+          setEndPrompt(null);
+          setStatusText(t('player.finished'));
+        } else {
+          handleBack();
+        }
+      },
+      changeChannel: (direction) => {
+        changeChannel(direction);
+      },
+      askStop: () => setShowExitConfirm(true),
+      cancelStop: () => setShowExitConfirm(false),
+      stop: handleBack,
+      retry: () => {
+        if (connection.lost) {
+          retryConnection().catch(() => undefined);
+        } else {
+          retryStartup();
+        }
+      },
+    },
+  });
+  overlayAdapter.current = overlay.adapter;
+  mediaControlsTransport.current = overlay.mediaControlsTransport;
+  // The player opens with its controls up, as it always has.
+  useEffect(() => {
+    overlay.adapter.reveal();
+  }, [overlay.adapter]);
+  const controlsVisible = overlay.overlay.layer !== 'hidden';
+  const optionsLayerOpen = overlay.overlay.layer === 'options';
+  const overlayMedia = useMemo(
+    () =>
+      currentStream?.mediaSourceId && !isLive && firstFrameShown
+        ? {
+            serverUrl,
+            accessToken,
+            itemId: item.id,
+            mediaSourceId: currentStream.mediaSourceId,
+            userId,
+          }
+        : null,
+    [
+      accessToken,
+      currentStream?.mediaSourceId,
+      firstFrameShown,
+      isLive,
+      item.id,
+      serverUrl,
+      userId,
+    ],
+  );
 
   return (
     <View style={styles.screen} testID="player-screen">
@@ -2543,39 +2949,13 @@ export const PlayerScreen = ({
         size={subtitleSize}
         color={subtitleColor}
       />
-      {currentStream?.mediaSourceId && !isLive ? (
-        <SeekThumbnail
-          serverUrl={serverUrl}
-          accessToken={accessToken}
-          itemId={item.id}
-          mediaSourceId={currentStream.mediaSourceId}
-          userId={userId}
-          target={seekPreview}
-        />
-      ) : null}
-      {connection.lost ? (
-        <ConnectionNotice
-          checking={connection.checking}
-          onBack={handleBack}
-          onRetry={() => {
-            retryConnection().catch(() => undefined);
-          }}
-          stillOffline={connectionStillOffline}
-        />
-      ) : null}
-      {sleeping ? <SleepNotice /> : null}
-      {(isStarting || startupError) && !connection.lost ? (
-        <StartupPanel
-          error={isStarting ? null : startupError}
-          itemType={item.type}
-          onBack={handleBack}
-          onRetry={retryStartup}
-          title={item.name}
-        />
-      ) : null}
-      {decoderRiskWarned ? (
+      {decoderRiskWarned || serverConvertingWarned ? (
         <View style={styles.decoderWarning}>
-          <Text style={styles.decoderWarningText}>{decoderRiskWarning()}</Text>
+          <Text style={styles.decoderWarningText}>
+            {decoderRiskWarned
+              ? decoderRiskWarning()
+              : serverConvertingWarning()}
+          </Text>
         </View>
       ) : null}
       {isLive && (controlsVisible || isStarting) && !startupError ? (
@@ -2587,105 +2967,26 @@ export const PlayerScreen = ({
           showChannelHint={Boolean(nextChannel(1))}
         />
       ) : null}
-      {controlsVisible && !isLive ? (
-        <ControlsBar
-          durationSeconds={durationSeconds}
-          hasNextEpisode={Boolean(nextEpisode && onPlayNext)}
-          positionSeconds={positionSeconds}
-          seekInProgress={seekInProgress}
-          seekPreview={seekPreview}
-          seekStepSeconds={scanStep ?? preferredSeekSeconds}
-          statusText={statusText}
-          subtitle={
-            item.type === 'Episode' && item.seriesName
-              ? episodeLabel(item)
-              : item.productionYear
-              ? String(item.productionYear)
-              : undefined
-          }
-          title={
-            item.type === 'Episode' && item.seriesName
-              ? item.seriesName
-              : item.name
-          }
-          titleVisible={!settingsPanel}
-        />
-      ) : null}
-      {settingsPanel && currentStream ? (
-        <PlaybackSettingsOverlay
-          onSelectAudio={(track) => reloadWithTrack({audioTrack: track})}
-          onSelectSubtitle={(track) => reloadWithTrack({subtitleTrack: track})}
-          onToggleStats={() =>
-            setShowPlaybackStats((visible) => {
-              const next = !visible;
-              writePlaybackPreferences({showPlaybackStats: next}).catch(
-                (error) =>
-                  console.warn(
-                    '[Astra] Failed to save diagnostics preference:',
-                    error,
-                  ),
-              );
-              return next;
-            })
-          }
-          selectedAudioIndex={selectedAudioTrackIndex}
-          selectedSubtitleIndex={selectedSubtitleTrackIndex}
-          isEpisode={item.type === 'Episode'}
-          onSelectSleepTimer={(choice) => {
-            trace('sleep.set', String(choice ?? 'off'));
-            setSleepTimer(choice);
-          }}
-          sleepMinutesLeft={sleepMinutesLeft}
-          sleepTimer={sleepTimerChoice(sleepTimer)}
-          showStats={showPlaybackStats}
-          showTraces={showPlaybackTraces}
-          onToggleTraces={() => setShowPlaybackTraces((value) => !value)}
-          streamInfo={currentStream}
-        />
-      ) : null}
+      <PlayerOverlay
+        activity={overlay.activity}
+        holdRing={overlay.holdRing}
+        media={overlayMedia}
+        noticeVisible={overlay.noticeVisible}
+        onHide={() => overlay.adapter.hide()}
+        onPeek={() => overlay.adapter.peek()}
+        overlay={overlay.overlay}
+        positionStore={positionStore}
+        releaseImages={imagesReleased}
+        startingSpinner={overlay.startingSpinner}
+        state={overlay.uiState}
+      />
       {/* Hidden behind Playback Options, whose right-hand column it covers. */}
-      {showPlaybackStats && currentStream && !settingsPanel ? (
+      {showPlaybackStats && currentStream && !optionsLayerOpen ? (
         <PlaybackStatsOverlay
           showTraces={showPlaybackTraces}
           diagnostics={playbackDebugInfo}
           positionSeconds={positionSeconds}
           streamInfo={currentStream}
-        />
-      ) : null}
-      {showExitConfirm ? (
-        <ExitConfirm
-          onLeave={handleBack}
-          onStay={() => setShowExitConfirm(false)}
-        />
-      ) : null}
-      {creditsPrompt && !endPrompt && !showExitConfirm && !settingsPanel ? (
-        <CreditsPrompt
-          onNextEpisode={
-            nextEpisode && onPlayNext
-              ? () => playNextEpisode(nextEpisode)
-              : undefined
-          }
-          onSkip={() => {
-            skipCredits(creditsPrompt).catch((error) => {
-              console.warn('[Astra] Unable to skip credits:', error);
-            });
-          }}
-        />
-      ) : null}
-      {endPrompt && nextEpisode && !showExitConfirm ? (
-        <EndOfEpisodePrompt
-          nextEpisode={nextEpisode}
-          onDecline={() => {
-            if (endPrompt.kind === 'countdown') {
-              cancelCountdown();
-              setEndPrompt(null);
-              setStatusText(t('player.finished'));
-            } else {
-              handleBack();
-            }
-          }}
-          onPlayNext={() => playNextEpisode(nextEpisode)}
-          prompt={endPrompt}
         />
       ) : null}
       <VideoPauseIdleVisual

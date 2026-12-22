@@ -66,6 +66,12 @@ const requestsFor = (id: string) =>
     ids.includes(id),
   ).length;
 
+const serializedCells = (screen: ReturnType<typeof render>) =>
+  screen
+    .getAllByTestId('native-host')
+    .map((host) => String(host.props.cellsData ?? ''))
+    .find(Boolean) ?? '';
+
 describe('LiveTvGuide loading', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -89,8 +95,8 @@ describe('LiveTvGuide loading', () => {
 
     expect(requestsFor('ch-1')).toBe(1);
     // Still waiting on the retry, so not yet called empty.
-    expect(screen.queryByText(/No guide information/i)).toBeNull();
-    expect(screen.queryAllByText('Show on ch-1')).toHaveLength(0);
+    expect(serializedCells(screen)).not.toContain('Show on ch-1');
+    expect(serializedCells(screen)).not.toContain('No information');
 
     await act(async () => {
       jest.advanceTimersByTime(4000);
@@ -98,7 +104,7 @@ describe('LiveTvGuide loading', () => {
     });
 
     expect(requestsFor('ch-1')).toBe(2);
-    expect(screen.queryAllByText('Show on ch-1').length).toBeGreaterThan(0);
+    expect(serializedCells(screen)).toContain('Show on ch-1');
   });
 
   it('gives up on a server that stays down, without looping', async () => {
@@ -116,7 +122,7 @@ describe('LiveTvGuide loading', () => {
     });
 
     expect(requestsFor('ch-1')).toBe(3);
-    expect(screen.getByText(/No guide information/i)).toBeTruthy();
+    expect(serializedCells(screen)).toContain('No guide information');
 
     await act(async () => {
       jest.advanceTimersByTime(10 * 60_000);
@@ -168,6 +174,46 @@ describe('LiveTvGuide loading', () => {
     screen.rerender(guide(first));
     await act(flush);
     expect(requestsFor('ch-1')).toBe(2);
-    expect(screen.queryAllByText('Show on ch-1').length).toBeGreaterThan(0);
+    expect(serializedCells(screen)).toContain('Show on ch-1');
+  });
+
+  it('slides the serialized channel and time window when native focus moves far', async () => {
+    const manyChannels = Array.from({length: 100}, (_, index) =>
+      channelAt(index),
+    );
+    (getGuidePrograms as jest.Mock).mockImplementation(
+      async (_session, ids: string[]) => guideFor(ids),
+    );
+    const screen = renderGuide(manyChannels);
+    await act(flush);
+
+    const nativeGrid = () =>
+      screen
+        .getAllByTestId('native-host')
+        .find((host) => typeof host.props.cellsData === 'string')!;
+    expect(nativeGrid().props.cellsData).toContain('ch-0');
+    expect(nativeGrid().props.channelsData).toContain('ch-99');
+
+    act(() => {
+      nativeGrid().props.onNeedRange({
+        nativeEvent: {
+          channelStart: 50,
+          channelEnd: 100,
+          timeStart: now + 12 * 60 * 60_000,
+          timeEnd: now + 15 * 60 * 60_000,
+        },
+      });
+    });
+    await act(flush);
+
+    const visibleCells = String(nativeGrid().props.cellsData);
+    expect(visibleCells).toContain('ch-80');
+    expect(visibleCells).not.toContain('ch-0');
+    expect(visibleCells.split('\n').length).toBeLessThanOrEqual(28);
+    // The native channel index map remains the full accumulated channel list.
+    expect(nativeGrid().props.channelsData).toContain('ch-0');
+    expect(nativeGrid().props.channelsData).toContain('ch-99');
+    expect(requestsFor('ch-80')).toBe(1);
+    expect(requestsFor('ch-0')).toBe(1);
   });
 });

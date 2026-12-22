@@ -5,6 +5,7 @@ import type {
 } from '../../services/serverCapabilities';
 import type {
   PlaybackPreferences,
+  ShuffleStillWatchingAfter,
   StillWatchingAfter,
   SubtitleColor,
   SubtitleSize,
@@ -173,6 +174,15 @@ export const labelForSkip = (mode: UserPreferences['skipIntroCredits']) =>
     auto: t('settings.skipAuto'),
     ignore: t('settings.skipIgnore'),
   }[mode]);
+
+export const labelForShuffleStillWatching = (
+  minutes: ShuffleStillWatchingAfter,
+) =>
+  minutes === 0
+    ? t('settings.shuffleStillWatchingNever')
+    : minutes === 60
+    ? t('settings.shuffleStillWatchingHour')
+    : t('settings.shuffleStillWatchingHours', {count: minutes / 60});
 
 export const labelForStillWatching = (episodes: StillWatchingAfter) =>
   episodes === 0

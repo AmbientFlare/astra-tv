@@ -6,13 +6,15 @@ export const getResumeItems = (
   serverUrl: string,
   accessToken: string,
   userId: string,
+  parentId?: string,
 ) =>
   getItemCollection(serverUrl, accessToken, `/Users/${userId}/Items/Resume`, {
+    ParentId: parentId,
     MediaTypes: 'Video',
     IncludeItemTypes: 'Movie,Episode',
     Fields: itemFields,
     ImageTypeLimit: 1,
-    EnableImageTypes: 'Primary,Backdrop',
+    EnableImageTypes: 'Primary,Backdrop,Logo,Thumb',
     Limit: 24,
   });
 
@@ -25,6 +27,7 @@ export const getNextUp = async (
   serverUrl: string,
   accessToken: string,
   userId: string,
+  parentId?: string,
 ): Promise<JellyfinMediaItem[]> => {
   const episodes = await getItemCollection(
     serverUrl,
@@ -32,9 +35,10 @@ export const getNextUp = async (
     '/Shows/NextUp',
     {
       UserId: userId,
+      ParentId: parentId,
       Fields: itemFields,
       ImageTypeLimit: 1,
-      EnableImageTypes: 'Primary,Backdrop',
+      EnableImageTypes: 'Primary,Backdrop,Logo,Thumb',
       Limit: 24,
     },
   );
@@ -151,10 +155,12 @@ export const getLatestItems = async (
   accessToken: string,
   userId: string,
   includeItemTypes: string,
+  parentId?: string,
 ): Promise<JellyfinMediaItem[]> => {
   const baseUrl = normalizeServerUrl(serverUrl);
   const response = await getJson<Array<Parameters<typeof mapItem>[2]>>(
     buildUrl(baseUrl, `/Users/${userId}/Items/Latest`, {
+      ParentId: parentId,
       IncludeItemTypes: includeItemTypes,
       Fields: itemFields,
       ImageTypeLimit: 1,
@@ -168,6 +174,28 @@ export const getLatestItems = async (
 
   return response.map((item) => mapItem(baseUrl, accessToken, item));
 };
+
+/**
+ * Up to ten random titles of one type from one library, with the art the Home
+ * hero chooses between. The server's parental controls still apply.
+ */
+export const getRandomTitles = (
+  serverUrl: string,
+  accessToken: string,
+  userId: string,
+  parentId: string,
+  itemType: 'Movie' | 'Series',
+) =>
+  getItemCollection(serverUrl, accessToken, `/Users/${userId}/Items`, {
+    ParentId: parentId,
+    IncludeItemTypes: itemType,
+    Recursive: true,
+    SortBy: 'Random',
+    Limit: 10,
+    Fields: itemFields,
+    ImageTypeLimit: 1,
+    EnableImageTypes: 'Primary,Backdrop,Thumb,Logo',
+  });
 
 export const getSimilarItems = (
   serverUrl: string,

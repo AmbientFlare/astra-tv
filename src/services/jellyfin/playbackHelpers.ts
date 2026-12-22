@@ -181,7 +181,7 @@ export const subtitleMimeForDelivery = (
       if (new URL(deliveryUrl).pathname.toLowerCase().endsWith('.vtt')) {
         return 'text/vtt';
       }
-    } catch (_error) {
+    } catch {
       if (deliveryUrl.split(/[?#]/, 1)[0].toLowerCase().endsWith('.vtt')) {
         return 'text/vtt';
       }

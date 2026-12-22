@@ -9,16 +9,26 @@ export class SeekMediaControlHandler extends KeplerMediaControlHandler {
   constructor(
     private readonly skip: (delta?: number, direction?: 1 | -1) => void,
     private readonly seek: (position: number) => void,
+    /** Rewind and Fast forward taps; without it they take one skip step. */
+    private readonly transportTap?: (direction: 1 | -1) => void,
   ) {
     super();
   }
 
   async handleFastForward(): Promise<void> {
-    this.skip(undefined, 1);
+    this.tap(1);
   }
 
   async handleRewind(): Promise<void> {
-    this.skip(undefined, -1);
+    this.tap(-1);
+  }
+
+  private tap(direction: 1 | -1): void {
+    if (this.transportTap) {
+      this.transportTap(direction);
+    } else {
+      this.skip(undefined, direction);
+    }
   }
 
   async handleSkipForward(delta: ITimeValue): Promise<void> {

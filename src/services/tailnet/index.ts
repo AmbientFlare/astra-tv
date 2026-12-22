@@ -1,6 +1,8 @@
+import {metric, validationBuild} from '../telemetry/metrics';
 import AsyncStorage from '@amazon-devices/react-native-async-storage__async-storage';
 import * as native from '@astra/tailnet';
 import type {TailnetStatus} from '@astra/tailnet';
+import type {DiscoveredServer} from '../jellyfin/types';
 
 export type {TailnetStatus};
 
@@ -50,7 +52,19 @@ export const getTailnetEnabled = async (): Promise<boolean> => {
   }
 };
 
-const startNative = (): boolean => {
+let restartTimer: ReturnType<typeof setTimeout> | null = null;
+let lookupTimer: ReturnType<typeof setInterval> | null = null;
+let switchRevision = 0;
+
+const cancelPendingStart = () => {
+  if (restartTimer !== null) clearTimeout(restartTimer);
+  if (lookupTimer !== null) clearInterval(lookupTimer);
+  restartTimer = null;
+  lookupTimer = null;
+};
+
+const startNative = () => {
+  if (restartTimer !== null) return;
   answered.clear();
   const result = native.start({
     stateDir: STATE_DIR,
@@ -58,19 +72,25 @@ const startNative = (): boolean => {
     listenPort: TAILNET_LISTEN_PORT,
     hostname: TAILNET_DEVICE_NAME,
   });
+  if (validationBuild) metric('tailnet.start', {result});
   if (result === -3) {
     // The last run is still shutting down: try again once it has.
-    setTimeout(startNative, 1000);
+    restartTimer = setTimeout(() => {
+      restartTimer = null;
+      if (enabled) ensureStarted();
+    }, 1000);
   }
-  return result === 0 || result === -2 || result === -3;
 };
 
 /** Turns Tailscale on or off and remembers the choice for the next launch. */
 export const setTailnetEnabled = async (value: boolean): Promise<void> => {
+  switchRevision++;
   if (value) {
     startNative();
   } else {
+    cancelPendingStart();
     native.stop();
+    metric('tailnet.stop');
   }
   setEnabledInMemory(value);
   try {
@@ -85,10 +105,19 @@ export const setTailnetEnabled = async (value: boolean): Promise<void> => {
  * the tailnet is used, so viewers who never use one never join.
  */
 export const startTailnetIfEnabled = async (): Promise<void> => {
-  await loadTailnetRoutes();
-  const value = tailnetAvailable() && (await getTailnetEnabled());
+  const revision = switchRevision;
+  const available = tailnetAvailable();
+  // Read together rather than one after another: this runs at launch.
+  const [, switchedOn] = await Promise.all([
+    loadTailnetRoutes(),
+    available ? getTailnetEnabled() : false,
+  ]);
+  if (revision !== switchRevision) return;
+  const value = available && switchedOn;
   if (!value) {
+    cancelPendingStart();
     native.stop();
+    metric('tailnet.stop');
   }
   setEnabledInMemory(value);
 };
@@ -116,8 +145,13 @@ export const connectTailnet = async (): Promise<void> => {
   ensureStarted();
 };
 
+let reportedState: number | undefined;
 export const tailnetStatus = (): TailnetStatus | null => {
   const status = native.status();
+  if (validationBuild && reportedState !== status?.state) {
+    reportedState = status?.state;
+    metric('tailnet.state', {state: reportedState});
+  }
   if (status?.state === 2) {
     rememberJoined();
   }
@@ -193,25 +227,22 @@ const isPrivateIp = (ip: string) => {
   );
 };
 
-let waitingForTunnel = false;
-
 /**
  * Start the tunnel to answer route lookups, then tell listeners once it is up,
  * so screens built with a direct address can switch over.
  */
 const startForLookup = () => {
   ensureStarted();
-  if (waitingForTunnel) {
+  if (lookupTimer !== null) {
     return;
   }
-  waitingForTunnel = true;
   let tries = 0;
-  const poll = setInterval(() => {
+  lookupTimer = setInterval(() => {
     tries += 1;
     const state = native.status()?.state ?? 0;
     if (state === 2 || state === -1 || state === 3 || tries > 60) {
-      clearInterval(poll);
-      waitingForTunnel = false;
+      if (lookupTimer !== null) clearInterval(lookupTimer);
+      lookupTimer = null;
       if (state === 2) {
         rememberJoined();
         listeners.forEach((listener) => listener());
@@ -384,6 +415,7 @@ export const tailnetNeedsSignIn = (url: string): boolean => {
  * Tailscale stays on, it starts again so a new sign-in code shows.
  */
 export const signOutTailnet = async (): Promise<boolean> => {
+  cancelPendingStart();
   const ok = native.signOut(STATE_DIR) === 0;
   routedHosts.clear();
   answered.clear();
@@ -399,4 +431,110 @@ export const signOutTailnet = async (): Promise<boolean> => {
     startNative();
   }
   return ok;
+};
+
+// Jellyfin's default HTTP port, where a search on the tailnet looks.
+const JELLYFIN_PORT = 8096;
+// How often a running search is checked, and how long past its own time
+// limit it is waited for.
+const SEARCH_POLL_MS = 250;
+const SEARCH_GRACE_MS = 1000;
+
+const parseFound = (raw: string): DiscoveredServer[] => {
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed)) {
+    return [];
+  }
+  return parsed.flatMap((item: unknown): DiscoveredServer[] => {
+    if (typeof item !== 'object' || item === null) {
+      return [];
+    }
+    const {address, id, name} = item as Record<string, unknown>;
+    if (typeof address !== 'string' || !address) {
+      return [];
+    }
+    if (typeof id !== 'string' || !id) {
+      return [];
+    }
+    return [
+      {
+        id,
+        name: typeof name === 'string' && name ? name : address,
+        address,
+        via: 'tailnet',
+      },
+    ];
+  });
+};
+
+/**
+ * Jellyfin servers on the viewer's other tailnet devices, found by asking
+ * each one on Jellyfin's default port. The tunnel searches in the background
+ * and is checked every 250 ms, so the app stays responsive. Empty when the
+ * tunnel is not running, the search does not finish in time, or anything goes
+ * wrong.
+ */
+export const findTailnetServers = async (
+  timeoutMs = 4000,
+  active: () => boolean = () => true,
+): Promise<DiscoveredServer[]> => {
+  if (native.status()?.state !== 2) {
+    return [];
+  }
+  try {
+    const started = native.startServerSearch(JELLYFIN_PORT, timeoutMs);
+    // -2: a search is already running; its result answers this call too.
+    if (started !== 0 && started !== -2) {
+      return [];
+    }
+  } catch {
+    return [];
+  }
+  const polls = Math.ceil((timeoutMs + SEARCH_GRACE_MS) / SEARCH_POLL_MS);
+  return new Promise((resolve) => {
+    let tries = 0;
+    const poll = () => {
+      // The tunnel owns its bounded search. Stop polling as soon as the
+      // screen goes away or starts another scan.
+      if (!active()) {
+        resolve([]);
+        return;
+      }
+      tries += 1;
+      try {
+        const raw = native.serverSearchResult();
+        if (raw) {
+          resolve(parseFound(raw));
+          return;
+        }
+      } catch {
+        resolve([]);
+        return;
+      }
+      if (tries >= polls) {
+        resolve([]);
+        return;
+      }
+      setTimeout(poll, SEARCH_POLL_MS);
+    };
+    setTimeout(poll, SEARCH_POLL_MS);
+  });
+};
+
+/**
+ * One list of found servers: local ones first, then tailnet ones. A server
+ * found both ways (same id) is listed once, by its local address.
+ */
+export const mergeDiscovered = (
+  lan: DiscoveredServer[],
+  tailnet: DiscoveredServer[],
+): DiscoveredServer[] => {
+  const seen = new Set<string>();
+  return [...lan, ...tailnet].filter((server) => {
+    if (seen.has(server.id)) {
+      return false;
+    }
+    seen.add(server.id);
+    return true;
+  });
 };

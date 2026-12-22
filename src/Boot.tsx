@@ -1,8 +1,10 @@
 import React, {useEffect, useState} from 'react';
+import {startLaunchReads} from './services/startup/launchReads';
+import {applyAccent} from './theme/accent';
 import {loadTheme} from './theme/themes';
 
 /**
- * Applies the viewer's theme, then loads the app.
+ * Applies the viewer's theme and accent colour, then loads the app.
  *
  * Every screen builds its styles from the palette as its module is loaded,
  * so the app is required only once the palette is set. Reading the choice
@@ -12,18 +14,31 @@ export const Boot = () => {
   const [Root, setRoot] = useState<React.ComponentType | null>(null);
 
   useEffect(() => {
-    let mounted = true;
-    loadTheme()
-      .catch(() => undefined)
-      .then(() => {
-        if (mounted) {
-          // eslint-disable-next-line @typescript-eslint/no-var-requires
-          const {App} = require('./App');
-          setRoot(() => App);
-        }
-      });
+    let waiting = true;
+    // The navigator's launch reads start now too, so they are answered while
+    // the app's modules load rather than after.
+    const reads = startLaunchReads();
+    // Mount the navigator even if storage stalls before its Retry timer
+    // can start. Late theme changes would invalidate already loaded styles.
+    const mount = () => {
+      if (!waiting) return;
+      waiting = false;
+      clearTimeout(timer);
+      const {App} = require('./App');
+      setRoot(() => App);
+    };
+    const timer = setTimeout(mount, 2000);
+    Promise.all([
+      loadTheme(() => waiting).catch(() => undefined),
+      reads.preferences
+        .then((prefs) => {
+          if (waiting) applyAccent(prefs.accentColor);
+        })
+        .catch(() => undefined),
+    ]).then(mount);
     return () => {
-      mounted = false;
+      waiting = false;
+      clearTimeout(timer);
     };
   }, []);
 

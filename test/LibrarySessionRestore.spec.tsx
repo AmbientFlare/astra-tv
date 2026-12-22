@@ -1,3 +1,4 @@
+import {librarySessions} from '../src/screens/LibraryScreen/librarySessions';
 /**
  * Backing out of an item must land on the card it was opened from.
  *
@@ -34,6 +35,9 @@ jest.mock('@amazon-devices/react-native-kepler', () => {
     TVFocusGuideView: (props: Record<string, unknown>) =>
       MockReact.createElement(View, props),
     useTVEventHandler: () => undefined,
+    useKeplerBackHandler: () => ({
+      addEventListener: () => ({remove: jest.fn()}),
+    }),
   };
 });
 
@@ -109,7 +113,7 @@ const settle = async () => {
   });
 };
 
-const renderLibrary = () =>
+const renderLibrary = (serverProfile = profile) =>
   render(
     <LibraryScreen
       libraryId="library-1"
@@ -117,7 +121,7 @@ const renderLibrary = () =>
       libraryType="movies"
       menuVisible={false}
       onMenuVisibleChange={() => undefined}
-      serverProfile={profile}
+      serverProfile={serverProfile}
     />,
   );
 
@@ -135,8 +139,13 @@ beforeEach(() => {
  * the render tree's cleanup.
  */
 const focusCard = async (screen: ReturnType<typeof render>, index: number) => {
-  fireEvent(screen.getByTestId(`media-card-Movie ${index}`), 'focus');
+  const grid = screen.UNSAFE_getByType(FlatList);
+  const rendered = grid.props.renderItem({
+    item: grid.props.data[index],
+    index,
+  });
   await act(async () => {
+    rendered.props.children.props.onFocus();
     await new Promise((resolve) => setTimeout(resolve, 220));
   });
   await settle();
@@ -148,7 +157,7 @@ describe('LibraryScreen session restore', () => {
     await settle();
     await focusCard(first, 27);
 
-    expect(first.getByText('28 | 60')).toBeTruthy();
+    expect(first.getByText('28 / 60')).toBeTruthy();
     first.unmount();
 
     const second = renderLibrary();
@@ -156,7 +165,30 @@ describe('LibraryScreen session restore', () => {
     // Before any request resolves: the grid is already drawn and the count
     // already reads the remembered card, so there is nothing to wait behind.
     expect(second.queryByText('Loading items...')).toBeNull();
-    expect(second.getByText('28 | 60')).toBeTruthy();
+    expect(second.getByText('28 / 60')).toBeTruthy();
+  });
+
+  it('keeps the same library id isolated across account and server profiles', async () => {
+    const first = renderLibrary();
+    await settle();
+    await focusCard(first, 27);
+    first.unmount();
+
+    const otherProfiles: ServerProfile[] = [
+      {...profile, userId: 'user-2'},
+      {...profile, serverUrl: 'https://other.example.com'},
+      {...profile, id: 'different-profile'},
+    ];
+    for (const otherProfile of otherProfiles) {
+      const other = renderLibrary(otherProfile);
+      expect(other.queryByText('28 / 60')).toBeNull();
+      await settle();
+      expect(other.getByText('1 / 60')).toBeTruthy();
+      other.unmount();
+    }
+
+    const returned = renderLibrary();
+    expect(returned.getByText('28 / 60')).toBeTruthy();
   });
 
   it('hands first focus to the remembered card rather than the first one', async () => {
@@ -168,13 +200,12 @@ describe('LibraryScreen session restore', () => {
     const second = renderLibrary();
     await settle();
 
-    expect(
-      second.getByTestId('media-card-Movie 27').props.hasTVPreferredFocus,
-    ).toBe(true);
-    // The first card is not even rendered: the list opened its window around
-    // the remembered row instead of at the top, which is what makes the
-    // preferred focus above reachable at all.
-    expect(second.queryByTestId('media-card-Movie 0')).toBeNull();
+    const grid = second.UNSAFE_getByType(FlatList);
+    const renderedCard = grid.props.renderItem({
+      item: grid.props.data[27],
+      index: 27,
+    });
+    expect(renderedCard.props.children.props.preferredFocus).toBe(true);
   });
 
   it('refreshes behind the restored grid and keeps the position', async () => {
@@ -187,7 +218,7 @@ describe('LibraryScreen session restore', () => {
     await settle();
 
     expect(mockedItems).toHaveBeenCalledTimes(2);
-    expect(second.getByText('28 | 60')).toBeTruthy();
+    expect(second.getByText('28 / 60')).toBeTruthy();
   });
 
   it('leaves the remembered grid up when the refresh fails', async () => {
@@ -201,7 +232,7 @@ describe('LibraryScreen session restore', () => {
     await settle();
 
     expect(second.queryByText('server unreachable')).toBeNull();
-    expect(second.getByText('28 | 60')).toBeTruthy();
+    expect(second.getByText('28 / 60')).toBeTruthy();
   });
 
   it('clamps to the last card when the library shrank while away', async () => {
@@ -214,14 +245,10 @@ describe('LibraryScreen session restore', () => {
     const second = renderLibrary();
     await settle();
 
-    expect(second.getByText('10 | 10')).toBeTruthy();
+    expect(second.getByText('10 / 10')).toBeTruthy();
   });
 
-  it('measures and scrolls the grid in rows, not in cards', async () => {
-    // FlatList hands both props straight to VirtualizedList, which counts one
-    // entry per row once numColumns is set. Measuring in cards instead put
-    // the restored list at a third of the intended offset -- close enough to
-    // look deliberate, and always wrong.
+  it('fits its poster columns and restores to the focused card', async () => {
     const first = renderLibrary();
     await settle();
     await focusCard(first, 27);
@@ -231,17 +258,8 @@ describe('LibraryScreen session restore', () => {
     await settle();
 
     const grid = second.UNSAFE_getByType(FlatList);
-    // Card 27 is the first card of row 9 of a three-wide grid.
-    expect(grid.props.initialScrollIndex).toBe(9);
-
-    // 206dp card at the default scale, plus the 13dp gap between rows.
-    const rowHeight = 219;
-    expect(grid.props.getItemLayout(null, 9)).toEqual({
-      index: 9,
-      length: rowHeight,
-      offset: rowHeight * 9,
-    });
-    expect(grid.props.getItemLayout(null, 0).offset).toBe(0);
+    expect(grid.props.numColumns).toBe(6);
+    expect(grid.props.initialScrollIndex).toBe(27);
   });
 
   it('starts at the top for a library it has never seen', async () => {
@@ -249,7 +267,7 @@ describe('LibraryScreen session restore', () => {
 
     expect(screen.getByText('Loading items...')).toBeTruthy();
     await settle();
-    expect(screen.getByText('1 | 60')).toBeTruthy();
+    expect(screen.getByText('1 / 60')).toBeTruthy();
   });
 });
 
@@ -273,7 +291,7 @@ describe('LibraryScreen memory trim', () => {
     // card, movie-27, was kept and is not.
     expect(detailCalls()).toContain('movie-28');
     expect(detailCalls()).not.toContain('movie-27');
-    expect(screen.getByText('29 | 60')).toBeTruthy();
+    expect(screen.getByText('29 / 60')).toBeTruthy();
   });
 
   it('keeps a remembered grid through a background trim', async () => {
@@ -286,7 +304,7 @@ describe('LibraryScreen memory trim', () => {
     const second = renderLibrary();
 
     expect(second.queryByText('Loading items...')).toBeNull();
-    expect(second.getByText('28 | 60')).toBeTruthy();
+    expect(second.getByText('28 / 60')).toBeTruthy();
   });
 
   it('forgets remembered grids on a memory warning', async () => {
@@ -300,7 +318,7 @@ describe('LibraryScreen memory trim', () => {
 
     expect(second.getByText('Loading items...')).toBeTruthy();
     await settle();
-    expect(second.getByText('1 | 60')).toBeTruthy();
+    expect(second.getByText('1 / 60')).toBeTruthy();
   });
 });
 
@@ -313,7 +331,7 @@ describe('LibraryScreen paging', () => {
     const grid = screen.UNSAFE_getByType(FlatList);
     const card = grid.props.renderItem({item: grid.props.data[index], index});
     await act(async () => {
-      card.props.onFocus();
+      card.props.children.props.onFocus();
       await new Promise((resolve) => setTimeout(resolve, 220));
     });
     await settle();
@@ -340,7 +358,7 @@ describe('LibraryScreen paging', () => {
     expect(pages()).toHaveBeenCalledTimes(1);
     expect(pages().mock.calls[0][4]).toMatchObject({startIndex: 0, limit: 100});
     expect(screen.UNSAFE_getByType(FlatList).props.data).toHaveLength(100);
-    expect(screen.getByText('1 | 250')).toBeTruthy();
+    expect(screen.getByText('1 / 250')).toBeTruthy();
   });
 
   it('fetches the next page as focus nears the end of what is loaded', async () => {
@@ -357,7 +375,7 @@ describe('LibraryScreen paging', () => {
       limit: 100,
     });
     expect(screen.UNSAFE_getByType(FlatList).props.data).toHaveLength(200);
-    expect(screen.getByText('96 | 250')).toBeTruthy();
+    expect(screen.getByText('96 / 250')).toBeTruthy();
   });
 
   it('drops a page that lands after the sort changed', async () => {
@@ -377,6 +395,7 @@ describe('LibraryScreen paging', () => {
     );
     await focusAt(screen, 95);
 
+    fireEvent.press(screen.getByTestId('library-sort-button'));
     screen.rerender(
       <LibraryScreen
         libraryId="library-1"
@@ -387,7 +406,11 @@ describe('LibraryScreen paging', () => {
         serverProfile={profile}
       />,
     );
-    fireEvent.press(screen.getByTestId('preference-radio-Sort by-Date Added'));
+    fireEvent.press(screen.getByTestId('sort-dateAdded'));
+    // The grid reloads once the sort has stopped changing.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
     await settle();
     await act(async () => releasePage());
     await settle();
@@ -408,7 +431,7 @@ describe('LibraryScreen paging', () => {
     await settle();
 
     expect(pages().mock.calls[0][4]).toMatchObject({startIndex: 0, limit: 151});
-    expect(second.getByText('151 | 250')).toBeTruthy();
+    expect(second.getByText('151 / 250')).toBeTruthy();
   });
 });
 
@@ -468,7 +491,7 @@ describe('LibraryScreen deep restore', () => {
     const grid = screen.UNSAFE_getByType(FlatList);
     const card = grid.props.renderItem({item: grid.props.data[index], index});
     await act(async () => {
-      card.props.onFocus();
+      card.props.children.props.onFocus();
       await new Promise((resolve) => setTimeout(resolve, 220));
     });
     await settle();
@@ -480,7 +503,7 @@ describe('LibraryScreen deep restore', () => {
     }
     await focusAt(screen, 550);
     expect(screen.UNSAFE_getByType(FlatList).props.data).toHaveLength(600);
-    expect(screen.getByText('551 | 700')).toBeTruthy();
+    expect(screen.getByText('551 / 700')).toBeTruthy();
   };
 
   beforeEach(() => {
@@ -500,7 +523,7 @@ describe('LibraryScreen deep restore', () => {
     expect(pages()).toHaveBeenCalledTimes(1);
     expect(pages().mock.calls[0][4]).toMatchObject({startIndex: 0, limit: 100});
     expect(second.UNSAFE_getByType(FlatList).props.data).toHaveLength(600);
-    expect(second.getByText('551 | 700')).toBeTruthy();
+    expect(second.getByText('551 / 700')).toBeTruthy();
   }, 20_000);
 
   it('cuts a remembered grid to the bound in the background', async () => {
@@ -516,10 +539,45 @@ describe('LibraryScreen deep restore', () => {
 
     const kept = second.UNSAFE_getByType(FlatList).props.data;
     expect(kept).toHaveLength(LIBRARY_RESTORE_LIMIT);
-    expect(second.getByText(`${LIBRARY_RESTORE_LIMIT} | 700`)).toBeTruthy();
+    expect(second.getByText(`${LIBRARY_RESTORE_LIMIT} / 700`)).toBeTruthy();
     expect(pages().mock.calls[0][4]).toMatchObject({
       startIndex: 0,
       limit: LIBRARY_RESTORE_LIMIT,
     });
   }, 20_000);
+
+  it('continues at the retained offset if the restore refresh fails', async () => {
+    const first = renderLibrary();
+    await settle();
+    await scrollDeep(first);
+    first.unmount();
+    const [deep] = librarySessions.values();
+    const cursors = {movies: {next: 600, total: 700}};
+    librarySessions.set('deep-split', {...deep, cursors});
+    librarySessions.set('short-split', {
+      ...deep,
+      items: deep.items.slice(0, 100),
+      cursors: {movies: {next: 100, total: 700}},
+      nextPageStartIndex: 100,
+    });
+    trimMemory('background');
+    expect(librarySessions.has('deep-split')).toBe(false);
+    expect(librarySessions.get('short-split')?.cursors?.movies.next).toBe(100);
+
+    pages().mockRejectedValueOnce(new Error('server unreachable'));
+    const second = renderLibrary();
+    await settle();
+    expect(second.UNSAFE_getByType(FlatList).props.data).toHaveLength(
+      LIBRARY_RESTORE_LIMIT,
+    );
+
+    pages().mockClear();
+    await focusAt(second, LIBRARY_RESTORE_LIMIT - 1);
+
+    expect(pages().mock.calls[0][4]).toMatchObject({
+      startIndex: LIBRARY_RESTORE_LIMIT,
+      limit: 100,
+    });
+  }, 20_000);
+
 });

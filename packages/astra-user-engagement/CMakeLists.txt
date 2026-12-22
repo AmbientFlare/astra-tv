@@ -26,5 +26,8 @@ kepler_add_turbo_module_library(
   kepler/AutoLinkInit.cpp
 )
 
+# Avoid embedding the build machine's checkout path in __FILE__ strings.
+target_compile_options(AstraUserEngagement PRIVATE
+  -ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=astra-user-engagement)
 target_link_libraries(AstraUserEngagement PRIVATE user_engagement_idl)
 install(TARGETS AstraUserEngagement)

@@ -1,3 +1,5 @@
+import type {KeyPhase, UiKey} from './overlay/contract';
+
 export type SeekDirection = 1 | -1 | 0;
 
 export interface RemoteKey {
@@ -44,8 +46,60 @@ export const classifyRemoteKey = (
   };
 };
 
+// The stick sends the Play/Pause button as `play`.
 export const isPlayPauseKey = (key: string): boolean =>
-  key === 'playPause' || key === 'playpause';
+  key === 'playPause' || key === 'playpause' || key === 'play';
 
 export const isMenuKey = (key: string): boolean =>
   key === 'menu' || key === 'context_menu';
+
+const UI_KEYS: Record<string, UiKey> = {
+  up: 'up',
+  down: 'down',
+  left: 'left',
+  right: 'right',
+  select: 'select',
+  back: 'back',
+  menu: 'menu',
+  context_menu: 'menu',
+  more: 'more',
+  info: 'info',
+  channel_up: 'channel_up',
+  channel_down: 'channel_down',
+  rewind: 'rewind',
+  skip_backward: 'rewind',
+  forward: 'forward',
+  fast_forward: 'forward',
+  skip_forward: 'forward',
+};
+
+/**
+ * Maps one TV event to the overlay contract's key and phase. The event alone
+ * can't tell a press from a repeat (both are eventKeyAction 0), so the caller
+ * says whether this key was already down.
+ */
+export const toUiKey = (
+  evt: {eventType?: string; eventKeyAction?: number},
+  alreadyDown = false,
+): {key: UiKey; phase: KeyPhase} => {
+  // classifyRemoteKey strips a trailing _up/_down, which would eat these two.
+  const channel =
+    evt.eventType === 'channel_up' || evt.eventType === 'channel_down'
+      ? evt.eventType
+      : undefined;
+  if (channel) {
+    return {
+      key: channel,
+      phase:
+        evt.eventKeyAction === 1 ? 'release' : alreadyDown ? 'repeat' : 'press',
+    };
+  }
+  const {key, released} = classifyRemoteKey(evt.eventType, evt.eventKeyAction);
+  const uiKey: UiKey = isPlayPauseKey(key)
+    ? 'playpause'
+    : UI_KEYS[key] ?? 'other';
+  return {
+    key: uiKey,
+    phase: released ? 'release' : alreadyDown ? 'repeat' : 'press',
+  };
+};

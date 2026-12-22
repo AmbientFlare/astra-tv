@@ -2,10 +2,12 @@ const mockSetTarget = jest.fn((_target: string) => 0);
 // What the tunnel says about subnet routes: 1 yes, 0 no, -1 not running.
 const mockHasRoute = jest.fn((_ip: string) => -1);
 const mockStorage = new Map<string, string>();
+const mockRequested: string[] = [];
 const mockSignOut = jest.fn((_dir: string) => {
   mockTunnel.state = 0;
   return 0;
 });
+const mockStart = jest.fn(() => 0);
 const mockTunnel = {state: 0};
 jest.mock('@astra/tailnet', () => ({
   hasRoute: (ip: string) => mockHasRoute(ip),
@@ -13,8 +15,9 @@ jest.mock('@astra/tailnet', () => ({
   setTarget: (target: string) => mockSetTarget(target),
   signOut: (dir: string) => mockSignOut(dir),
   start: () => {
-    mockTunnel.state = 2;
-    return 0;
+    const result = mockStart();
+    if (result === 0) mockTunnel.state = 2;
+    return result;
   },
   status: () => ({state: mockTunnel.state}),
   stop: () => {
@@ -24,7 +27,10 @@ jest.mock('@astra/tailnet', () => ({
 }));
 jest.mock('@amazon-devices/react-native-kepler', () => ({
   AsyncStorage: {
-    getItem: async (key: string) => mockStorage.get(key) ?? null,
+    getItem: async (key: string) => {
+      mockRequested.push(key);
+      return mockStorage.get(key) ?? null;
+    },
     setItem: async (key: string, value: string) => {
       mockStorage.set(key, value);
     },
@@ -42,6 +48,7 @@ import {
   routeRequestUrl,
   routeServerUrl,
   setTailnetEnabled,
+  startTailnetIfEnabled,
   tailnetTarget,
 } from '../src/services/tailnet';
 
@@ -200,4 +207,48 @@ describe('signing in', () => {
     mockHasRoute.mockReturnValue(-1);
     expect(tailnetTarget('http://192.168.77.4:8096')).toBeNull();
   });
+});
+
+it('reads the switch and the learned routes together at launch', async () => {
+  mockRequested.length = 0;
+  const started = startTailnetIfEnabled();
+  // All three are asked for before any has answered.
+  expect([...mockRequested].sort()).toEqual([
+    'astra.tailnet.enabled',
+    'astra.tailnet.joined',
+    'astra.tailnet.routedHosts',
+  ]);
+  await started;
+});
+
+it('coalesces shutdown retries and cancels them when disabled', async () => {
+  jest.useFakeTimers();
+  try {
+    await setTailnetEnabled(false);
+    mockStart.mockClear().mockReturnValueOnce(-3);
+    await setTailnetEnabled(true);
+    routeServerUrl(SERVER);
+    routeServerUrl(SERVER);
+    expect(mockStart).toHaveBeenCalledTimes(1);
+    jest.advanceTimersByTime(1000);
+    expect(mockStart).toHaveBeenCalledTimes(2);
+    expect(mockTunnel.state).toBe(2);
+    await setTailnetEnabled(false);
+    mockStart.mockReturnValueOnce(-3);
+    await setTailnetEnabled(true);
+    await setTailnetEnabled(false);
+    jest.advanceTimersByTime(5000);
+    expect(mockStart).toHaveBeenCalledTimes(3);
+    expect(mockTunnel.state).toBe(0);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it('ignores an older launch read after the viewer switches routing off', async () => {
+  await setTailnetEnabled(true);
+  const loading = startTailnetIfEnabled();
+  await setTailnetEnabled(false);
+  await loading;
+  expect(routeServerUrl(SERVER)).toBe(SERVER);
 });

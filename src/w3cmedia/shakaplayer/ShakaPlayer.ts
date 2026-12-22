@@ -32,10 +32,12 @@ import {
   UNPROBED_SOURCE_MAX_BANDWIDTH,
 } from '../hlsUnprobedVariant';
 import {
-  byteOffsetOfLine,
+  encodeByCopy,
+  playlistByteString,
   trimHlsMediaPlaylistForResume,
 } from '../hlsResumePlaylist';
 import {trace} from '../../services/logging/trace';
+import {localOnly, metric} from '../../services/telemetry/metrics';
 import {shakaFailure} from '../../services/playbackHealth';
 
 // install polyfills
@@ -360,6 +362,36 @@ export class ShakaPlayer implements PlayerInterface {
         name: 'PlaybackCancelledError',
       });
     }
+    // Configuration and network filter setup can throw before player.load.
+    // Keep the global MediaSource hook inside the same ownership boundary.
+    try {
+      this.configurePlayer(content);
+      await this.internalLoad(content);
+      await this.waitForAppendComplete();
+    } catch (error) {
+      const player = this.player;
+      this.player = null;
+      if (player && this.shakaErrorListener) {
+        player.removeEventListener?.('error', this.shakaErrorListener);
+        this.shakaErrorListener = null;
+      }
+      this.appendHooksCleanup?.();
+      if (player) {
+        try {
+          await player.destroy?.();
+        } catch (destroyError) {
+          console.warn(
+            '[Astra] Failed to destroy Shaka after load failure:',
+            destroyError,
+          );
+        }
+      }
+      throw error;
+    }
+    console.log('shakaplayer: load() OUT');
+  }
+
+  private configurePlayer(content: any): void {
     this.installAppendHooks();
 
     // Native HLS parsing setup
@@ -483,6 +515,17 @@ export class ShakaPlayer implements PlayerInterface {
     netEngine.registerRequestFilter(this.uplynkRequestFilter);
     netEngine.registerResponseFilter(this.uplynkResponseFilter);
 
+    if (localOnly) {
+      let observed = 0;
+      metric('hls.target', {positionSec: content.startTime ?? 0});
+      netEngine.registerResponseFilter((type, response) => {
+        if (type !== shaka.net.NetworkingEngine.RequestType.SEGMENT ||
+            observed >= 4 || typeof response?.uri !== 'string') return;
+        const match = response.uri.split('?')[0].match(/\/(\d+)\.(?:ts|m4s|mp4)$/i);
+        if (match) metric('hls.segment', {attempt: ++observed, result: Number(match[1])});
+      });
+    }
+
     const unprobedAttributes = this.setting_.hlsUnprobedAttributes;
     if (unprobedAttributes) {
       netEngine.registerResponseFilter((type, response) => {
@@ -495,7 +538,7 @@ export class ShakaPlayer implements PlayerInterface {
 
         try {
           const playlist = describeUnprobedVariants(
-            new TextDecoder('utf-8').decode(response.data),
+            new global.window.TextDecoder('utf-8').decode(response.data),
             unprobedAttributes,
             UNPROBED_SOURCE_MAX_BANDWIDTH,
           );
@@ -522,10 +565,13 @@ export class ShakaPlayer implements PlayerInterface {
       this.setting_.hlsResumePositionSeconds &&
       this.setting_.hlsResumePositionSeconds > 0
     ) {
+      const loadingPlayer = this.player;
       let resumePlaylistTrimmed = false;
       netEngine.registerResponseFilter((type, response) => {
         if (
           resumePlaylistTrimmed ||
+          this.player !== loadingPlayer ||
+          this.loadSettled ||
           type !== shaka.net.NetworkingEngine.RequestType.MANIFEST ||
           !response?.data
         ) {
@@ -534,7 +580,13 @@ export class ShakaPlayer implements PlayerInterface {
 
         try {
           const decodeStart = Date.now();
-          const body = new TextDecoder('utf-8').decode(response.data);
+          const sourceBytes = new Uint8Array(response.data);
+          let body: string;
+          try {
+            body = new global.window.TextDecoder('utf-8').decode(response.data);
+          } catch {
+            body = playlistByteString(sourceBytes);
+          }
           const decodeMs = Date.now() - decodeStart;
           trace(
             'manifest.decode',
@@ -563,49 +615,26 @@ export class ShakaPlayer implements PlayerInterface {
           // device for a 1.33 M-character playlist (and 5,008 ms before that,
           // when it also allocated two 1.3 M-element JS arrays). Copying the
           // untouched suffix with Uint8Array.set is a native memcpy instead.
-          const sourceBytes = new Uint8Array(response.data);
-          const cutOffset = trimmed.suffixCopyable
-            ? byteOffsetOfLine(sourceBytes, trimmed.firstKeptLineIndex)
-            : -1;
-
-          let encodeMode: string;
-          if (cutOffset >= 0) {
-            const headerText = trimmed.header;
-            const headerBytes = new Uint8Array(headerText.length);
-            for (let index = 0; index < headerText.length; index += 1) {
-              headerBytes[index] = headerText.charCodeAt(index);
-            }
-            const suffix = sourceBytes.subarray(cutOffset);
-            const out = new Uint8Array(headerBytes.length + suffix.length);
-            out.set(headerBytes, 0);
-            out.set(suffix, headerBytes.length);
-            response.data = out.buffer;
-            encodeMode = 'copy';
-          } else {
-            // CRLF sources are normalised by the trim, so their bytes no
-            // longer match the original and the suffix cannot be copied.
-            const playlistText = trimmed.playlist;
-            const playlistBytes = new Uint8Array(playlistText.length);
-            for (let index = 0; index < playlistText.length; index += 1) {
-              playlistBytes[index] = playlistText.charCodeAt(index);
-            }
-            response.data = playlistBytes.buffer;
-            encodeMode = 'rebuild';
-          }
-          trace(
-            'manifest.encode',
-            `mode=${encodeMode} chars=${trimmed.playlist.length} ms=${
-              Date.now() - encodeStart
-            }`,
-          );
+          const encoded = encodeByCopy(sourceBytes, trimmed);
+          if (!encoded) return;
+          // The bundled Shaka player reads its start time after manifest
+          // filtering. A trimmed playlist is relative to its first segment.
+          loadingPlayer.updateStartTime(0);
+          response.data = encoded.buffer;
           resumePlaylistTrimmed = true;
-          console.info('[Astra] Trimmed Jellyfin HLS resume playlist:', {
-            skippedDurationSeconds: trimmed.skippedDurationSeconds,
-            skippedSegments: trimmed.skippedSegments,
-          });
           this.setting_.onTimelineReady?.({
             requestedSeconds: this.setting_.hlsResumePositionSeconds!,
             skippedSeconds: trimmed.skippedDurationSeconds,
+          });
+          trace(
+            'manifest.encode',
+            `mode=copy chars=${trimmed.playlist.length} ms=${
+              Date.now() - encodeStart
+            }`,
+          );
+          console.info('[Astra] Trimmed Jellyfin HLS resume playlist:', {
+            skippedDurationSeconds: trimmed.skippedDurationSeconds,
+            skippedSegments: trimmed.skippedSegments,
           });
         } catch (error) {
           console.warn('[Astra] Unable to trim HLS resume playlist:', error);
@@ -614,7 +643,7 @@ export class ShakaPlayer implements PlayerInterface {
     }
 
     // This filter is needed for Axinom streams.
-    if (content.hasOwnProperty('drm_license_header')) {
+    if (Object.prototype.hasOwnProperty.call(content, 'drm_license_header')) {
       let header_map: Map<string, string> = new Map();
 
       content.drm_license_header.map((values) => {
@@ -633,7 +662,7 @@ export class ShakaPlayer implements PlayerInterface {
       netEngine.registerRequestFilter(filter);
     }
 
-    if (content.hasOwnProperty('manifest_header')) {
+    if (Object.prototype.hasOwnProperty.call(content, 'manifest_header')) {
       let header_map: Map<string, string> = new Map();
 
       content.manifest_header.map((values) => {
@@ -789,32 +818,8 @@ export class ShakaPlayer implements PlayerInterface {
         },
       });
     }
-
-    try {
-      await this.internalLoad(content);
-    } catch (error) {
-      const player = this.player;
-      this.player = null;
-      if (player && this.shakaErrorListener) {
-        player.removeEventListener?.('error', this.shakaErrorListener);
-        this.shakaErrorListener = null;
-      }
-      this.appendHooksCleanup?.();
-      if (player) {
-        try {
-          await player.destroy?.();
-        } catch (destroyError) {
-          console.warn(
-            '[Astra] Failed to destroy Shaka after load failure:',
-            destroyError,
-          );
-        }
-      }
-      throw error;
-    }
-    await this.waitForAppendComplete();
-    console.log('shakaplayer: load() OUT');
   }
+
   private async internalLoad(content: any) {
     const loadStart = Date.now();
     trace('shaka.load.start', `startTime=${content.startTime ?? 0}`);

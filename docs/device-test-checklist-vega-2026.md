@@ -81,6 +81,14 @@ Compare the same title with the switch off (MPEG-TS) and on.
 
 ## 5. Reliability (P1)
 
+- [ ] Cold-launch Astra and open Genres. Capture the grid once, then after
+      each press of Right, Right, Left, Left. Compare stationary tiles,
+      including tiles away from focus. The artwork must reach the rounded
+      edges throughout. Check the white ring and shadow on the focused tile.
+      Repeat in a poster grid, then scroll down three rows and return.
+      Previously, a solid strip replaced the last 40 pixels on the right
+      or 32 pixels at the bottom at 1080p. A warm revisit could hide it.
+
 - [x] Home button during playback: Jellyfin's dashboard shows the session stop
       within 5 seconds, and the resume point is right on reopening (stop seen
       about 4 s after another app opened; 3000 Miles to Graceland; AFTCR001, build 2026102818, 2026-10-28).

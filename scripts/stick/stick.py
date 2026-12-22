@@ -109,8 +109,10 @@ class Stats:
 
 
 class Stick:
-    def __init__(self, serial: Optional[str], out_dir: str):
+    def __init__(self, serial: Optional[str], out_dir: str,
+                 app_id: str = APP):
         self.serial = serial or self._only_device()
+        self.app_id = app_id
         self.out_dir = out_dir
         os.makedirs(out_dir, exist_ok=True)
         self._shots = 0
@@ -161,24 +163,45 @@ class Stick:
         """
         for line in self.cmd('vlcm list').splitlines():
             fields = line.split()
-            if len(fields) >= 5 and fields[0] == APP and fields[2].isdigit():
+            if len(fields) >= 5 and fields[0] == self.app_id and fields[2].isdigit():
                 return int(fields[2]), fields[4]
         return None, None
 
+    def wake_screensaver(self) -> None:
+        """A direct launch can briefly cover the saver before it returns."""
+        def visible() -> bool:
+            for line in self.cmd('vlcm list').splitlines():
+                fields = line.split()
+                if (len(fields) >= 5 and fields[0] == 'com.amazon.screensaver.main'
+                        and fields[4] == 'VISIBLE'):
+                    return True
+            return False
+
+        if not visible():
+            return
+        self.press('BACK')
+        for _ in range(5):
+            if not visible():
+                return
+            time.sleep(0.4)
+        raise StickError('Screensaver still visible after wake')
+
     def launch(self) -> None:
         """Starts Astra. The CLI restarts the app if it is already running."""
-        self.vega('launch-app', '-a', APP)
+        self.wake_screensaver()
+        self.vega('launch-app', '-a', self.app_id)
 
     def bring_forward(self) -> None:
         """Returns to a running Astra, as picking its tile on Home does."""
-        self.cmd('vlcm launch-app pkg://' + APP)
+        self.wake_screensaver()
+        self.cmd('vlcm launch-app pkg://' + self.app_id)
 
     def send_home(self) -> None:
         # KEY_HOME is accepted and does nothing; KEY_HOMEPAGE is the button.
         self.press('HOMEPAGE')
 
     def terminate(self) -> None:
-        self.vega('terminate-app', '-a', APP)
+        self.vega('terminate-app', '-a', self.app_id)
 
     def install(self, package_path: str) -> None:
         output = self.vega('install-app', '-p', package_path, timeout=300)
@@ -262,8 +285,9 @@ class Stick:
     def screen_text(self, name: str) -> str:
         """Everything readable on screen, as one line of single-spaced words.
 
-        The whole screen is read once, then its centre again on its own: a
-        prompt drawn over dimmed video is often missed in the full-screen pass.
+        The whole screen is read once, then its centre and the Home hero's
+        button again on their own: a prompt drawn over dimmed video, or the
+        hero button over a busy backdrop, is often missed in the full pass.
         """
         image = self.shot(name)
         width, height = image.size
@@ -277,7 +301,26 @@ class Stick:
                 centre.resize((centre.width // 2, centre.height // 2))
             )
         )
-        return ' '.join((_ocr(full, psm=11) + ' ' + _ocr(centre, psm=6)).split())
+        # The Home hero's button: dark text on a white pill over a busy
+        # backdrop, which the full-screen pass misses on some backdrops.
+        hero = ImageOps.grayscale(image.crop(
+            (int(0.08 * width), int(0.5 * height),
+             int(0.45 * width), int(0.66 * height))
+        ))
+        return ' '.join(
+            (_ocr(full, psm=11) + ' ' + _ocr(centre, psm=6) + ' '
+             + _ocr(hero, psm=6)).split()
+        )
+
+    def screen_text_left(self, name: str) -> str:
+        """OCR the left third, where the expanded Home rail is drawn."""
+        image = self.shot(name)
+        width, height = image.size
+        left = image.crop((0, 0, int(width * 0.34), height))
+        left = left.resize((int(1920 * 0.34), 1080))
+        return ' '.join(
+            _ocr(ImageOps.invert(ImageOps.grayscale(left)), psm=11).split()
+        )
 
     def stats(self, name: str) -> Stats:
         image = self.shot(name)

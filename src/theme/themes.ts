@@ -1,10 +1,12 @@
 import {getItem, setItem} from '../services/storageAdapter';
+import {appliedAccent, applyAccent} from './accent';
 import {applyPalette, PaletteOverrides} from './colors';
 
 /**
  * The looks a viewer can pick in Settings.
  *
- * A theme is the default palette with some of its values replaced. Styles
+ * A theme is the default palette with some of its background values
+ * replaced; the accent and focus colours come from `applyAccent`. Styles
  * are built as each screen's module loads, so the chosen theme is applied
  * once, before the app is loaded, and a change takes effect at the next
  * start.
@@ -17,7 +19,7 @@ const STORAGE_KEY = 'astra.theme.v1';
 
 const themes: Record<ThemeId, PaletteOverrides> = {
   midnight: {},
-  // True black for OLED sets, with the same cyan accent.
+  // True black for OLED sets.
   black: {
     surface: {
       screen: '#000000',
@@ -36,15 +38,13 @@ const themes: Record<ThemeId, PaletteOverrides> = {
       panel: 'rgba(0,0,0,0.94)',
     },
   },
-  // Warm greys with an amber accent.
+  // Warm greys. The accent is the viewer's own choice, as in every theme.
   ember: {
     text: {
       body: '#efe7df',
       secondary: '#cbbfb4',
       muted: '#9c8f84',
       faint: '#7f7268',
-      accent: '#f5a623',
-      accentSoft: '#f7c873',
     },
     surface: {
       screen: '#14100d',
@@ -55,9 +55,8 @@ const themes: Record<ThemeId, PaletteOverrides> = {
       selected: '#4a3826',
       focus: '#6b4a1e',
     },
-    fill: {accent: '#f5a623', trackSolid: '#352d27'},
+    fill: {trackSolid: '#352d27'},
     border: {
-      focus: '#f5a623',
       subtle: '#43362c',
       control: '#a8998c',
       screen: '#14100d',
@@ -76,12 +75,17 @@ const isThemeId = (value: unknown): value is ThemeId =>
   THEME_IDS.includes(value as ThemeId);
 
 /** The theme this run of the app was drawn with. */
+export const themeSwatch = (id: ThemeId) =>
+  themes[id].surface?.screen ?? '#0c1116';
+
 let applied: ThemeId = DEFAULT_THEME;
 export const appliedTheme = () => applied;
 
 export const applyTheme = (id: ThemeId) => {
   applied = id;
   applyPalette(themes[id]);
+  // applyPalette resets every group, so the accent goes back on top.
+  applyAccent(appliedAccent());
 };
 
 /** The theme saved for the next start; the default when none is. */
@@ -94,8 +98,10 @@ export const storeTheme = (id: ThemeId): Promise<void> =>
   setItem(STORAGE_KEY, id);
 
 /** Applies the saved theme. Call before any screen module is loaded. */
-export const loadTheme = async (): Promise<ThemeId> => {
+export const loadTheme = async (
+  stillLoading: () => boolean = () => true,
+): Promise<ThemeId> => {
   const id = await getStoredTheme();
-  applyTheme(id);
+  if (stillLoading()) applyTheme(id);
   return id;
 };

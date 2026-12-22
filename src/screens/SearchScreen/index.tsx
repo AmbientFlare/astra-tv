@@ -1,161 +1,257 @@
-import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {FlatList, StyleSheet, Text, View} from 'react-native';
-import {TextInput, TVFocusGuideView} from '@amazon-devices/react-native-kepler';
-import {Keyboard} from 'react-native';
+import React, {
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import {Keyboard, StyleSheet, Text, View} from 'react-native';
+import {
+  TVFocusGuideView,
+  type TextInput as TVTextInputType,
+} from '@amazon-devices/react-native-kepler';
 import {FocusableItem} from '../../components/FocusableItem';
-import {MediaCard} from '../../components/MediaCard';
+import {ShellContext} from '../../navigation/AppShell';
+import {PosterMenuLayer} from '../../components/posterActions/PosterMenuLayer';
+import {
+  PlayOptions,
+  usePosterMenu,
+} from '../../components/posterActions/usePosterMenu';
 import {TVTextInput} from '../../components/TVTextInput';
-import {JellyfinMediaItem, searchItems} from '../../services/jellyfin';
+import {
+  JellyfinLibrary,
+  JellyfinMediaItem,
+  JellyfinPerson,
+} from '../../services/jellyfin';
+import type {LiveTvChannel} from '../../services/jellyfin/liveTv';
 import {ServerProfile} from '../../services/storage';
 import {t} from '../../i18n';
 import {colors} from '../../theme';
+import type {CardFocusTarget} from '../HomeScreen/HomeCard';
+import {menuShape, menuSize} from './ResultCards';
+import {SearchIdlePane} from './SearchIdlePane';
+import {SearchResultsPane} from './SearchResultsPane';
+import {useIdleContent} from './useIdleContent';
+import {useSearchState} from './useSearchState';
 
 interface SearchScreenProps {
+  /** Not used: the system Back key leaves the page. */
   onBack?: () => void;
+  onPlay?: (item: JellyfinMediaItem, options?: PlayOptions) => void;
   onSelectItem?: (item: JellyfinMediaItem) => void;
+  onSelectPerson?: (personId: string, personName?: string) => void;
+  onSelectChannel?: (channel: LiveTvChannel, channels: LiveTvChannel[]) => void;
+  hasLiveTv?: boolean;
   serverProfile: ServerProfile;
+  libraries?: JellyfinLibrary[];
+  hiddenLibraryIds?: readonly string[];
 }
 
-export const SearchScreen = ({
-  onBack,
-  onSelectItem,
-  serverProfile,
-}: SearchScreenProps) => {
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState<JellyfinMediaItem[]>([]);
-  const [isLoading, setLoading] = useState(false);
-  const [errorText, setErrorText] = useState<string | null>(null);
-  const searchInputRef = useRef<TextInput>(null);
+const NO_LIBRARIES: JellyfinLibrary[] = [];
+const NO_HIDDEN: readonly string[] = [];
+const MENU_KEY = 'search';
 
-  const dismissSearchInput = useCallback(() => {
+export const SearchScreen = ({
+  onPlay,
+  onSelectItem,
+  onSelectPerson,
+  onSelectChannel,
+  hasLiveTv = false,
+  serverProfile,
+  libraries = NO_LIBRARIES,
+  hiddenLibraryIds = NO_HIDDEN,
+}: SearchScreenProps) => {
+  const {query, setQuery, results, loading, errorText, retry} = useSearchState(
+    serverProfile,
+    libraries,
+    hiddenLibraryIds,
+    hasLiveTv,
+  );
+  const {recent, latest, remember, clearRecent} = useIdleContent(
+    serverProfile,
+    libraries,
+    hiddenLibraryIds,
+  );
+  const searchInputRef = useRef<TVTextInputType>(null);
+  const cards = useRef(new Map<string, CardFocusTarget>());
+  // The box opens the system keyboard; focus comes back to it after.
+  const boxRef = useRef<CardFocusTarget | null>(null);
+  const [typing, setTyping] = useState(false);
+  const openKeyboard = useCallback((node: TVTextInputType | null) => {
+    searchInputRef.current = node;
+    node?.focus?.();
+  }, []);
+  const closeKeyboard = useCallback(() => {
+    setTyping(false);
+    boxRef.current?.requestTVFocus?.();
+  }, []);
+  // Right from the menu lands on the box, not on whatever row sits level
+  // with the menu item.
+  const {registerContentReturn} = useContext(ShellContext);
+  useEffect(
+    () => registerContentReturn(() => boxRef.current?.requestTVFocus?.()),
+    [registerContentReturn],
+  );
+  // Back on the system keyboard hides it but leaves the field focused.
+  useEffect(() => {
+    if (!typing) {
+      return;
+    }
+    const sub = Keyboard.addListener('keyboardDidHide', closeKeyboard);
+    return () => sub.remove();
+  }, [closeKeyboard, typing]);
+  const term = query.trim();
+  const searching = term.length >= 2;
+
+  const dismissInput = useCallback(() => {
     searchInputRef.current?.blur?.();
     Keyboard.dismiss();
   }, []);
+  const posterMenu = usePosterMenu({
+    serverProfile,
+    play: (item, options) => onPlay?.(item, options),
+    openItem: (item) => onSelectItem?.(item),
+    focusCard: (_key, itemId) => cards.current.get(itemId)?.requestTVFocus?.(),
+  });
+  const shown = posterMenu.patchItems(latest);
 
-  useEffect(() => dismissSearchInput, [dismissSearchInput]);
-
-  const handleBack = useCallback(() => {
-    dismissSearchInput();
-    onBack?.();
-  }, [dismissSearchInput, onBack]);
-
-  const handleSelectItem = useCallback(
+  const submit = useCallback(() => {
+    remember(term);
+    closeKeyboard();
+  }, [closeKeyboard, remember, term]);
+  const pickRecent = useCallback(
+    (picked: string) => {
+      setQuery(picked);
+      remember(picked);
+    },
+    [remember, setQuery],
+  );
+  const selectItem = useCallback(
     (item: JellyfinMediaItem) => {
-      dismissSearchInput();
+      dismissInput();
+      remember(term);
       onSelectItem?.(item);
     },
-    [dismissSearchInput, onSelectItem],
+    [dismissInput, onSelectItem, remember, term],
   );
-
-  const runSearch = useCallback(
-    async (searchTerm: string, mounted = true) => {
-      setLoading(true);
-      setErrorText(null);
-
-      try {
-        const items = await searchItems(
-          serverProfile.serverUrl,
-          serverProfile.accessToken,
-          serverProfile.userId,
-          searchTerm,
-        );
-
-        if (mounted) {
-          setResults(items);
-        }
-      } catch (error) {
-        if (mounted) {
-          setErrorText(
-            error instanceof Error ? error.message : t('search.failed'),
-          );
-        }
-      } finally {
-        if (mounted) {
-          setLoading(false);
-        }
-      }
+  const selectPerson = useCallback(
+    (person: JellyfinPerson) => {
+      dismissInput();
+      remember(term);
+      onSelectPerson?.(person.id, person.name);
     },
-    [serverProfile],
+    [dismissInput, onSelectPerson, remember, term],
+  );
+  const selectChannel = useCallback(
+    (channel: LiveTvChannel, channels: LiveTvChannel[]) => {
+      dismissInput();
+      remember(term);
+      onSelectChannel?.(channel, channels);
+    },
+    [dismissInput, onSelectChannel, remember, term],
+  );
+  const openMenu = useCallback(
+    (item: JellyfinMediaItem, target: CardFocusTarget | null) =>
+      posterMenu.openMenu(MENU_KEY, item, target),
+    [posterMenu],
   );
 
-  useEffect(() => {
-    let mounted = true;
-    const trimmedQuery = query.trim();
-
-    if (trimmedQuery.length < 2) {
-      setResults([]);
-      setErrorText(null);
-      return () => {
-        mounted = false;
-      };
-    }
-
-    const timeout = setTimeout(() => runSearch(trimmedQuery, mounted), 350);
-
-    return () => {
-      mounted = false;
-      clearTimeout(timeout);
-    };
-  }, [query, runSearch]);
-
+  const menuItem = posterMenu.layer.menu?.item;
   return (
     <View style={styles.screen} testID="search-screen">
-      <Text style={styles.title}>{t('search.title')}</Text>
-      <FocusableItem
-        onPress={handleBack}
-        style={styles.backButton}
-        testID="search-back-button">
-        <Text style={styles.backText}>{t('common.back')}</Text>
-      </FocusableItem>
-      <TVTextInput
-        autoCorrect={false}
-        auxOptions={`title:${t('search.keyboardTitle')}`}
-        hasTVPreferredFocus={true}
-        inputStyle={styles.inputText}
-        inputMode="search"
-        keyboardType="default"
-        onChangeText={setQuery}
-        placeholder={t('search.placeholder')}
-        placeholderTextColor={colors.text.faint}
-        ref={searchInputRef}
-        style={styles.input}
-        testID="search-input"
-        value={query}
-      />
-      {isLoading ? (
-        <Text style={styles.status}>{t('search.searching')}</Text>
-      ) : null}
-      {errorText ? <Text style={styles.error}>{errorText}</Text> : null}
-      {errorText ? (
+      {/* Nothing sits right of the box; without the trap the device drops
+          Right into the row below. */}
+      <TVFocusGuideView
+        style={styles.boxGuide}
+        testID="search-box-guide"
+        trapFocusRight
+        trapFocusUp>
         <FocusableItem
-          onPress={() => runSearch(query.trim())}
-          style={styles.retryButton}
-          testID="search-retry-button">
-          <Text style={styles.backText}>{t('common.retry')}</Text>
-        </FocusableItem>
-      ) : null}
-      {!isLoading && query.trim().length >= 2 && results.length === 0 ? (
-        <Text style={styles.status}>{t('search.noResults')}</Text>
-      ) : null}
-      <TVFocusGuideView style={styles.gridGuide}>
-        <FlatList
-          columnWrapperStyle={styles.gridRow}
-          contentContainerStyle={styles.grid}
-          data={results}
-          keyExtractor={(item) => item.id}
-          numColumns={4}
-          renderItem={({item}) => (
-            <MediaCard
-              imageUrl={item.imageUrl}
-              onPress={() => handleSelectItem(item)}
-              subtitle={
-                item.productionYear ? String(item.productionYear) : item.type
-              }
-              title={item.name}
-            />
+          focusRef={boxRef}
+          focusedStyle={styles.boxFocused}
+          onPress={() => setTyping(true)}
+          style={styles.box}
+          testID="search-box">
+          {query ? (
+            <Text numberOfLines={1} style={styles.term} testID="search-term">
+              {query}
+            </Text>
+          ) : (
+            <Text numberOfLines={1} style={styles.placeholder}>
+              {t('search.placeholder')}
+            </Text>
           )}
-        />
+          {/* The system keyboard's field: pressing the box mounts it and it
+            opens the keyboard; what it types lands in the term. It is gone
+            otherwise, so Up from the results can't land on it and pop the
+            keyboard open (the device ignores focusable on a text input). */}
+          {typing ? (
+            <TVTextInput
+              autoCorrect={false}
+              auxOptions={`title:${t('search.keyboardTitle')}`}
+              inputMode="search"
+              keyboardType="default"
+              onBlur={closeKeyboard}
+              onChangeText={setQuery}
+              onSubmitEditing={submit}
+              placeholder={t('search.placeholder')}
+              ref={openKeyboard}
+              style={styles.hiddenInput}
+              testID="search-input"
+              value={query}
+            />
+          ) : null}
+        </FocusableItem>
       </TVFocusGuideView>
+      <View style={styles.right}>
+        {searching ? (
+          <SearchResultsPane
+            cards={cards}
+            errorText={errorText}
+            hasLiveTv={hasLiveTv}
+            loading={loading}
+            onMenuItem={openMenu}
+            onRetry={retry}
+            onSelectChannel={selectChannel}
+            onSelectItem={selectItem}
+            onSelectPerson={selectPerson}
+            results={{
+              ...results,
+              rows: results.rows.map((row) =>
+                row.category === 'movies' ||
+                row.category === 'shows' ||
+                row.category === 'episodes' ||
+                row.category === 'other'
+                  ? {
+                      ...row,
+                      items: posterMenu.patchItems(
+                        row.items as JellyfinMediaItem[],
+                      ),
+                    }
+                  : row,
+              ),
+            }}
+            term={term}
+          />
+        ) : (
+          <SearchIdlePane
+            cards={cards}
+            latest={shown}
+            onClearRecent={clearRecent}
+            onMenuItem={openMenu}
+            onPickRecent={pickRecent}
+            onSelectItem={selectItem}
+            recent={recent}
+          />
+        )}
+      </View>
+      <PosterMenuLayer
+        accent={colors.fill.accent}
+        {...posterMenu.layer}
+        {...(menuItem
+          ? {shape: menuShape(menuItem), size: menuSize(menuItem)}
+          : {})}
+      />
     </View>
   );
 };
@@ -164,70 +260,26 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.surface.screen,
-    paddingHorizontal: 42,
-    paddingTop: 30,
+    gap: 12,
+    paddingHorizontal: 28,
+    paddingTop: 20,
   },
-  title: {
-    color: colors.text.primary,
-    fontSize: 29,
-    fontWeight: '800',
-  },
-  input: {
-    width: 350,
-    height: 31,
-    borderRadius: 4,
+  right: {flex: 1},
+  boxGuide: {alignSelf: 'flex-start'},
+  box: {
+    alignItems: 'center',
     backgroundColor: colors.surface.card,
-    borderColor: colors.border.focus,
+    borderColor: colors.border.subtle,
+    borderRadius: 18,
     borderWidth: 1,
-    marginTop: 12,
-    paddingHorizontal: 9,
+    flexDirection: 'row',
+    gap: 8,
+    height: 36,
+    paddingHorizontal: 14,
+    width: 340,
   },
-  inputText: {
-    color: colors.text.primary,
-    fontSize: 13,
-  },
-  backButton: {
-    width: 60,
-    height: 25,
-    borderRadius: 4,
-    backgroundColor: colors.surface.control,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 9,
-  },
-  backText: {
-    color: colors.text.primary,
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  status: {
-    color: colors.text.secondary,
-    fontSize: 13,
-    marginTop: 11,
-  },
-  error: {
-    color: colors.text.error,
-    fontSize: 12,
-    marginTop: 9,
-  },
-  retryButton: {
-    width: 60,
-    height: 25,
-    borderRadius: 4,
-    backgroundColor: colors.surface.control,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 8,
-  },
-  gridGuide: {
-    flex: 1,
-    marginTop: 16,
-  },
-  grid: {
-    gap: 13,
-    paddingBottom: 40,
-  },
-  gridRow: {
-    gap: 13,
-  },
+  boxFocused: {borderColor: colors.text.primary, borderWidth: 2},
+  term: {color: colors.text.primary, flex: 1, fontSize: 13, fontWeight: '600'},
+  placeholder: {color: colors.text.faint, flex: 1, fontSize: 13},
+  hiddenInput: {height: 1, opacity: 0, position: 'absolute', width: 1},
 });

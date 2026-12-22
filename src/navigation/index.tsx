@@ -10,6 +10,7 @@ import {FocusableItem} from '../components/FocusableItem';
 import {ProfileSwitcher} from '../components/ProfileSwitcher';
 import {CURRENT_NOTICE_ID, WhatsNewNotice} from '../components/WhatsNewNotice';
 import {CapabilityNotice} from '../components/CapabilityNotice';
+import {ReviewCard} from '../components/ReviewCard';
 import {SupportCard} from '../components/SupportCard';
 import {trimMemory} from '../services/memoryTrim';
 import {trace} from '../services/logging/trace';
@@ -21,13 +22,25 @@ import {
 } from '../services/telemetry/playbackStats';
 import {readAppState, writeAppState} from '../services/storage';
 import {nextAutoAdvanceCount} from '../services/episodePlayback';
-import {HomeScreen} from '../screens/HomeScreen';
-import {ItemDetailScreen} from '../screens/ItemDetailScreen';
-import {EpisodeDetailScreen} from '../screens/EpisodeDetailScreen';
+import {HomeReadyParts, HomeScreen} from '../screens/HomeScreen';
+import {MovieScreen} from '../screens/MovieScreen';
+import {SeriesScreen} from '../screens/SeriesScreen';
 import {LibraryScreen} from '../screens/LibraryScreen';
-import {SetupScreen} from '../screens/SetupScreen';
-import {LanguagePickerScreen} from '../screens/LanguagePickerScreen';
-import {ServerCapabilitiesScreen} from '../screens/ServerCapabilitiesScreen';
+import {GenresScreen} from '../screens/GenresScreen';
+import {genreLibraryEntry} from '../screens/GenresScreen/genreData';
+import {
+  isLibraryScope,
+  sessionKey,
+  type LibraryFilters,
+  type LibraryInitialSort,
+  type LibraryScope,
+} from '../screens/LibraryScreen/libraryQuery';
+import {detailPlayOrder, nextPlayerPlayOrder} from './playOrderRoutes';
+import type {PlayOrder} from '../screens/LibraryScreen/playOrder';
+import type {ShuffleSource} from '../screens/LibraryScreen/shuffleSource';
+import {favoritesScope, SeeAllTarget} from '../screens/HomeScreen/rowStrip';
+import {OnboardingScreen} from '../screens/Onboarding';
+import type {OnboardingFlow} from '../screens/Onboarding/flow';
 import {PlayerScreen} from '../screens/PlayerScreen';
 import {PersonDetailScreen} from '../screens/PersonDetailScreen';
 import {SearchScreen} from '../screens/SearchScreen';
@@ -40,7 +53,7 @@ import {
   MusicCollectionKind,
   MusicCollectionScreen,
 } from '../screens/MusicCollectionScreen';
-import {detailRouteForItem} from './itemRoute';
+import {detailRouteForItem, seriesTargetForItem} from './itemRoute';
 import {audioPlayback} from '../services/audioPlayer';
 import {serverSocket} from '../services/serverSocket';
 import {syncPlay} from '../services/syncPlay';
@@ -53,16 +66,20 @@ import {
   JellyfinLibrary,
   JellyfinMediaItem,
 } from '../services/jellyfin';
+import {homeRowHiddenFor} from '../services/storage/homeLibraries';
 import {
+  answerReviewCard,
   defaultUserPreferences,
-  getLastUsedServerProfile,
   getUserPreferences,
+  lastUsedServerProfile,
   readServerProfiles,
   ServerProfile,
+  shouldShowReviewCard,
   shouldShowSupportCard,
   upsertServerProfile,
   writePlaybackPreferences,
 } from '../services/storage';
+import {decideLaunchFlow} from '../services/onboarding';
 import {
   acknowledgeCapabilityNotice,
   applyServerCapabilities,
@@ -71,10 +88,35 @@ import {
 } from '../services/serverCapabilities';
 import {defaultServerCapabilities} from '../services/serverCapabilities/defaults';
 import type {ServerCapabilities} from '../services/serverCapabilities/types';
-import {readStoredLocale, setActiveLocale, t, useChangeLanguage} from '../i18n';
+import {
+  getLocale,
+  Locale,
+  setActiveLocale,
+  storeLocale,
+  systemLocale,
+  t,
+} from '../i18n';
+import {takeLaunchReads} from '../services/startup/launchReads';
+import {afterLaunch} from '../services/startup/afterLaunch';
 import {ConnectionNotice} from '../components/ConnectionNotice';
 import {useConnectionLoss} from '../services/network/connection';
-import {colors} from '../theme';
+import {accentHex, colors} from '../theme';
+import {resolveStartupScreen} from '../services/storage/appearance';
+import {AppShell} from './AppShell';
+import {buildRailItems, hasVisibleMusic} from './railItems';
+import {railIdForRoute, routeForRailItem} from './shellFocus';
+import {useShellServerData} from './useShellData';
+import {useSplashHold} from './useSplashHold';
+import {BOOTSTRAP_CAP_MS} from './splashGate';
+import {LaunchSplash} from './LaunchSplash';
+import {
+  byLastUsed,
+  launchLanding,
+  questionsAtHome,
+  SetupFlow,
+  setupFlowFor,
+  useNoServerFallback,
+} from './useLaunchFlow';
 
 const EXIT_BACK_PRESS_COUNT = 3;
 const EXIT_BACK_PRESS_WINDOW_MS = 2200;
@@ -85,18 +127,52 @@ type LaunchRoute = 'loading' | 'setup';
 
 type RouteEntry =
   | {route: 'home'}
-  | {route: 'library'; library: JellyfinLibrary}
-  | {route: 'detail'; item: JellyfinMediaItem}
-  | {route: 'episodeDetail'; item: JellyfinMediaItem}
+  | {
+      route: 'library';
+      /** One library, or every visible one at once. */
+      library: JellyfinLibrary | LibraryScope;
+      initialSort?: LibraryInitialSort;
+      initialFilters?: Partial<LibraryFilters>;
+    }
+  | {route: 'genres'}
+  | {
+      route: 'detail';
+      item: JellyfinMediaItem;
+      /** The page this item was picked on; Play carries it to the player. */
+      playOrder?: PlayOrder;
+    }
+  | {
+      route: 'series';
+      seriesId: string;
+      /** Opens this season; without it, the first (or the focused episode's). */
+      initialSeasonId?: string;
+      /** Opens focused on this episode. */
+      focusEpisodeId?: string;
+    }
   | {
       route: 'player';
       item: JellyfinMediaItem;
       /** Unattended episode advances that led here; see PlayerScreen. */
       consecutiveAutoAdvances?: number;
+      /** When the viewer last chose to play; see PlayerScreen. */
+      unattendedSinceMs?: number;
       /** Set when a SyncPlay group opened it; a new one remounts the player. */
       syncPlayNonce?: number;
       /** The list a live channel was picked from, for channel up/down. */
       liveChannels?: LiveTvChannel[];
+      /** The version (media source) to open; absent plays the remembered one. */
+      mediaSourceId?: string;
+      /** The audio track and subtitle track (Off is -1) to open with. */
+      audioStreamIndex?: number;
+      subtitleStreamIndex?: number;
+      /** A shuffled play order; advancing follows it and passes it on. */
+      shuffleIds?: string[];
+      /** A fresh order starts when this one runs out (a library shuffle). */
+      shuffleRepeat?: boolean;
+      /** Where more of a library shuffle's order comes from. */
+      shuffleSource?: ShuffleSource;
+      /** The films after this one on the page it was picked from. */
+      playOrder?: PlayOrder;
     }
   | {route: 'liveTv'}
   | {route: 'music'; tab?: MusicTab}
@@ -110,8 +186,8 @@ type RouteEntry =
       title: string;
     }
   | {route: 'search'}
-  | {route: 'settings'}
-  | {route: 'addServer'}
+  | {route: 'settings'; page?: 'tailscale' | 'syncPlay'}
+  | {route: 'addServer'; savedProfiles: ServerProfile[]}
   | {route: 'personDetail'; personId: string; personName?: string};
 
 export const RootNavigator = () => {
@@ -154,8 +230,19 @@ export const RootNavigator = () => {
   }, [appStateManager]);
 
   const [route, setRoute] = useState<LaunchRoute>('loading');
-  const [askLanguage, setAskLanguage] = useState(false);
-  const changeLanguage = useChangeLanguage();
+  const [setupFlow, setSetupFlow] = useState<SetupFlow | null>(null);
+  // The personal questions have been answered (services/onboarding).
+  const [onboardingDone, setOnboardingDone] = useState(false);
+  // Onboarding's language page applies each choice at once. The navigator is
+  // not remounted (that would restart onboarding): text is read through t()
+  // at render, so the screens drawn after it are in the new language. Only
+  // the language confirmed with Select is stored; focus moves are live only.
+  const applyLocale = useCallback((next: Locale, store: boolean) => {
+    setActiveLocale(next);
+    if (store) {
+      storeLocale(next).catch(() => undefined);
+    }
+  }, []);
   const [exitPromptVisible, setExitPromptVisible] = useState(false);
   // The saved profile, with the server's real address.
   const [savedProfile, setServerProfile] = useState<ServerProfile | null>(null);
@@ -176,6 +263,11 @@ export const RootNavigator = () => {
     [savedProfile, routingVersion],
   );
   const [stack, setStack] = useState<RouteEntry[]>([{route: 'home'}]);
+  const [preferences, setPreferences] = useState(defaultUserPreferences);
+  const [startupLibrary, setStartupLibrary] = useState<string | null>(null);
+  const [screenKey, setScreenKey] = useState(0);
+  const homeBack = useRef<(() => boolean) | null>(null);
+  const shellBack = useRef<(() => boolean) | null>(null);
   const [libraryMenuVisible, setLibraryMenuVisible] = useState(false);
   const [profileSwitcherVisible, setProfileSwitcherVisible] = useState(false);
   const [noticeVisible, setNoticeVisible] = useState(false);
@@ -187,6 +279,8 @@ export const RootNavigator = () => {
   const [capabilities, setCapabilities] = useState<ServerCapabilities | null>(
     null,
   );
+  // Bumped to read them again after onboarding has written its answers.
+  const [capabilitiesVersion, setCapabilitiesVersion] = useState(0);
 
   useEffect(() => {
     let mounted = true;
@@ -206,6 +300,8 @@ export const RootNavigator = () => {
 
   // A previous run that was ended mid-film left its session open on the
   // server, which keeps that transcode until it hears the session stopped.
+  // Not urgent, so it waits until the launch has drawn rather than adding a
+  // read and a request to Home's.
   const leftoverServerUrl = serverProfile?.serverUrl;
   const leftoverAccessToken = serverProfile?.accessToken;
   const leftoverUserId = serverProfile?.userId;
@@ -213,19 +309,21 @@ export const RootNavigator = () => {
     if (!leftoverServerUrl || !leftoverAccessToken || !leftoverUserId) {
       return;
     }
-    closeLeftoverSession(
-      {serverUrl: leftoverServerUrl, userId: leftoverUserId},
-      (report) =>
-        reportPlaybackStopped(leftoverServerUrl, leftoverAccessToken, report),
-    )
-      .then((closed) => {
-        if (closed) {
-          trace('report.leftover', 'closed a session left open');
-        }
-      })
-      .catch(() => {
-        // Server unreachable: the note is kept and tried at the next launch.
-      });
+    afterLaunch(() => {
+      closeLeftoverSession(
+        {serverUrl: leftoverServerUrl, userId: leftoverUserId},
+        (report) =>
+          reportPlaybackStopped(leftoverServerUrl, leftoverAccessToken, report),
+      )
+        .then((closed) => {
+          if (closed) {
+            trace('report.leftover', 'closed a session left open');
+          }
+        })
+        .catch(() => {
+          // Server unreachable: the note is kept and tried at the next launch.
+        });
+    });
   }, [leftoverAccessToken, leftoverServerUrl, leftoverUserId]);
 
   const dismissNotice = useCallback(() => {
@@ -236,6 +334,54 @@ export const RootNavigator = () => {
   }, []);
   const exitBackPressState = useRef({count: 0, lastPressedAt: 0});
   const current = stack[stack.length - 1] ?? {route: 'home'};
+  // What Home still has to ask about the signed-in server. Asked only at the
+  // home route, so it can never interrupt a stack the user has navigated into.
+  const homeQuestions = serverProfile
+    ? questionsAtHome(onboardingDone, capabilities)
+    : null;
+  const onboardingShown =
+    route === 'setup' &&
+    (setupFlow !== null ||
+      current.route === 'addServer' ||
+      (homeQuestions !== null && current.route === 'home'));
+  // Set once the splash hold has run, below; Back reads it.
+  const splashUp = useRef(true);
+  const {libraries, librariesReady, liveTvReady, hasLiveTv} =
+    useShellServerData(serverProfile, screenKey);
+  const profileName = serverProfile?.username || serverProfile?.name || '';
+  const locale = getLocale();
+  const railItems = useMemo(
+    () =>
+      buildRailItems({
+        profileName,
+        libraries,
+        order: preferences.railLibraryOrder,
+        hidden: preferences.hiddenRailLibraryIds,
+        hasLiveTv,
+        musicVisible:
+          preferences.musicEnabled &&
+          hasVisibleMusic(libraries, preferences.hiddenRailLibraryIds),
+      }),
+    // The labels are translated when the item list is built.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [profileName, libraries, preferences, hasLiveTv, locale],
+  );
+  const activeRailId = railIdForRoute(current.route, {
+    libraryId:
+      current.route === 'library' && !isLibraryScope(current.library)
+        ? current.library.id
+        : undefined,
+    scope:
+      current.route === 'library' && isLibraryScope(current.library)
+        ? current.library.genre
+          ? 'genres'
+          : current.initialFilters?.favorites
+          ? 'favorites'
+          : undefined
+        : undefined,
+    tab: current.route === 'music' ? current.tab : undefined,
+    page: current.route === 'settings' ? current.page : undefined,
+  });
   // The player shows its own connection panel, so it can pause first.
   const inPlayer = current.route === 'player';
   // Where the viewer was, for the crash tail. Route names only, no items.
@@ -243,9 +389,9 @@ export const RootNavigator = () => {
     trace('nav', `${current.route} depth=${stack.length}`);
     noteScreen(current.route);
   }, [current.route, stack.length]);
-  const connection = useConnectionLoss(!inPlayer);
+  // Onboarding shows its own connection errors, and must keep its place.
+  const connection = useConnectionLoss(!inPlayer && !onboardingShown);
   const [stillOffline, setStillOffline] = useState(false);
-  const [screenKey, setScreenKey] = useState(0);
   const {retry: retryConnectionCheck} = connection;
   const retryConnection = useCallback(async () => {
     const online = await retryConnectionCheck();
@@ -264,13 +410,38 @@ export const RootNavigator = () => {
   // In a SyncPlay group, Play plays for the whole group: the server sends
   // the new item to every member, and this device opens it from there.
   const playItem = useCallback(
-    (item: JellyfinMediaItem) => {
+    (
+      item: JellyfinMediaItem,
+      options?: {
+        mediaSourceId?: string;
+        fromStart?: boolean;
+        audioStreamIndex?: number;
+        subtitleStreamIndex?: number;
+        shuffleIds?: string[];
+        shuffleRepeat?: boolean;
+        shuffleSource?: ShuffleSource;
+        playOrder?: PlayOrder;
+      },
+    ) => {
+      const ticks = options?.fromStart ? 0 : item.resumePositionTicks ?? 0;
       if (!syncPlay.isInGroup()) {
-        push({route: 'player', item});
+        push({
+          route: 'player',
+          item: options?.fromStart ? {...item, resumePositionTicks: 0} : item,
+          mediaSourceId: options?.mediaSourceId,
+          audioStreamIndex: options?.audioStreamIndex,
+          subtitleStreamIndex: options?.subtitleStreamIndex,
+          shuffleIds: options?.shuffleIds,
+          shuffleRepeat: options?.shuffleRepeat,
+          shuffleSource: options?.shuffleSource,
+          playOrder: options?.playOrder,
+        });
         return;
       }
+      // The version applies on this TV only, through the remembered pick.
+      // A shuffle order is not shared: the group plays the first pick only.
       syncPlay
-        .requestPlay(item.id, item.resumePositionTicks ?? 0)
+        .requestPlay(item.id, ticks)
         .catch((error) =>
           console.warn('[Astra] SyncPlay could not start the item:', error),
         );
@@ -278,13 +449,43 @@ export const RootNavigator = () => {
     [push],
   );
 
+  const playChannel = useCallback(
+    (channel: LiveTvChannel, liveChannels: LiveTvChannel[]) => {
+      push({route: 'player', item: liveChannelItem(channel), liveChannels});
+    },
+    [push],
+  );
+
+  const registerHomeBack = useCallback((handler: () => boolean) => {
+    homeBack.current = handler;
+    return () => {
+      if (homeBack.current === handler) {
+        homeBack.current = null;
+      }
+    };
+  }, []);
+
+  const registerShellBack = useCallback((handler: () => boolean) => {
+    shellBack.current = handler;
+    return () => {
+      if (shellBack.current === handler) {
+        shellBack.current = null;
+      }
+    };
+  }, []);
+
   // Every place a media card can be tapped routes through here, so an item's
   // own type picks the screen. Without this an episode surfaced outside a
   // series — Continue Watching, Next Up, a search result, a view that mixes
   // types — lands on the series screen and looks like the tap did nothing.
   const openItem = useCallback(
-    (item: JellyfinMediaItem) => {
+    (item: JellyfinMediaItem, playOrder?: PlayOrder) => {
       const target = detailRouteForItem(item);
+
+      if (target === 'musicAlbum') {
+        push({route: 'musicAlbum', albumId: item.id});
+        return;
+      }
 
       if (target === 'library') {
         push({
@@ -294,16 +495,63 @@ export const RootNavigator = () => {
         return;
       }
 
-      push({route: target, item});
+      if (target === 'series') {
+        const series = seriesTargetForItem(item);
+        if (series) {
+          push({route: 'series', ...series});
+          return;
+        }
+      }
+
+      push({route: 'detail', item, playOrder});
     },
     [push],
   );
 
+  // A Home row's See all opens the page the row was cut from.
+  const seeAll = useCallback(
+    (target: SeeAllTarget) => {
+      switch (target.kind) {
+        case 'library': {
+          const library = libraries.find(({id}) => id === target.libraryId);
+          if (library) {
+            push({route: 'library', library, initialSort: target.sort});
+          }
+          break;
+        }
+        case 'scope':
+          push({
+            route: 'library',
+            library: target.scope,
+            initialSort: target.sort,
+            initialFilters: target.filters,
+          });
+          break;
+        case 'item':
+          push({
+            route: 'library',
+            library: {id: target.itemId, name: target.title ?? ''},
+          });
+          break;
+        case 'music':
+          push({route: 'music', tab: target.tab});
+          break;
+        case 'liveTv':
+          push({route: 'liveTv'});
+          break;
+      }
+    },
+    [libraries, push],
+  );
+
   const pop = useCallback(
     () =>
-      setStack((entries) =>
-        entries.length > 1 ? entries.slice(0, -1) : entries,
-      ),
+      setStack((entries) => {
+        if (entries.length > 1) {
+          return entries.slice(0, -1);
+        }
+        return entries[0]?.route === 'home' ? entries : [{route: 'home'}];
+      }),
     [],
   );
 
@@ -320,10 +568,66 @@ export const RootNavigator = () => {
     [],
   );
 
+  const selectRailItem = useCallback(
+    (id: string) => {
+      if (!railItems.some((item) => item.id === id)) {
+        return;
+      }
+      const destination = routeForRailItem(id);
+      setLibraryMenuVisible(false);
+      switch (destination.name) {
+        case 'profileSwitcher':
+          setProfileSwitcherVisible(true);
+          break;
+        case 'library': {
+          const {params} = destination;
+          if (!('libraryId' in params)) {
+            resetStack({
+              route: 'library',
+              library: favoritesScope(),
+              initialSort: {by: 'name', descending: false},
+              initialFilters: {favorites: true},
+            });
+            break;
+          }
+          const library = libraries.find(
+            (entry) => entry.id === params.libraryId,
+          );
+          if (library) {
+            resetStack({route: 'library', library});
+          }
+          break;
+        }
+        case 'music':
+          resetStack({route: 'music', tab: destination.params.tab});
+          break;
+        case 'settings':
+          resetStack({route: 'settings', page: destination.params?.page});
+          break;
+        case 'none':
+          // Libraries opens its fold-out inside the menu.
+          break;
+        default:
+          resetStack({route: destination.name});
+      }
+    },
+    [libraries, railItems, resetStack],
+  );
+
   const exitPromptShownAt = useRef(0);
   const resetExitPresses = useCallback(() => {
     exitBackPressState.current = {count: 0, lastPressedAt: 0};
   }, []);
+
+  // The server page lists the saved sign-ins first, so a signed-out one is a
+  // pick away.
+  const openAddServer = useCallback(() => {
+    readServerProfiles()
+      .catch((): ServerProfile[] => [])
+      .then((profiles) =>
+        push({route: 'addServer', savedProfiles: byLastUsed(profiles)}),
+      );
+  }, [push]);
 
   const switchProfile = useCallback(
     async (profile: ServerProfile) => {
@@ -331,16 +635,17 @@ export const RootNavigator = () => {
 
       if (!profile.accessToken) {
         // Signed-out profile: token is gone, so route through sign-in.
-        push({route: 'addServer'});
+        openAddServer();
         return;
       }
 
       const nextProfile = {...profile, lastUsed: Date.now()};
       await upsertServerProfile(nextProfile);
+      setStartupLibrary(null);
       setServerProfile(nextProfile);
       resetStack();
     },
-    [push, resetStack],
+    [openAddServer, resetStack],
   );
 
   const requestExitConfirmation = useCallback(() => {
@@ -388,6 +693,16 @@ export const RootNavigator = () => {
       return true;
     }
 
+    if (onboardingShown) {
+      // The onboarding screen takes Back itself, and calls onExit from its
+      // first page. While the splash still covers it, Back is as at launch.
+      if (!splashUp.current) {
+        return false;
+      }
+      requestExitConfirmation();
+      return true;
+    }
+
     if (route === 'setup' && !serverProfile) {
       requestExitConfirmation();
       return true;
@@ -399,8 +714,17 @@ export const RootNavigator = () => {
       return true;
     }
 
+    if (shellBack.current?.()) {
+      resetExitPresses();
+      return true;
+    }
+
     if (current.route === 'home') {
-      requestExitConfirmation();
+      if (homeBack.current?.()) {
+        resetExitPresses();
+      } else {
+        requestExitConfirmation();
+      }
     } else {
       resetExitPresses();
       pop();
@@ -416,6 +740,7 @@ export const RootNavigator = () => {
     route,
     current.route,
     libraryMenuVisible,
+    onboardingShown,
     pop,
     serverProfile,
   ]);
@@ -448,7 +773,7 @@ export const RootNavigator = () => {
         if (!socketServerUrl || !socketAccessToken || !socketUserId) {
           return;
         }
-        void (async () => {
+        (async () => {
           try {
             const item = await getItemDetails(
               socketServerUrl,
@@ -475,10 +800,23 @@ export const RootNavigator = () => {
     [socketServerUrl, socketAccessToken, socketUserId],
   );
 
-  const serverId = serverProfile
-    ? serverCapabilityKey(serverProfile.serverUrl)
+  // Capability facts belong to the saved server address. `serverProfile` is
+  // routed through the shared loopback Tailscale tunnel and is not a stable
+  // identity when more than one tailnet server is configured.
+  const serverId = savedProfile
+    ? serverCapabilityKey(savedProfile.serverUrl)
     : '';
+  // Another server's answers never stand in for this one's while they load:
+  // Home would show before a server that is not set up asks its questions.
+  // Keyed on the saved address, so a Tailscale routing change (same server)
+  // keeps Home on screen.
+  const [capabilitiesFor, setCapabilitiesFor] = useState(serverId);
+  if (capabilitiesFor !== serverId) {
+    setCapabilitiesFor(serverId);
+    setCapabilities(null);
+  }
 
+  // Apply playback defaults only on a server change or after setup.
   useEffect(() => {
     let mounted = true;
     if (!serverId) {
@@ -503,9 +841,33 @@ export const RootNavigator = () => {
     return () => {
       mounted = false;
     };
-  }, [serverId]);
+  }, [serverId, capabilitiesVersion]);
 
   const atHome = current.route === 'home';
+  // Home is what shows: no questions are left to ask about this server.
+  const homeSettled = capabilities !== null && homeQuestions === null;
+  useEffect(() => {
+    if (!startupLibrary || !librariesReady || !homeSettled || !atHome) {
+      return;
+    }
+    const visibleLibraryIds = railItems
+      .filter(({id}) => id.startsWith('lib:'))
+      .map(({id}) => id.slice(4));
+    const target = resolveStartupScreen(startupLibrary, visibleLibraryIds);
+    const library = libraries.find(({id}) => id === target);
+    if (target !== 'home' && library) {
+      resetStack({route: 'library', library});
+    }
+    setStartupLibrary(null);
+  }, [
+    atHome,
+    homeSettled,
+    libraries,
+    librariesReady,
+    railItems,
+    resetStack,
+    startupLibrary,
+  ]);
 
   // Checked on every return to Home, because playback is what moves the count.
   const [supportCardVisible, setSupportCardVisible] = useState(false);
@@ -533,8 +895,49 @@ export const RootNavigator = () => {
     });
   }, []);
 
+  // The rating card waits for a return to Home from a video, never launch:
+  // right after watching something is when a rating is easiest to give. The
+  // Ko-fi card goes first when both are due; the rating card can follow on a
+  // later return.
+  const [reviewCardVisible, setReviewCardVisible] = useState(false);
+  const reviewWasHome = useRef(atHome);
   useEffect(() => {
-    if (!serverId || !atHome) {
+    const returned = !reviewWasHome.current && atHome;
+    reviewWasHome.current = atHome;
+    if (!returned) {
+      return;
+    }
+    let mounted = true;
+    readAppState()
+      .then((state) => {
+        if (
+          mounted &&
+          !shouldShowSupportCard(state) &&
+          shouldShowReviewCard(state)
+        ) {
+          setReviewCardVisible(true);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      mounted = false;
+    };
+  }, [atHome]);
+
+  const answerReview = useCallback((answer: 'done' | 'later') => {
+    setReviewCardVisible(false);
+    answerReviewCard(answer).catch(() => {
+      // Hidden for this session even if the write fails.
+    });
+  }, []);
+
+  // Playback can change the record while away. The initial read above
+  // already covers launch and server switches, including setup completion.
+  const wasHome = useRef(atHome);
+  useEffect(() => {
+    const returned = !wasHome.current && atHome;
+    wasHome.current = atHome;
+    if (!serverId || !returned) {
       return;
     }
     let mounted = true;
@@ -549,7 +952,7 @@ export const RootNavigator = () => {
     return () => {
       mounted = false;
     };
-  }, [atHome, serverId]);
+  }, [atHome, serverId, capabilitiesVersion]);
 
   useEffect(() => {
     const subscription = keplerBackHandler.addEventListener(
@@ -562,11 +965,11 @@ export const RootNavigator = () => {
     };
   }, [handleBackPress, keplerBackHandler]);
 
-  // A launch read that fails must not leave the spinner up for good, and it
-  // must never guess "fresh install": that would show Setup to someone whose
-  // servers and sign-ins are still safely stored, which reads as a sign-out.
-  // The profile reads have to succeed or the viewer gets Retry; preferences
-  // fall back to their defaults for this run.
+  // A launch read that fails must not leave the splash up for good, and it
+  // must never guess "fresh install": that would show onboarding to someone
+  // whose servers and sign-ins are still safely stored, which reads as a
+  // sign-out. The profile and onboarding reads have to succeed or the viewer
+  // gets Retry. Preferences determine whether automatic sign-in is allowed.
   const [bootstrapFailed, setBootstrapFailed] = useState(false);
   const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
 
@@ -574,24 +977,46 @@ export const RootNavigator = () => {
     let mounted = true;
 
     const bootstrap = async () => {
-      const profiles = await readServerProfiles();
-      const storedLocale = await readStoredLocale();
-      const preferences = await getUserPreferences().catch(
-        () => defaultUserPreferences,
-      );
+      // Read together, usually already started by Boot; the last-used profile
+      // comes from the same read of the saved servers.
+      const reads = takeLaunchReads();
+      const [profiles, storedLocale, savedPreferences, done] =
+        await Promise.all([
+          reads.profiles,
+          reads.storedLocale,
+          reads.preferences,
+          reads.onboardingDone,
+          reads.routing,
+        ]);
       const lastUsedProfile =
-        preferences.autoSignIn === 'mostRecent'
-          ? await getLastUsedServerProfile()
+        savedPreferences.autoSignIn === 'mostRecent'
+          ? lastUsedServerProfile(profiles)
           : null;
+      // Whether the server is set up is read later, per server, at Home.
+      const flow = decideLaunchFlow({
+        profiles: profiles.length,
+        onboardingDone: done,
+        hasCurrentServer: lastUsedProfile !== null,
+        serverSetupDone: null,
+      });
       if (!mounted) {
         return;
       }
 
+      setPreferences(savedPreferences);
+      setStartupLibrary(
+        lastUsedProfile && savedPreferences.startupScreen !== 'home'
+          ? savedPreferences.startupScreen
+          : null,
+      );
       setServerProfile(lastUsedProfile);
-      // Existing users have saved servers and keep English until they pick a
-      // language in Settings.
-      setActiveLocale(storedLocale ?? 'en');
-      setAskLanguage(!storedLocale && profiles.length === 0);
+      // A fresh install starts in the TV's language and picks one first.
+      // Existing users keep English until they pick a language in Settings.
+      setActiveLocale(
+        storedLocale ?? (flow === 'fresh' ? systemLocale() : 'en'),
+      );
+      setOnboardingDone(done);
+      setSetupFlow(setupFlowFor(flow, profiles));
       setRoute('setup');
       if (profiles.length > 0) {
         resetStack();
@@ -599,24 +1024,125 @@ export const RootNavigator = () => {
     };
 
     setBootstrapFailed(false);
-    bootstrap().catch((error) => {
-      console.warn('[Astra] Unable to read saved settings at launch:', error);
+    // Every attempt, Retry included, gets its own cap: reads that hang end
+    // in Retry too. A late answer still opens the app.
+    const cap = setTimeout(() => {
+      console.warn('[Astra] Saved settings did not load in time at launch.');
       if (mounted) {
         setBootstrapFailed(true);
       }
-    });
+    }, BOOTSTRAP_CAP_MS);
+    bootstrap()
+      .catch(() => {
+        console.warn('[Astra] Unable to read saved settings at launch.');
+        if (mounted) {
+          setBootstrapFailed(true);
+        }
+      })
+      .finally(() => clearTimeout(cap));
 
     return () => {
       mounted = false;
+      clearTimeout(cap);
     };
   }, [bootstrapAttempt, resetStack]);
+
+  useNoServerFallback(
+    route === 'setup' &&
+      !serverProfile &&
+      !setupFlow &&
+      current.route !== 'addServer',
+    onboardingDone,
+    setSetupFlow,
+  );
+
+  // Every answer is saved: read back what onboarding wrote (for whichever
+  // server is current by now) and show Home. Picking a server never sets the
+  // onboarding marker, so Home asks the personal questions next if they are
+  // still owed.
+  const finishOnboarding = useCallback(
+    (flow: OnboardingFlow) => {
+      if (flow === 'fresh' || flow === 'questions') {
+        setOnboardingDone(true);
+      }
+      setCapabilities(null);
+      setCapabilitiesVersion((version) => version + 1);
+      getUserPreferences()
+        .then(setPreferences)
+        .catch(() => undefined);
+      if (flow === 'fresh' || flow === 'pickServer') {
+        setSetupFlow(null);
+        resetStack();
+      }
+    },
+    [resetStack],
+  );
+
+  // The launch splash stays up until the first screen can show complete.
+  const landingNow = launchLanding({
+    loading: route === 'loading',
+    bootstrapFailed,
+    setupFlow,
+    // Questions owed at Home come before the startup library.
+    startupPending: !!startupLibrary && homeQuestions === null,
+    homeShows:
+      !!serverProfile &&
+      current.route === 'home' &&
+      !startupLibrary &&
+      homeQuestions === null,
+    libraryShows: current.route === 'library',
+    capabilitiesKnown: capabilities !== null,
+  });
+  const [homeParts, setHomeParts] = useState<HomeReadyParts | null>(null);
+  const [homeMountedAt, setHomeMountedAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (landingNow === 'home' && homeMountedAt === null) {
+      setHomeMountedAt(Date.now());
+    }
+  }, [homeMountedAt, landingNow]);
+  const reportHomeReady = useCallback(
+    (parts: HomeReadyParts) =>
+      setHomeParts((previous) =>
+        previous?.heroReady === parts.heroReady &&
+        previous.rowsReady === parts.rowsReady
+          ? previous
+          : parts,
+      ),
+    [],
+  );
+  const [libraryReady, setLibraryReady] = useState(false);
+  const reportLibraryReady = useCallback(() => setLibraryReady(true), []);
+  const splash = useSplashHold({
+    landing: landingNow,
+    menuReady: librariesReady,
+    heroReady: homeParts?.heroReady ?? 'pending',
+    rowsReady: homeParts?.rowsReady ?? false,
+    libraryReady,
+    homeMountedAt,
+  });
+  splashUp.current = splash.shown;
+  // No caption until the launch knows whether this is a fresh install.
+  const launchSplash = splash.mounted ? (
+    <LaunchSplash
+      caption={
+        route === 'loading'
+          ? ''
+          : setupFlow?.flow === 'fresh'
+          ? t('splash.firstTime')
+          : t('splash.loading')
+      }
+      shown={splash.shown}
+      onShown={splash.onShown}
+      onHidden={splash.onHidden}
+    />
+  ) : null;
 
   const profileSwitcher = profileSwitcherVisible ? (
     <ProfileSwitcher
       currentProfileId={serverProfile?.id}
       onAddUser={() => {
         setProfileSwitcherVisible(false);
-        push({route: 'addServer'});
+        openAddServer();
       }}
       onClose={() => setProfileSwitcherVisible(false)}
       onSelect={switchProfile}
@@ -651,6 +1177,14 @@ export const RootNavigator = () => {
       <SupportCard onDismiss={dismissSupportCard} />
     ) : null;
 
+  const reviewCard =
+    serverProfile && atHome && reviewCardVisible && !supportCardVisible ? (
+      <ReviewCard
+        onDone={() => answerReview('done')}
+        onLater={() => answerReview('later')}
+      />
+    ) : null;
+
   const connectionNotice =
     connection.lost && !inPlayer ? (
       <ConnectionNotice
@@ -677,14 +1211,34 @@ export const RootNavigator = () => {
   // press went to whatever was focused there. With nothing focusable rendered
   // behind, focus has to land on the dismiss button, and navigation cannot
   // occur while the notice is up.
-  const withExitPrompt = (screen: React.ReactElement) => (
+  // None of them cover onboarding: replacing it would lose its place.
+  const blockingNotice = onboardingShown
+    ? null
+    : connectionNotice ??
+      developerNotice ??
+      capabilityNotice ??
+      supportCard ??
+      reviewCard;
+  const withExitPrompt = (screen: React.ReactElement, primary = false) => (
     <View style={styles.appShell}>
       <View key={screenKey} style={styles.appScreen}>
-        {connectionNotice ??
-          developerNotice ??
-          capabilityNotice ??
-          supportCard ??
-          screen}
+        {blockingNotice ??
+          (primary && serverProfile ? (
+            <>
+              <AppShell
+                items={railItems}
+                activeId={activeRailId}
+                accent={accentHex(preferences.accentColor)}
+                profileName={profileName}
+                onSelect={selectRailItem}
+                registerBack={registerShellBack}>
+                {screen}
+              </AppShell>
+              {profileSwitcher}
+            </>
+          ) : (
+            screen
+          ))}
       </View>
       <NowPlayingBar
         onOpen={() => {
@@ -698,8 +1252,62 @@ export const RootNavigator = () => {
       />
       <AudioIdleVisual />
       {exitPrompt}
+      {launchSplash}
     </View>
   );
+
+  // Mounted once per flow; `key` remounts it for the next one.
+  const renderOnboarding = (
+    key: string,
+    flow: OnboardingFlow,
+    {
+      profile,
+      savedProfiles,
+      onExit,
+    }: {
+      profile?: ServerProfile;
+      savedProfiles?: ServerProfile[];
+      onExit: () => void;
+    },
+  ) =>
+    withExitPrompt(
+      <OnboardingScreen
+        key={key}
+        flow={flow}
+        profile={profile}
+        savedProfiles={savedProfiles}
+        onboardingDone={onboardingDone}
+        // Signed in mid-flow: the questions carry on before Home.
+        onConnected={setServerProfile}
+        onFinished={() => finishOnboarding(flow)}
+        onLocale={applyLocale}
+        onExit={onExit}
+        paused={exitPromptVisible || splash.shown}
+      />,
+    );
+
+  const renderHome = () =>
+    withExitPrompt(
+      <HomeScreen
+        serverProfile={serverProfile}
+        libraries={libraries}
+        librariesReady={librariesReady}
+        liveTvReady={liveTvReady}
+        hasLiveTv={hasLiveTv}
+        preferences={preferences}
+        hiddenLibraryIds={preferences.hiddenRailLibraryIds}
+        rowHiddenLibraryIds={
+          serverId ? homeRowHiddenFor(preferences, serverId) : undefined
+        }
+        onPlayItem={playItem}
+        onOpenItem={openItem}
+        onPlayChannel={playChannel}
+        onSeeAll={seeAll}
+        onReady={reportHomeReady}
+        registerBack={registerHomeBack}
+      />,
+      true,
+    );
 
   if (route === 'loading') {
     return withExitPrompt(
@@ -727,67 +1335,45 @@ export const RootNavigator = () => {
     );
   }
 
-  if (route === 'setup' && !serverProfile && askLanguage) {
-    return withExitPrompt(<LanguagePickerScreen onSelect={changeLanguage} />);
+  // Kept on screen from the first page to the last, through sign-in.
+  if (setupFlow) {
+    return renderOnboarding(setupFlow.flow, setupFlow.flow, {
+      savedProfiles: setupFlow.savedProfiles,
+      onExit: requestExitConfirmation,
+    });
   }
 
-  if (route === 'setup' && !serverProfile) {
+  if (!serverProfile && current.route !== 'addServer') {
+    // Reading the saved servers for the server page (useNoServerFallback).
     return withExitPrompt(
-      <SetupScreen
-        onConnected={(profile) => {
-          setServerProfile(profile);
-          resetStack();
-          setRoute('setup');
-        }}
-      />,
+      <View style={styles.loading} testID="navigation-loading" />,
     );
   }
 
-  // Asked once per server, and only at the home screen, so it can never
-  // interrupt a stack the user has already navigated into.
-  if (
-    serverProfile &&
-    capabilities &&
-    !capabilities.interviewCompleted &&
-    current.route === 'home'
-  ) {
-    return withExitPrompt(
-      <ServerCapabilitiesScreen
-        onDone={() => {
-          getServerCapabilities(serverId)
-            .then(setCapabilities)
-            .catch(() => undefined);
-        }}
-        serverId={serverId}
-        serverName={serverProfile.name}
-      />,
+  if (savedProfile && homeQuestions && current.route === 'home') {
+    return renderOnboarding(
+      `${homeQuestions}:${savedProfile.id}`,
+      homeQuestions,
+      {profile: savedProfile, onExit: requestExitConfirmation},
     );
   }
 
   if (current.route === 'home') {
-    return withExitPrompt(
-      <>
-        <HomeScreen
-          onOpenLiveTv={() => push({route: 'liveTv'})}
-          onOpenMusic={() => push({route: 'music', tab: 'artists'})}
-          onOpenPlaylists={() => push({route: 'music', tab: 'playlists'})}
-          onPlayChannel={(channel, channels) =>
-            push({
-              route: 'player',
-              item: liveChannelItem(channel),
-              liveChannels: channels,
-            })
-          }
-          onProfiles={() => setProfileSwitcherVisible(true)}
-          onSearch={() => push({route: 'search'})}
-          onSelectLibrary={(library) => push({route: 'library', library})}
-          onSelectItem={openItem}
-          onSettings={() => push({route: 'settings'})}
-          serverProfile={serverProfile}
-        />
-        {profileSwitcher}
-      </>,
-    );
+    if (serverId && capabilities === null) {
+      // This server's record decides whether Home or its questions show.
+      return withExitPrompt(
+        <View style={styles.loading} testID="navigation-loading" />,
+      );
+    }
+    if (startupLibrary) {
+      return withExitPrompt(
+        <View style={styles.loading} testID="navigation-startup-library">
+          <ActivityIndicator color={colors.text.accent} size="large" />
+          <Text style={styles.loadingText}>{t('app.loading')}</Text>
+        </View>,
+      );
+    }
+    return renderHome();
   }
 
   if (current.route === 'library' && serverProfile) {
@@ -796,13 +1382,27 @@ export const RootNavigator = () => {
         // A different library is a different browse session: remounting is
         // what lets LibraryScreen restore its own saved scroll and focus for
         // the library being opened instead of inheriting the last one's.
-        key={current.library.id}
-        libraryId={current.library.id}
-        libraryName={current.library.name}
-        libraryType={current.library.type}
+        key={
+          isLibraryScope(current.library)
+            ? sessionKey(undefined, current.library)
+            : current.library.id
+        }
+        {...(isLibraryScope(current.library)
+          ? {scope: current.library}
+          : {
+              libraryId: current.library.id,
+              libraryName: current.library.name,
+              libraryType: current.library.type,
+            })}
+        initialSort={current.initialSort}
+        initialFilters={current.initialFilters}
+        libraries={libraries}
+        hiddenLibraryIds={preferences.hiddenRailLibraryIds}
         menuVisible={libraryMenuVisible}
         onMenuVisibleChange={setLibraryMenuVisible}
         // While music is loaded the transport keys belong to it.
+        // Read by the launch splash when this is the startup library.
+        onReady={reportLibraryReady}
         onTransportKey={() => {
           if (!audioPlayback.getStatus().track) {
             return false;
@@ -810,26 +1410,74 @@ export const RootNavigator = () => {
           audioPlayback.togglePlayPause();
           return true;
         }}
-        onPlayItem={(item) => {
+        onPlayItem={(item, options) => {
           setLibraryMenuVisible(false);
-          playItem(item);
+          playItem(item, options);
         }}
-        onSelectItem={(item) => {
+        onSelectItem={(item, playOrder) => {
           setLibraryMenuVisible(false);
-          openItem(item);
+          openItem(item, playOrder);
         }}
+        serverProfile={serverProfile}
+      />,
+      true,
+    );
+  }
+
+  if (current.route === 'genres' && serverProfile) {
+    return withExitPrompt(
+      <GenresScreen
+        libraries={libraries}
+        hiddenLibraryIds={preferences.hiddenRailLibraryIds}
+        // A genre's grid sits on top, so Back comes to the same tile.
+        onSelectGenre={(genre) =>
+          push({route: 'library', ...genreLibraryEntry(genre)})
+        }
+        serverProfile={serverProfile}
+      />,
+      true,
+    );
+  }
+
+  // Every single playable item (a movie, a video, a trailer) shares one page.
+  if (current.route === 'detail' && serverProfile) {
+    return withExitPrompt(
+      <MovieScreen
+        // A pick from More like this is a new page, not this one reused.
+        key={current.item.id}
+        item={current.item}
+        onBack={pop}
+        // The order belongs to the film the page was opened for; a trailer
+        // or extra played from here has none.
+        onPlay={(item, options) =>
+          playItem(item, {
+            ...options,
+            playOrder: detailPlayOrder(
+              current.item.id,
+              item.id,
+              current.playOrder,
+            ),
+          })
+        }
+        onSelectItem={openItem}
+        onSelectPerson={(personId, personName) =>
+          push({route: 'personDetail', personId, personName})
+        }
         serverProfile={serverProfile}
       />,
     );
   }
 
-  if (current.route === 'detail' && serverProfile) {
+  if (current.route === 'series' && serverProfile) {
     return withExitPrompt(
-      <ItemDetailScreen
-        item={current.item}
+      <SeriesScreen
+        // A pick from More like this is a new page, not this one reused.
+        key={current.seriesId}
+        seriesId={current.seriesId}
+        initialSeasonId={current.initialSeasonId}
+        focusEpisodeId={current.focusEpisodeId}
         onBack={pop}
         onPlay={playItem}
-        onSelectEpisode={(item) => push({route: 'episodeDetail', item})}
         onSelectItem={openItem}
         onSelectPerson={(personId, personName) =>
           push({route: 'personDetail', personId, personName})
@@ -844,21 +1492,17 @@ export const RootNavigator = () => {
       <LiveTvScreen
         onBack={pop}
         onPlayRecording={playItem}
-        onSelectChannel={(channel, channels) =>
-          push({
-            route: 'player',
-            item: liveChannelItem(channel),
-            liveChannels: channels,
-          })
-        }
+        onSelectChannel={playChannel}
         serverProfile={serverProfile}
       />,
+      true,
     );
   }
 
   if (current.route === 'music' && serverProfile) {
     return withExitPrompt(
       <MusicScreen
+        key={current.tab}
         initialTab={current.tab}
         onBack={pop}
         onSelect={(tab, item) => {
@@ -877,6 +1521,7 @@ export const RootNavigator = () => {
         }}
         serverProfile={serverProfile}
       />,
+      true,
     );
   }
 
@@ -925,8 +1570,12 @@ export const RootNavigator = () => {
       <PlayerScreen
         accessToken={serverProfile.accessToken}
         consecutiveAutoAdvances={autoAdvances}
+        unattendedSinceMs={current.unattendedSinceMs}
         item={current.item}
         liveChannels={current.liveChannels}
+        mediaSourceId={current.mediaSourceId}
+        audioStreamIndex={current.audioStreamIndex}
+        subtitleStreamIndex={current.subtitleStreamIndex}
         // A new item is a new player: remounting releases the old media
         // element and starts the next one from a clean surface.
         key={`${current.item.id}:${current.syncPlayNonce ?? ''}`}
@@ -941,7 +1590,14 @@ export const RootNavigator = () => {
             liveChannels: current.liveChannels,
           })
         }
-        onPlayNext={(next, {automatic}) => {
+        shuffleIds={current.shuffleIds}
+        shuffleRepeat={current.shuffleRepeat}
+        shuffleSource={current.shuffleSource}
+        playOrder={current.playOrder}
+        onPlayNext={(
+          next,
+          {automatic, shuffleIds, playOrderIds, unattendedSinceMs},
+        ) => {
           if (syncPlay.isInGroup()) {
             // Every member reaches the end at once; letting each one start
             // the next item would restart it for the group once per member.
@@ -953,30 +1609,20 @@ export const RootNavigator = () => {
           replace({
             route: 'player',
             item: next,
+            shuffleIds: shuffleIds ?? current.shuffleIds,
+            shuffleRepeat: current.shuffleRepeat,
+            shuffleSource: current.shuffleSource,
+            playOrder: nextPlayerPlayOrder(current.playOrder, playOrderIds),
             consecutiveAutoAdvances: nextAutoAdvanceCount(
               autoAdvances,
               automatic,
             ),
+            unattendedSinceMs: automatic ? unattendedSinceMs : undefined,
           });
         }}
         serverUrl={serverProfile.serverUrl}
+        capabilityKey={serverId}
         userId={serverProfile.userId}
-      />,
-    );
-  }
-
-  if (current.route === 'episodeDetail' && serverProfile) {
-    return withExitPrompt(
-      <EpisodeDetailScreen
-        item={current.item}
-        onBack={pop}
-        onGoToSeries={(item) => push({route: 'detail', item})}
-        onPlay={playItem}
-        onSelectEpisode={(item) => push({route: 'episodeDetail', item})}
-        onSelectPerson={(personId, personName) =>
-          push({route: 'personDetail', personId, personName})
-        }
-        serverProfile={serverProfile}
       />,
     );
   }
@@ -984,18 +1630,28 @@ export const RootNavigator = () => {
   if (current.route === 'search' && serverProfile) {
     return withExitPrompt(
       <SearchScreen
+        hasLiveTv={hasLiveTv}
+        libraries={libraries}
+        hiddenLibraryIds={preferences.hiddenRailLibraryIds}
         onBack={pop}
+        onPlay={playItem}
+        onSelectChannel={playChannel}
         onSelectItem={openItem}
+        onSelectPerson={(personId, personName) =>
+          push({route: 'personDetail', personId, personName})
+        }
         serverProfile={serverProfile}
       />,
+      true,
     );
   }
 
   if (current.route === 'personDetail' && serverProfile) {
     return withExitPrompt(
       <PersonDetailScreen
-        onBack={pop}
-        onSelectEpisode={(item) => push({route: 'episodeDetail', item})}
+        hiddenLibraryIds={preferences.hiddenRailLibraryIds}
+        libraries={libraries}
+        onPlay={playItem}
         onSelectItem={openItem}
         personId={current.personId}
         personName={current.personName}
@@ -1007,61 +1663,27 @@ export const RootNavigator = () => {
   if (current.route === 'settings' && serverProfile) {
     return withExitPrompt(
       <SettingsScreen
-        onAddServer={() => push({route: 'addServer'})}
+        onSwitchUser={switchProfile}
+        initialPage={current.page}
+        onAddServer={openAddServer}
         onBack={pop}
+        onPreferencesChanged={setPreferences}
         onProfileUpdated={setServerProfile}
         serverProfile={serverProfile}
+        capabilityKey={serverId}
       />,
     );
   }
 
   if (current.route === 'addServer') {
-    return withExitPrompt(
-      <SetupScreen
-        onConnected={(profile) => {
-          setServerProfile(profile);
-          resetStack();
-          setRoute('setup');
-        }}
-      />,
-    );
+    // Back from its first page returns to wherever it was opened.
+    return renderOnboarding('addServer', 'pickServer', {
+      savedProfiles: current.savedProfiles,
+      onExit: pop,
+    });
   }
 
-  if (!serverProfile) {
-    return withExitPrompt(
-      <SetupScreen
-        onConnected={(profile) => {
-          setServerProfile(profile);
-          resetStack();
-          setRoute('setup');
-        }}
-      />,
-    );
-  }
-
-  return withExitPrompt(
-    <>
-      <HomeScreen
-        onOpenLiveTv={() => push({route: 'liveTv'})}
-        onOpenMusic={() => push({route: 'music', tab: 'artists'})}
-        onOpenPlaylists={() => push({route: 'music', tab: 'playlists'})}
-        onPlayChannel={(channel, channels) =>
-          push({
-            route: 'player',
-            item: liveChannelItem(channel),
-            liveChannels: channels,
-          })
-        }
-        onProfiles={() => setProfileSwitcherVisible(true)}
-        onSearch={() => push({route: 'search'})}
-        onSelectLibrary={(library) => push({route: 'library', library})}
-        onSelectItem={openItem}
-        onSettings={() => push({route: 'settings'})}
-        serverProfile={serverProfile}
-      />
-      {profileSwitcher}
-    </>,
-  );
+  return renderHome();
 };
 
 interface ExitPromptProps {

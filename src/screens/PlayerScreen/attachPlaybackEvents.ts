@@ -1,3 +1,4 @@
+import {metric} from '../../services/telemetry/metrics';
 import type {VideoPlayer} from '@amazon-devices/react-native-w3cmedia';
 
 import {t} from '../../i18n';
@@ -125,6 +126,7 @@ export const attachPlaybackEvents = (
       wakeFromSleepRef.current();
       return;
     }
+    metric('playback.playing');
     recordPlaybackEvent('playing');
     stallArmed = true;
     syncPlay.notifyPlayerPlaying(syncPlayPlayer.current);
@@ -208,6 +210,7 @@ export const attachPlaybackEvents = (
     if (!isCurrentPlayer()) {
       return;
     }
+    metric('playback.waiting');
     recordPlaybackEvent('waiting', 'waitingEventCount');
     if (
       stallArmed &&
@@ -228,6 +231,7 @@ export const attachPlaybackEvents = (
     if (!isCurrentPlayer()) {
       return;
     }
+    metric('playback.stalled');
     recordPlaybackEvent('stalled');
     controlsAwaitingProgress.current = true;
     setBuffering(true);

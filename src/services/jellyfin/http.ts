@@ -1,3 +1,4 @@
+import {finishRequest, validationBuild} from '../telemetry/metrics';
 import {getDeviceId, initializeDeviceIdentity} from '../deviceIdentity';
 import {APP_VERSION} from '../../config/app';
 import {routeRequestUrl} from '../tailnet';
@@ -106,7 +107,13 @@ export const getJson = async <ResponseBody>(
 ): Promise<ResponseBody> => {
   await initializeDeviceIdentity();
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const started = validationBuild ? Date.now() : 0;
+  let timedOut = false;
+  let completed = false;
+  const timeout = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
   const abortExternal = () => controller.abort();
   options.signal?.addEventListener('abort', abortExternal, {once: true});
 
@@ -148,8 +155,23 @@ export const getJson = async <ResponseBody>(
 
     const text = await response.text();
 
-    return (text ? JSON.parse(text) : undefined) as ResponseBody;
+    const result = (text ? JSON.parse(text) : undefined) as ResponseBody;
+    completed = true;
+    return result;
   } finally {
+    if (validationBuild) {
+      finishRequest(
+        started,
+        routed.url !== url,
+        completed
+          ? 'completed'
+          : timedOut
+          ? 'timeouts'
+          : options.signal?.aborted
+          ? 'cancelled'
+          : 'failures',
+      );
+    }
     clearTimeout(timeout);
     options.signal?.removeEventListener('abort', abortExternal);
     routed.done();

@@ -7,6 +7,7 @@ the [changelog](../CHANGELOG.md).
 
 | Release | Checked on a device |
 | --- | --- |
+| 2.0.0 | The final build ran on a Vega OS 2.0 stick: Home, libraries, film and series pages, quick actions, the player, Settings and the start of setup were opened, and the rating card appeared on return to Home. An earlier 2.0 build was installed over 1.7.1 as a separate test package; it kept the sign-in and opened the new setup questions. The scripted on-stick suite was not rerun on the final build. |
 | 1.7.1 | The scripted on-stick suite (`scripts/stick/`) passed 12 steps on a Vega OS 2.0 stick with the final build. The 2 steps that need server access were skipped. |
 | 1.7.0 | The on-stick suite passed all 14 steps on a Vega OS 2.0 stick with the Live TV build, including the server clean-up after Astra is closed mid-film. The final build with the new look passed the playback, seek, Playback Options, leave and resume steps. |
 | 1.6.3 | Crash reports, playback stats and feature counts were received from a Vega OS 2.0 stick. Two sticks stayed open in the background after leaving a playing or paused video and after five minutes of screensaver. |

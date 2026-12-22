@@ -38,6 +38,7 @@ import {
   MusicSession,
   MusicTrack,
 } from '../../services/jellyfin/music';
+import {sizedImageUrl} from '../../services/jellyfin/imageSize';
 import {audioPlayback} from '../../services/audioPlayer';
 import {ServerProfile} from '../../services/storage';
 import {formatTotalRuntime, metaLine} from '../../utils/duration';
@@ -55,6 +56,10 @@ interface AlbumWithTracks {
   album: MusicAlbum;
   tracks: MusicTrack[];
 }
+
+/** Album art, in dp: the row of covers and the small one by each album's tracks. */
+const ALBUM_COVER = 100;
+const HEADING_ART = 38;
 
 export const ArtistDetailScreen = ({
   artistId,
@@ -367,7 +372,9 @@ export const ArtistDetailScreen = ({
                 <View style={styles.albumHeading}>
                   {entry.album.imageUrl ? (
                     <Image
-                      source={{uri: entry.album.imageUrl}}
+                      source={{
+                        uri: sizedImageUrl(entry.album.imageUrl, HEADING_ART),
+                      }}
                       style={styles.albumHeadingArt}
                     />
                   ) : (
@@ -411,7 +418,9 @@ export const ArtistDetailScreen = ({
                     testID={`artist-album-${album.id}`}>
                     {album.imageUrl ? (
                       <Image
-                        source={{uri: album.imageUrl}}
+                        source={{
+                          uri: sizedImageUrl(album.imageUrl, ALBUM_COVER),
+                        }}
                         style={styles.albumCover}
                       />
                     ) : (
@@ -491,9 +500,9 @@ const styles = StyleSheet.create({
   albumHeadingArt: {
     backgroundColor: colors.surface.card,
     borderRadius: 3,
-    height: 38,
+    height: HEADING_ART,
     marginRight: 7,
-    width: 38,
+    width: HEADING_ART,
   },
   albumHeadingPlaceholder: {
     color: colors.text.accent,
@@ -507,12 +516,12 @@ const styles = StyleSheet.create({
   },
   albumHeadingYear: {color: colors.text.faint, fontSize: 7.5, marginTop: 1.5},
   albumRow: {flexDirection: 'row'},
-  albumTile: {marginRight: 8, width: 100},
+  albumTile: {marginRight: 8, width: ALBUM_COVER},
   albumCover: {
     backgroundColor: colors.surface.card,
     borderRadius: 4,
-    height: 100,
-    width: 100,
+    height: ALBUM_COVER,
+    width: ALBUM_COVER,
   },
   albumName: {color: colors.text.primary, fontSize: 8.5, marginTop: 4},
   albumMeta: {color: colors.text.muted, fontSize: 7},

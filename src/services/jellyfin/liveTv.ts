@@ -11,6 +11,7 @@
  * asked; a client cannot re-sort across pages, so the server's order is kept.
  */
 import {buildUrl, getAuthHeaders, getJson, tokenQuery} from './http';
+import {imagePixels} from './imageSize';
 import type {Page} from './music';
 import {getLocaleTag} from '../../i18n';
 import {mapItem} from './shared';
@@ -581,7 +582,8 @@ const parseTime = (value?: string) => {
   return Number.isNaN(time) ? undefined : time;
 };
 
-const CARD_IMAGE = {fillWidth: 400};
+/** Recording cards are drawn 120 dp square (RecordingsView). */
+const CARD_IMAGE = {fillWidth: imagePixels(120), fillHeight: imagePixels(120)};
 
 const recordingImage = (session: LiveTvSession, raw: RawRecording) => {
   if (raw.Id && raw.ImageTags?.Primary) {

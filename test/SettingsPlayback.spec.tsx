@@ -1,15 +1,24 @@
 import React from 'react';
-import {StyleSheet} from 'react-native';
 import {fireEvent, render, waitFor} from '@testing-library/react-native';
 
 import {
-  PlaybackSettingsOverlay,
   PlaybackStatsOverlay,
   shouldUseHlsSequenceMode,
   shouldUseSequenceModeForMidFileStart,
   startupFailureMessage,
 } from '../src/screens/PlayerScreen';
 import {SettingsScreen} from '../src/screens/SettingsScreen';
+import {
+  chooseSettingsValue,
+  chooseVisibleSettingsValue,
+  dispatchTV,
+  focusSetting,
+  settingsProps,
+  openSettingsSection,
+  selectSetting,
+  settingRows,
+} from './settingsNativeMock';
+import {APP_VERSION, BUILD_NUMBER} from '../src/config/app';
 import {RELEASE_HIGHLIGHTS} from '../src/config/releaseNotes';
 import {
   updateUserPreferences,
@@ -40,6 +49,10 @@ jest.mock('@amazon-devices/react-native-kepler', () => {
   };
 });
 
+jest.mock('../src/services/audioIdleGate', () => ({
+  audioIdleGate: {consumeInput: jest.fn(() => false), deactivate: jest.fn()},
+}));
+
 jest.mock('@amazon-devices/react-native-w3cmedia', () => ({
   KeplerMediaControlHandler: class {},
   KeplerVideoSurfaceView: 'KeplerVideoSurfaceView',
@@ -48,10 +61,16 @@ jest.mock('@amazon-devices/react-native-w3cmedia', () => ({
 
 jest.mock('../src/services/jellyfin', () => ({
   measureServerBandwidth: jest.fn(async () => 100000000),
+  // Settings loads rail library choices even when the page under test does
+  // not use them; keep the playback tests isolated from server requests.
+  getLibraries: jest.fn(async () => []),
 }));
 
 jest.mock('../src/services/storage', () => ({
+  ...jest.requireActual('../src/services/storage'),
+  SHUFFLE_STILL_WATCHING_OPTIONS: [60, 120, 240, 480, 0],
   defaultPlaybackPrefs: {
+    ...jest.requireActual('../src/services/storage').defaultPlaybackPrefs,
     hlsSegmentLengthSeconds: 0,
     maxAudioChannels: 6,
     maxBitrateBps: 80000000,
@@ -62,6 +81,7 @@ jest.mock('../src/services/storage', () => ({
     version: 1,
   },
   defaultUserPreferences: {
+    ...jest.requireActual('../src/services/storage').defaultUserPreferences,
     accountSortBy: 'lastUsed',
     autoSignIn: 'mostRecent',
     focusedBackdropEnabled: true,
@@ -78,6 +98,7 @@ jest.mock('../src/services/storage', () => ({
     imageType: 'Primary',
   })),
   getUserPreferences: jest.fn(async () => ({
+    ...jest.requireActual('../src/services/storage').defaultUserPreferences,
     accountSortBy: 'lastUsed',
     autoSignIn: 'mostRecent',
     focusedBackdropEnabled: true,
@@ -90,6 +111,7 @@ jest.mock('../src/services/storage', () => ({
     subtitleAppearance: 'shadow',
   })),
   readPlaybackPreferences: jest.fn(async () => ({
+    ...jest.requireActual('../src/services/storage').defaultPlaybackPrefs,
     hlsSegmentLengthSeconds: 0,
     maxAudioChannels: 6,
     maxBitrateBps: 80000000,
@@ -102,16 +124,18 @@ jest.mock('../src/services/storage', () => ({
   removeServerProfile: jest.fn(async () => undefined),
   setDisplayPreferences: jest.fn(async () => undefined),
   signOutServerProfile: jest.fn(async () => undefined),
-  updateUserPreferences: jest.fn(async (patch) => patch),
+  updateUserPreferences: jest.fn(async (patch) => ({
+    ...jest.requireActual('../src/services/storage').defaultUserPreferences,
+    ...patch,
+    homeSections: {
+      ...jest.requireActual('../src/services/storage').defaultUserPreferences
+        .homeSections,
+      ...patch.homeSections,
+    },
+  })),
   writePlaybackPreferences: jest.fn(async (patch) => ({
-    hlsSegmentLengthSeconds: patch.hlsSegmentLengthSeconds ?? 0,
-    maxAudioChannels: 6,
-    maxBitrateBps: 80000000,
-    preferredAudioLanguage: 'en',
-    seekDurationSeconds: 10,
-    showPlaybackStats: Boolean(patch.showPlaybackStats),
-    showPlaybackTraces: Boolean(patch.showPlaybackTraces),
-    version: 1,
+    ...jest.requireActual('../src/services/storage').defaultPlaybackPrefs,
+    ...patch,
   })),
 }));
 
@@ -136,13 +160,74 @@ const serverProfile = {
 describe('playback diagnostics entry points', () => {
   beforeEach(() => mockWritePlaybackPreferences.mockClear());
 
+  it('keeps rail and row focus native, skips disabled rows, and opens long choices on their selection', async () => {
+    const screen = render(<SettingsScreen serverProfile={serverProfile} />);
+    await openSettingsSection(screen, 0);
+
+    await dispatchTV(screen, 'down');
+    expect(settingsProps(screen).focusRow).toBe(3);
+    expect(
+      settingRows(settingsProps(screen).model)[
+        settingsProps(screen).focusRow
+      ]?.[2],
+    ).toBe('Skip intro/credits');
+
+    await chooseSettingsValue(screen, 'Seek duration', '15 seconds');
+    await waitFor(() =>
+      expect(mockWritePlaybackPreferences).toHaveBeenCalledWith({
+        seekDurationSeconds: 15,
+      }),
+    );
+
+    await selectSetting(screen, 'Max streaming bitrate');
+    const choices = settingRows(settingsProps(screen).model);
+    expect(choices.map((row) => row[2])).toContain('80 Mbps');
+    expect(settingsProps(screen).focusRow).toBe(5);
+    expect(choices[settingsProps(screen).focusRow]?.[4]).toBe('selected');
+  });
+
+  it('opens directly to Tailscale and returns to the caller on Back', async () => {
+    const onBack = jest.fn();
+    const screen = render(
+      <SettingsScreen
+        serverProfile={serverProfile}
+        initialPage="tailscale"
+        onBack={onBack}
+      />,
+    );
+
+    expect(screen.getByText('Tailscale')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('settings-back-button'));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports the saved preferences to its optional callback', async () => {
+    const onPreferencesChanged = jest.fn();
+    const screen = render(
+      <SettingsScreen
+        serverProfile={serverProfile}
+        onPreferencesChanged={onPreferencesChanged}
+      />,
+    );
+
+    await openSettingsSection(screen, 2);
+    await focusSetting(screen, 'Focused backdrop blur');
+    await dispatchTV(screen, 'select');
+    await waitFor(() =>
+      expect(onPreferencesChanged).toHaveBeenCalledWith(
+        expect.objectContaining({
+          focusedBackdropEnabled: false,
+        }),
+      ),
+    );
+  });
+
   it('shows the persistent toggle after navigating to Settings > Playback', async () => {
     const screen = render(<SettingsScreen serverProfile={serverProfile} />);
 
-    fireEvent.press(screen.getByTestId('settings-Playback'));
-
-    expect(screen.getByTestId('settings-toggle-Stats for Nerds')).toBeTruthy();
-    fireEvent.press(screen.getByTestId('settings-toggle-Stats for Nerds'));
+    await openSettingsSection(screen, 4);
+    await focusSetting(screen, 'Stats for Nerds');
+    await dispatchTV(screen, 'select');
 
     await waitFor(() =>
       expect(mockWritePlaybackPreferences).toHaveBeenCalledWith({
@@ -154,10 +239,8 @@ describe('playback diagnostics entry points', () => {
   it('keeps shorter HLS segments opt-in and persists compatibility choices', async () => {
     const screen = render(<SettingsScreen serverProfile={serverProfile} />);
 
-    fireEvent.press(screen.getByTestId('settings-Playback'));
-    expect(screen.getByText('Auto (recommended)')).toBeTruthy();
-    fireEvent.press(screen.getByTestId('settings-HLS segment length'));
-    fireEvent.press(screen.getByText('3 seconds'));
+    await openSettingsSection(screen, 4);
+    await chooseSettingsValue(screen, 'HLS segment length', '3 seconds');
 
     await waitFor(() =>
       expect(mockWritePlaybackPreferences).toHaveBeenCalledWith({
@@ -170,16 +253,13 @@ describe('playback diagnostics entry points', () => {
     mockUpdateUserPreferences.mockClear();
     const screen = render(<SettingsScreen serverProfile={serverProfile} />);
 
-    fireEvent.press(screen.getByTestId('settings-Playback'));
-    await waitFor(() =>
-      expect(screen.getByText('Default (per video)')).toBeTruthy(),
-    );
-    fireEvent.press(screen.getByTestId('settings-Subtitle mode'));
-
-    expect(screen.getByText('All subtitles on')).toBeTruthy();
-    expect(screen.getByText('All subtitles off')).toBeTruthy();
-    expect(screen.getByText('Only forced')).toBeTruthy();
-    fireEvent.press(screen.getByText('All subtitles off'));
+    await openSettingsSection(screen, 1);
+    expect(
+      settingRows(settingsProps(screen).model).find(
+        (r) => r[2] === 'Subtitle mode',
+      )?.[3],
+    ).toBe('Default (per video)');
+    await chooseSettingsValue(screen, 'Subtitle mode', 'All subtitles off');
 
     await waitFor(() =>
       expect(mockUpdateUserPreferences).toHaveBeenCalledWith({
@@ -188,18 +268,30 @@ describe('playback diagnostics entry points', () => {
     );
   });
 
+  it('sets how long a shuffle plays before asking, never included', async () => {
+    mockUpdateUserPreferences.mockClear();
+    const screen = render(<SettingsScreen serverProfile={serverProfile} />);
+
+    await openSettingsSection(screen, 0);
+    await chooseSettingsValue(
+      screen,
+      'Ask if still watching in shuffle',
+      'Never (keeps playing)',
+    );
+
+    await waitFor(() =>
+      expect(mockUpdateUserPreferences).toHaveBeenCalledWith({
+        shuffleStillWatchingAfterMinutes: 0,
+      }),
+    );
+  });
+
   it('offers subtitle appearance choices and saves the selection', async () => {
     mockUpdateUserPreferences.mockClear();
     const screen = render(<SettingsScreen serverProfile={serverProfile} />);
-    fireEvent.press(screen.getByTestId('settings-Playback'));
-    await waitFor(() =>
-      expect(
-        screen.getByText('Medium · White · Text with shadow'),
-      ).toBeTruthy(),
-    );
-    fireEvent.press(screen.getByTestId('settings-Subtitle appearance'));
-    expect(screen.getByText('Text with shadow')).toBeTruthy();
-    fireEvent.press(screen.getByText('Dark background'));
+    await openSettingsSection(screen, 1);
+    await selectSetting(screen, 'Subtitle appearance');
+    await chooseSettingsValue(screen, 'Style', 'Dark background');
     await waitFor(() =>
       expect(mockUpdateUserPreferences).toHaveBeenCalledWith({
         subtitleAppearance: 'background',
@@ -210,27 +302,22 @@ describe('playback diagnostics entry points', () => {
   it('saves subtitle size and color and previews them on the page', async () => {
     mockUpdateUserPreferences.mockClear();
     const screen = render(<SettingsScreen serverProfile={serverProfile} />);
-    fireEvent.press(screen.getByTestId('settings-Playback'));
-    await waitFor(() =>
-      expect(screen.getByTestId('settings-Subtitle appearance')).toBeTruthy(),
-    );
-    fireEvent.press(screen.getByTestId('settings-Subtitle appearance'));
+    await openSettingsSection(screen, 1);
+    await selectSetting(screen, 'Subtitle appearance');
 
     const preview = () =>
-      StyleSheet.flatten(
-        screen.getByText('This is how your subtitles will look.').props.style,
-      );
-    expect(preview().fontSize).toBe(15);
-    expect(preview().color).toBe('#FFFFFF');
+      settingsProps(screen).model.split('\n')[0].split('\t');
+    expect(Number(preview()[8])).toBe(15);
+    expect(preview()[7]).toBe('#FFFFFF');
 
     // The storage mock answers with only the patch, so check one at a time.
-    fireEvent.press(screen.getByText('Extra large'));
-    await waitFor(() => expect(preview().fontSize).toBe(24));
+    await chooseSettingsValue(screen, 'Text size', 'Extra large');
+    await waitFor(() => expect(Number(preview()[8])).toBe(24));
     expect(mockUpdateUserPreferences).toHaveBeenCalledWith({
       subtitleSize: 'extraLarge',
     });
-    fireEvent.press(screen.getByText('Yellow'));
-    await waitFor(() => expect(preview().color).toBe('#FFE600'));
+    await chooseSettingsValue(screen, 'Text color', 'Yellow');
+    await waitFor(() => expect(preview()[7]).toBe('#FFE600'));
     expect(mockUpdateUserPreferences).toHaveBeenCalledWith({
       subtitleColor: 'yellow',
     });
@@ -239,15 +326,13 @@ describe('playback diagnostics entry points', () => {
   it('shows the release version and build number on the About page', async () => {
     const screen = render(<SettingsScreen serverProfile={serverProfile} />);
 
-    await waitFor(() =>
-      expect(screen.getByTestId('settings-About')).toBeTruthy(),
-    );
-    fireEvent.press(screen.getByTestId('settings-About'));
+    await openSettingsSection(screen, 5);
+    await selectSetting(screen, `What's new in ${APP_VERSION}`);
 
     // The version and build are spelled out so a forgotten bump fails here.
-    expect(screen.getByText('Astra 1.7.1')).toBeTruthy();
-    expect(screen.getByText('Build: 20261204.05')).toBeTruthy();
-    expect(screen.getByText("What's new in 1.7.1")).toBeTruthy();
+    expect(screen.getByText(`Astra ${APP_VERSION}`)).toBeTruthy();
+    expect(screen.getByText(`Build: ${BUILD_NUMBER}`)).toBeTruthy();
+    expect(screen.getByText(`What's new in ${APP_VERSION}`)).toBeTruthy();
     // The notes themselves are not: About and the What's New notice both read
     // RELEASE_HIGHLIGHTS, and pinning the prose here only made a version bump
     // mean editing the same sentences twice.
@@ -257,17 +342,29 @@ describe('playback diagnostics entry points', () => {
     });
   });
 
+  it('shows Privacy & About content by navigating down without selecting', async () => {
+    const screen = render(<SettingsScreen serverProfile={serverProfile} />);
+
+    // Move through the section rail with down presses only. About stays as an
+    // action within this section, while its supporting information is shown.
+    for (let i = 0; i < 5; i++) await dispatchTV(screen, 'down');
+
+    expect(screen.getByTestId('about-kofi-qr')).toBeTruthy();
+    expect(screen.getByTestId('about-source-qr')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'For Kimberly — whose love of Star Trek started all of this.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText(`Astra ${APP_VERSION}`)).toBeTruthy();
+  });
+
   it('persists the separate with-logs toggle from Settings > Playback', async () => {
     const screen = render(<SettingsScreen serverProfile={serverProfile} />);
 
-    fireEvent.press(screen.getByTestId('settings-Playback'));
-
-    expect(
-      screen.getByTestId('settings-toggle-Stats for Nerds with logs'),
-    ).toBeTruthy();
-    fireEvent.press(
-      screen.getByTestId('settings-toggle-Stats for Nerds with logs'),
-    );
+    await openSettingsSection(screen, 4);
+    await focusSetting(screen, 'Stats for Nerds with logs');
+    await dispatchTV(screen, 'select');
 
     await waitFor(() =>
       expect(mockWritePlaybackPreferences).toHaveBeenCalledWith({
@@ -279,8 +376,9 @@ describe('playback diagnostics entry points', () => {
   it('keeps the two diagnostics toggles independent', async () => {
     const screen = render(<SettingsScreen serverProfile={serverProfile} />);
 
-    fireEvent.press(screen.getByTestId('settings-Playback'));
-    fireEvent.press(screen.getByTestId('settings-toggle-Stats for Nerds'));
+    await openSettingsSection(screen, 4);
+    await focusSetting(screen, 'Stats for Nerds');
+    await dispatchTV(screen, 'select');
 
     await waitFor(() =>
       expect(mockWritePlaybackPreferences).toHaveBeenCalledWith({
@@ -290,110 +388,6 @@ describe('playback diagnostics entry points', () => {
     expect(mockWritePlaybackPreferences).not.toHaveBeenCalledWith(
       expect.objectContaining({showPlaybackTraces: expect.anything()}),
     );
-  });
-
-  it('also renders diagnostics in the separate in-player options overlay', () => {
-    const screen = render(
-      <PlaybackSettingsOverlay
-        onSelectAudio={jest.fn()}
-        onSelectSubtitle={jest.fn()}
-        onToggleStats={jest.fn()}
-        onToggleTraces={jest.fn()}
-        selectedAudioIndex={1}
-        showStats={false}
-        showTraces={false}
-        streamInfo={{
-          audioStreamIndex: 1,
-          audioTracks: [],
-          itemId: 'item-1',
-          playMethod: 'Transcode',
-          qualityOptions: [],
-          subtitleTracks: [],
-          url: 'https://example.com/video.m3u8',
-        }}
-      />,
-    );
-
-    expect(screen.getByText('Diagnostics')).toBeTruthy();
-    expect(screen.getByText('Stats for Nerds: Off')).toBeTruthy();
-  });
-
-  it('offers the sleep timer in the in-player options overlay', () => {
-    const onSelectSleepTimer = jest.fn();
-    const screen = render(
-      <PlaybackSettingsOverlay
-        isEpisode
-        onSelectAudio={jest.fn()}
-        onSelectSleepTimer={onSelectSleepTimer}
-        onSelectSubtitle={jest.fn()}
-        onToggleStats={jest.fn()}
-        onToggleTraces={jest.fn()}
-        selectedAudioIndex={1}
-        showStats={false}
-        showTraces={false}
-        sleepMinutesLeft={12}
-        sleepTimer={15}
-        streamInfo={{
-          audioStreamIndex: 1,
-          audioTracks: [],
-          itemId: 'item-1',
-          playMethod: 'Transcode',
-          qualityOptions: [],
-          subtitleTracks: [],
-          url: 'https://example.com/video.m3u8',
-        }}
-      />,
-    );
-
-    expect(screen.getByText('Sleep timer')).toBeTruthy();
-    expect(screen.getByText('Pauses in 12 min.')).toBeTruthy();
-    fireEvent.press(screen.getByText('End of episode'));
-    expect(onSelectSleepTimer).toHaveBeenCalledWith('endOfItem');
-    fireEvent.press(screen.getByText('90 min'));
-    expect(onSelectSleepTimer).toHaveBeenCalledWith(90);
-  });
-
-  it('marks which subtitle tracks switch in place and which rebuild the stream', () => {
-    // A disc rip can carry twenty tracks whose titles differ only by language.
-    // The badge is the only thing that says whether picking one is free.
-    const screen = render(
-      <PlaybackSettingsOverlay
-        onSelectAudio={jest.fn()}
-        onSelectSubtitle={jest.fn()}
-        onToggleStats={jest.fn()}
-        onToggleTraces={jest.fn()}
-        selectedAudioIndex={1}
-        showStats={false}
-        showTraces={false}
-        streamInfo={{
-          audioStreamIndex: 1,
-          audioTracks: [],
-          itemId: 'item-1',
-          playMethod: 'Transcode',
-          qualityOptions: [],
-          subtitleTracks: [
-            {
-              id: '2',
-              index: 2,
-              title: 'English (SRT)',
-              type: 'Subtitle',
-              burnInRequired: false,
-            },
-            {
-              id: '3',
-              index: 3,
-              title: 'English (PGS)',
-              type: 'Subtitle',
-              burnInRequired: true,
-            },
-          ],
-          url: 'https://example.com/video.m3u8',
-        }}
-      />,
-    );
-
-    expect(screen.getByText('Instant')).toBeTruthy();
-    expect(screen.getByText('Reloads')).toBeTruthy();
   });
 
   it('distinguishes source codecs from delivered codecs and copy from transcode', () => {
@@ -465,7 +459,11 @@ describe('playback diagnostics entry points', () => {
     ).toBeTruthy();
     expect(screen.getByText(/MKV → HLS\/MP4/)).toBeTruthy();
     expect(screen.getByText(/HLS target 2s\s+min segments 1/)).toBeTruthy();
-    expect(screen.getByText(/Astra 1\.7\.1 \(20261204\.05\)/)).toBeTruthy();
+    expect(
+      screen.getByText(`Astra ${APP_VERSION} (${BUILD_NUMBER})`, {
+        exact: false,
+      }),
+    ).toBeTruthy();
     expect(
       screen.getByText(
         /Buffer map\s+ranges 2\s+total ahead 25\.3s\s+next gap 0\.083s/,
@@ -523,9 +521,12 @@ describe('the bitrate cap options', () => {
   it('offers caps low enough to make the server downscale', async () => {
     const screen = render(<SettingsScreen serverProfile={serverProfile} />);
 
-    fireEvent.press(screen.getByTestId('settings-Playback'));
-    fireEvent.press(screen.getByTestId('settings-Max streaming bitrate'));
-    fireEvent.press(screen.getByText('8 Mbps'));
+    await openSettingsSection(screen, 0);
+    await selectSetting(screen, 'Max streaming bitrate');
+    expect(
+      settingRows(settingsProps(screen).model).map((row) => row[2]),
+    ).toContain('8 Mbps');
+    await chooseVisibleSettingsValue(screen, '8 Mbps');
 
     await waitFor(() =>
       expect(mockWritePlaybackPreferences).toHaveBeenCalledWith({

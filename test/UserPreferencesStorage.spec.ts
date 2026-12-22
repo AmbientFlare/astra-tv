@@ -1,6 +1,10 @@
 import {AsyncStorage} from '@amazon-devices/react-native-kepler';
 import {
   defaultUserPreferences,
+  incrementLaunchCount,
+  readAppState,
+  recordPlayback,
+  writeAppState,
   defaultPlaybackPrefs,
   getUserPreferences,
   readPlaybackPreferences,
@@ -171,5 +175,89 @@ describe('the "Continue watching?" episode count', () => {
     );
 
     expect((await getUserPreferences()).stillWatchingAfterEpisodes).toBe(3);
+  });
+});
+
+describe('the shuffle "Continue watching?" time', () => {
+  it('defaults to four hours, including for installs that never set it', async () => {
+    await AsyncStorage.removeItem(KEY);
+    expect((await getUserPreferences()).shuffleStillWatchingAfterMinutes).toBe(
+      240,
+    );
+    const older: Partial<typeof defaultUserPreferences> = {
+      ...defaultUserPreferences,
+    };
+    delete older.shuffleStillWatchingAfterMinutes;
+    await AsyncStorage.setItem(KEY, JSON.stringify(older));
+    expect((await getUserPreferences()).shuffleStillWatchingAfterMinutes).toBe(
+      240,
+    );
+  });
+
+  it('round-trips each choice, never included', async () => {
+    for (const shuffleStillWatchingAfterMinutes of [
+      60, 120, 480, 0, 240,
+    ] as const) {
+      await updateUserPreferences({shuffleStillWatchingAfterMinutes});
+      expect(
+        (await getUserPreferences()).shuffleStillWatchingAfterMinutes,
+      ).toBe(shuffleStillWatchingAfterMinutes);
+    }
+  });
+
+  it('falls back to four hours for a value this build does not offer', async () => {
+    await AsyncStorage.setItem(
+      KEY,
+      JSON.stringify({
+        ...defaultUserPreferences,
+        shuffleStillWatchingAfterMinutes: 7,
+      }),
+    );
+    expect((await getUserPreferences()).shuffleStillWatchingAfterMinutes).toBe(
+      240,
+    );
+  });
+});
+
+describe('concurrent changes to the same saved record', () => {
+  it('preserves both counters and notice state without duplicate reads', async () => {
+    await AsyncStorage.removeItem('astra.appState.v1');
+    jest.mocked(AsyncStorage.getItem).mockClear();
+    await Promise.all([
+      incrementLaunchCount(),
+      recordPlayback(),
+      recordPlayback(),
+      writeAppState({acknowledgedNoticeId: 'welcome'}),
+    ]);
+    expect(await readAppState()).toMatchObject({
+      launchCount: 1,
+      playbackCount: 2,
+      acknowledgedNoticeId: 'welcome',
+    });
+    expect(
+      jest
+        .mocked(AsyncStorage.getItem)
+        .mock.calls.filter(([key]) => key === 'astra.appState.v1'),
+    ).toHaveLength(5);
+  });
+
+  it('merges simultaneous appearance and playback patches', async () => {
+    await AsyncStorage.removeItem('astra.playbackPrefs.v1');
+    await Promise.all([
+      updateUserPreferences({nextEpisodeAutoplay: true}),
+      updateUserPreferences({subtitleMode: 'alwaysOff'}),
+    ]);
+    expect(await getUserPreferences()).toMatchObject({
+      nextEpisodeAutoplay: true,
+      subtitleMode: 'alwaysOff',
+    });
+    await Promise.all([
+      writePlaybackPreferences({showPlaybackStats: true}),
+      writePlaybackPreferences({maxAudioChannels: 2}),
+    ]);
+    expect(await readPlaybackPreferences()).toMatchObject({
+      showPlaybackStats: true,
+      maxAudioChannels: 2,
+    });
   });
 });

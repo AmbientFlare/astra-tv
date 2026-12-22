@@ -1,7 +1,7 @@
 {
   "extends": [
-    "@react-native",
-    "eslint:recommended"
+    "eslint:recommended",
+    "@react-native"
   ],
   "plugins": ["@typescript-eslint"],
   "parserOptions": {

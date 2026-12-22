@@ -2,37 +2,11 @@ export {};
 
 import {
   byteOffsetOfLine,
+  encodeByCopy,
   trimHlsMediaPlaylistForResume,
 } from '../src/w3cmedia/hlsResumePlaylist';
 
-/** Encodes exactly as the filter's fallback path does. */
-const encodeString = (text: string): Uint8Array => {
-  const bytes = new Uint8Array(text.length);
-  for (let index = 0; index < text.length; index += 1) {
-    bytes[index] = text.charCodeAt(index);
-  }
-  return bytes;
-};
-
-/** Mirrors the filter's fast path, so the test pins the shipped behaviour. */
-const encodeByCopy = (
-  source: Uint8Array,
-  trimmed: NonNullable<ReturnType<typeof trimHlsMediaPlaylistForResume>>,
-): Uint8Array | null => {
-  if (!trimmed.suffixCopyable) {
-    return null;
-  }
-  const cutOffset = byteOffsetOfLine(source, trimmed.firstKeptLineIndex);
-  if (cutOffset < 0) {
-    return null;
-  }
-  const header = encodeString(trimmed.header);
-  const suffix = source.subarray(cutOffset);
-  const out = new Uint8Array(header.length + suffix.length);
-  out.set(header, 0);
-  out.set(suffix, header.length);
-  return out;
-};
+const encodeString = (text: string) => Uint8Array.from(Buffer.from(text));
 
 const buildPlaylist = (segmentCount: number, newline = '\n'): string => {
   const lines = [
@@ -88,12 +62,20 @@ describe('copied suffix equals the rebuilt playlist', () => {
     expect(copied).toEqual(encodeString(trimmed!.playlist));
   });
 
-  it('falls back rather than copying when the source uses CRLF', () => {
-    const playlist = buildPlaylist(400, '\r\n');
+  it('preserves UTF-8 bytes and CRLF in the retained suffix', () => {
+    const playlist = buildPlaylist(400, '\r\n')
+      .replace('#EXT-X-VERSION:3', '#EXT-X-VERSION:3\r\n#EXT-X-MAP:URI="é.mp4"')
+      .replace('100.ts', '100.ts?name=日本');
     const trimmed = trimHlsMediaPlaylistForResume(playlist, 600);
     expect(trimmed).not.toBeNull();
-    expect(trimmed!.suffixCopyable).toBe(false);
-    expect(encodeByCopy(encodeString(playlist), trimmed!)).toBeNull();
+    const copied = encodeByCopy(encodeString(playlist), trimmed!);
+    expect(copied).not.toBeNull();
+    expect(Buffer.from(copied!).toString()).toBe(
+      trimmed!.header +
+        playlist.slice(
+          playlist.indexOf('#EXTINF:', playlist.indexOf('/99.ts')),
+        ),
+    );
   });
 
   it('still trims correctly when no media sequence header exists', () => {

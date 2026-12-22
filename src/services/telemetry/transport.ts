@@ -54,7 +54,7 @@ export class TelemetryTransport {
       this.counters.dropped += count;
     }
     if (immediate) {
-      void this.flush();
+      this.flush();
     } else {
       this.schedule(TELEMETRY_FLUSH_INTERVAL_MS);
     }
@@ -78,7 +78,7 @@ export class TelemetryTransport {
         this.inFlight = undefined;
         if (this.flushAgain && !this.stopped) {
           this.flushAgain = false;
-          void this.flush();
+          this.flush();
         }
       });
     return this.inFlight;
@@ -90,7 +90,7 @@ export class TelemetryTransport {
     }
     this.timer = setTimeout(() => {
       this.timer = undefined;
-      void this.flush();
+      this.flush();
     }, delay);
   }
 

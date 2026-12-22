@@ -29,6 +29,9 @@ export interface JellyfinLibrary {
 
 export interface JellyfinPerson {
   birthDate?: string;
+  birthPlace?: string;
+  deathDate?: string;
+  hasImage: boolean;
   id: string;
   imageUrl?: string;
   isFavorite?: boolean;
@@ -50,16 +53,31 @@ export interface JellyfinMediaItem {
    * file-shaped detail (path, size, container) is unknown until then.
    */
   locationType?: string;
+  /** TMDB, IMDb, TVDB and other ids, as the server names them. */
+  providerIds?: Record<string, string>;
   imageUrl?: string;
+  /** Width over height of the Primary image, when the server knows it. */
+  primaryImageAspectRatio?: number;
+  /** An episode's series poster, for poster-shaped rows. */
+  seriesPosterUrl?: string;
+  /** The wide Thumb image at hero size, when the item has one. */
+  thumbUrl?: string;
   backdropUrl?: string;
   communityRating?: number | null;
   criticsRating?: number;
   genres?: string[];
   /** Jellyfin tags every live item from a channel plugin `livestream`. */
   tags?: string[];
+  taglines?: string[];
   indexNumber?: number;
   isFavorite?: boolean;
   isPlayed?: boolean;
+  /** When the viewer last played it, ISO 8601. */
+  lastPlayedDate?: string;
+  /** The clearlogo: the item's own, or its series' for an episode. */
+  logoUrl?: string;
+  /** The series fanart for an episode, used when its own art is masked. */
+  seriesBackdropUrl?: string;
   unplayedItemCount?: number;
   /** Unwatched episodes in this episode's season, itself included. Next Up only. */
   seasonUnplayedCount?: number;
@@ -83,6 +101,12 @@ export interface JellyfinMediaItem {
   }>;
   productionYear?: number;
   premiereDate?: string;
+  /** A series' last air date, ISO 8601. */
+  endDate?: string;
+  /** A series' run state: 'Continuing' or 'Ended'. */
+  status?: string;
+  /** When the server added it, ISO 8601. Orders merged "latest" lists. */
+  dateCreated?: string;
   recursiveItemCount?: number | null;
   runTimeTicks?: number;
   resumePositionTicks?: number;
@@ -95,11 +119,23 @@ export interface JellyfinMediaItem {
 export interface JellyfinMediaSource {
   Bitrate?: number;
   Container?: string;
+  Id?: string;
+  Name?: string;
+  RunTimeTicks?: number;
   MediaStreams?: Array<{
     Channels?: number;
     Codec?: string;
+    DisplayTitle?: string;
     Height?: number;
+    Index?: number;
+    IsDefault?: boolean;
+    IsExternal?: boolean;
+    Language?: string;
+    Profile?: string;
+    Title?: string;
     Type?: string;
+    VideoRangeType?: string;
+    Width?: number;
   }>;
   Size?: number;
 }
@@ -113,6 +149,8 @@ export interface JellyfinMediaStream {
   index?: number;
   isDefault?: boolean;
   language?: string;
+  /** Codec profile, such as `DTS-HD MA` or `Dolby TrueHD + Dolby Atmos`. */
+  profile?: string;
   title?: string;
   type?: string;
   videoRangeType?: string;
@@ -122,6 +160,8 @@ export interface JellyfinMediaStream {
 export interface JellyfinChapter {
   name: string;
   startPositionTicks: number;
+  /** Set when the server has a still for the chapter. */
+  imageTag?: string;
 }
 
 /** A timed range the server marks inside an item, such as its credits. */
@@ -218,11 +258,18 @@ export interface JellyfinStreamInfo {
   url: string;
 }
 
-export type JellyfinSortBy = 'name' | 'dateAdded' | 'releaseDate' | 'rating';
+export type JellyfinSortBy =
+  | 'name'
+  | 'dateAdded'
+  | 'releaseDate'
+  | 'rating'
+  | 'random';
 export type JellyfinImageType = 'Primary' | 'Thumb' | 'Banner';
 
 export interface GetItemsOptions {
-  filters?: Array<'IsFavorite' | 'IsUnplayed'>;
+  /** Abort a request when its owning screen is no longer active. */
+  signal?: AbortController['signal'];
+  filters?: Array<'IsFavorite' | 'IsUnplayed' | 'IsPlayed'>;
   /** Only items tagged with one of these genres (ids from getLibraryGenres). */
   genreIds?: string[];
   imageType?: JellyfinImageType;
@@ -239,11 +286,30 @@ export interface GetItemsOptions {
   /** Paging. Omitted means the whole collection in one response. */
   startIndex?: number;
   limit?: number;
+  /** Ask Jellyfin for 4K media. HDR itself is not exposed by this endpoint. */
+  is4K?: boolean;
+  /** Ask Jellyfin for HD media that is not 4K. */
+  isHD?: boolean;
+  /** Only items released in one of these years. */
+  years?: number[];
+  /** Only items rated one of these (PG, TV-MA...). */
+  officialRatings?: string[];
+  hasSubtitles?: boolean;
+  /** Exclusive sort-name bound, used to count items before an A–Z bucket. */
+  nameLessThan?: string;
 }
 
 export interface JellyfinGenre {
   id: string;
   name: string;
+}
+
+/** A movie and show genre with its title count, for the Genres page. */
+export interface JellyfinGenreSummary extends JellyfinGenre {
+  /** Movies plus shows; undefined when the server does not say. */
+  count?: number;
+  /** The genre's own backdrop, when the server has one. */
+  backdropUrl?: string;
 }
 
 export interface JellyfinItemsPage {
@@ -269,6 +335,11 @@ export interface DiscoveredServer {
   id: string;
   name: string;
   address: string;
+  /**
+   * Found on the local network, or on a device on the viewer's tailnet.
+   * `saved` marks a saved profile listed with them (onboarding's server page).
+   */
+  via?: 'lan' | 'tailnet' | 'saved';
 }
 
 export interface DiscoveryOptions {

@@ -3,6 +3,36 @@
 Code from outside contributors is credited on its entry and, permanently,
 in [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
+## 2.0.0 - Unreleased
+
+### Added
+- A new Home screen: a rotating hero picked from your libraries, rows where the focused card widens to a 16:9 picture with its details, and a side menu with Search, Favorites, Genres, Music, Watch Together, Live TV, a Libraries fold-out and a clock.
+- Home, the player controls and the setup screens are drawn by native views on Vega OS.
+- A new player overlay: peek strip for seeking with the controls hidden, a seek bar and button row, a chapters row with previous and next chapter, and a Bitrate button.
+- Built-in Tailscale. Sign the TV in to your tailnet with a QR code. Servers on the tailnet connect through it, and setup lists Jellyfin servers found on the tailnet.
+- Guided first-run setup: language, Tailscale, server, sign-in, then questions with live previews (subtitles, subtitle look, audio language, accent colour, how you like to watch, whether your server can convert video) and which libraries fill Home. Upgraders keep everything and are walked through the questions once.
+- A splash screen on every launch.
+- Poster quick actions: hold Select or press Menu on any poster.
+- A version picker for titles with more than one version.
+- Spoiler protection: blur unwatched episode thumbnails, or blur them and hide descriptions.
+- Shuffle for a library or series, with "Ask if still watching in shuffle".
+- A card asking for an Appstore rating, with a QR code to the review form. It asks at most twice.
+
+### Changed
+- Library, film, series, search and person pages redesigned, with no always-on toolbar.
+- Built on React Native 0.83 and Vega SDK 2.0. Needs Vega OS 2.0 or later.
+
+### Fixed
+
+- Home shows one loading screen until the featured titles and rows are ready. Slow servers can show available content after eight seconds.
+- Home retries the featured titles after a server failure when you return or retry.
+- On Now refreshes expired listings and switches to the next scheduled programme.
+- Live TV now applies category filters to On Now cards and channel switching.
+  On Now and Guide show separate loading, error and empty states.
+- Shuffle checks the library for playable titles when the first random batch is empty.
+- Repeat shuffle continues when the first batch after a restart only contains the previous title.
+- Player menus and prompts block transport keys and cancel pending hold actions.
+
 ## 1.7.1 - 2026-12-04
 
 ### Added

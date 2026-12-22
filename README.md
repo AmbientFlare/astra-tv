@@ -1,8 +1,8 @@
 # Astra
 
-[![Latest release](https://img.shields.io/badge/release-1.7.1-c9a227?style=flat-square)](https://github.com/AmbientFlare/astra-tv/releases/latest)
+[![Latest release](https://img.shields.io/badge/release-2.0.0-c9a227?style=flat-square)](https://github.com/AmbientFlare/astra-tv/releases/latest)
 [![Amazon Appstore](https://img.shields.io/badge/Amazon%20Appstore-download-232f3e?style=flat-square&logo=amazon)](https://www.amazon.com/gp/mas/dl/android?p=com.astra.tv)
-[![Platform](https://img.shields.io/badge/platform-Fire%20TV%20%C2%B7%20Vega%20OS%201.2%2B-1f232d?style=flat-square)](https://developer.amazon.com/docs/vega/overview.html)
+[![Platform](https://img.shields.io/badge/platform-Fire%20TV%20%C2%B7%20Vega%20OS%202.0%2B-1f232d?style=flat-square)](https://developer.amazon.com/docs/vega/overview.html)
 [![Backend](https://img.shields.io/badge/backend-Jellyfin-00a4dc?style=flat-square&logo=jellyfin&logoColor=white)](https://jellyfin.org)
 [![License](https://img.shields.io/badge/license-source--available-8a8f9c?style=flat-square)](LICENSE.md)
 
@@ -14,7 +14,7 @@ can avoid it. It connects straight to your server. There's no account, no
 subscription and no catalog of its own.
 
 <p align="center">
-  <img src="docs/images/home.jpg" alt="Astra's Home screen: library cards for Movies, TV Shows and Music, then a Continue Watching row" width="900">
+  <img src="docs/images/home.jpg" alt="Astra's Home screen: a featured show from your own library, then a Continue Watching row" width="900">
 </p>
 
 **[Get it on the Amazon Appstore](https://www.amazon.com/gp/mas/dl/android?p=com.astra.tv)** ·
@@ -23,9 +23,8 @@ subscription and no catalog of its own.
 [What's new](https://watchastra.com/releases/)
 
 > Astra is an independent app. It is not made by or affiliated with Jellyfin
-> or Amazon. The screenshots on this page use the public
-> [Jellyfin demo server](https://demo.jellyfin.org/stable), which hosts
-> public-domain films.
+> or Amazon. The screenshots show a private Jellyfin library, with addresses
+> and some artwork blurred. Film and TV artwork belongs to its owners.
 
 ## Contents
 
@@ -42,22 +41,22 @@ subscription and no catalog of its own.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/library.jpg" alt="A movie library grid with a details panel for the focused film"><br><sub><b>Libraries.</b> Browse a grid with the focused title's details beside it. Each library has its own search and genre filter.</sub></td>
-    <td width="50%"><img src="docs/images/movie-detail.jpg" alt="A film's page with Play, Unwatched, Favorite and Trailer buttons, then cast and crew"><br><sub><b>Film pages.</b> Description, rating, cast and similar titles, all from your server.</sub></td>
+    <td width="50%"><img src="docs/images/library.jpg" alt="A library grid"><br><sub><b>Libraries.</b> Each library has its own shuffle, search, filters and sorting.</sub></td>
+    <td width="50%"><img src="docs/images/movie-detail.jpg" alt="A film page"><br><sub><b>Film pages.</b> Description, rating, cast and similar titles, all from your server.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/episode-detail.jpg" alt="An episode page showing resume progress, format badges and the next episode"><br><sub><b>Episodes.</b> Resume where you stopped, see what's left in the season, and jump to the next episode.</sub></td>
-    <td width="50%"><img src="docs/images/player.jpg" alt="The player with its controls up, showing the time of day and a Next Episode hint"><br><sub><b>The player.</b> The time of day shows while the controls are up. On an episode, press Down for the next one.</sub></td>
+    <td width="50%"><img src="docs/images/series.jpg" alt="A series page with its episodes"><br><sub><b>Series.</b> Pick a season and episode, carry on where you stopped, or shuffle.</sub></td>
+    <td width="50%"><img src="docs/images/player.jpg" alt="The player controls with the Bitrate button selected"><br><sub><b>The player.</b> Chapters, audio, subtitles, bitrate and the next episode on one row.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/playback-options.jpg" alt="The Playback Options menu with audio, subtitle, sleep timer and diagnostics choices"><br><sub><b>Playback Options.</b> Press Menu during a video to choose audio, subtitles and a sleep timer.</sub></td>
-    <td width="50%"><img src="docs/images/settings.jpg" alt="The Settings screen: Login, Customization, Playback, Language, crash reports and About"><br><sub><b>Settings.</b> Servers and accounts, themes, playback, and six languages.</sub></td>
+    <td width="50%"><img src="docs/images/quick-actions.jpg" alt="Quick actions on a poster"><br><sub><b>Quick actions.</b> Hold Select on a poster to resume, mark it watched or add it to Favorites.</sub></td>
+    <td width="50%"><img src="docs/images/settings.jpg" alt="The Settings screen"><br><sub><b>Settings.</b> Playback, audio and subtitles, how Home looks, servers and accounts.</sub></td>
   </tr>
 </table>
 
 ## Will it work on my Fire TV?
 
-Astra runs on **Fire TV devices with Vega OS 1.2 or later**. That's the newer
+Astra runs on **Fire TV devices with Vega OS 2.0 or later**. That's the newer
 generation of Fire TV, the ones where the official Jellyfin app isn't
 available.
 
@@ -87,28 +86,30 @@ it to the device.
 The first time Astra opens, it asks which language to use: English, German,
 Spanish, French, Italian or Portuguese.
 
+Next it asks whether you use [Tailscale](https://tailscale.com). If you do, scan
+the QR code with your phone to approve the TV, and Astra can reach your server
+away from home. If you don't know what that is, choose **No**.
+
 ### 2. Connect to your server
 
-<img src="docs/images/setup-server-type.jpg" alt="The 'What are you connecting to?' screen with Jellyfin and Emby (coming soon)" width="560">
+<img src="docs/images/guided-setup.jpg" alt="The 'Find your server' screen listing Jellyfin servers, with addresses blurred" width="560">
 
-Choose **Jellyfin**. Astra then looks for Jellyfin servers on your home
-network and lists any it finds. Pick yours.
+Astra looks for Jellyfin servers on your home network, and on your tailnet if
+you signed in to Tailscale. Pick yours from the list.
 
 If your server isn't listed, for example because it's somewhere else on the
-internet, type its address **in full**, including `http://` or `https://`
+internet, choose **Type an address** and enter it **in full**, including `http://` or `https://`
 and the port:
 
 | Where the server is | What to type |
 | --- | --- |
-| On your home network | `http://192.168.1.50:8096`, using your server's own IP address |
+| On your home network | `http://<server-ip>:8096`, using your server's own IP address |
 | On the internet, behind a domain | `https://jellyfin.example.com` |
 
 Tip: copy the address your phone or laptop uses to open Jellyfin in a
 browser. If that works there, it will work in Astra.
 
 ### 3. Sign in
-
-<img src="docs/images/setup-sign-in.jpg" alt="The sign-in choice: Quick Connect (recommended) or Username & password" width="560">
 
 - **Quick Connect (recommended).** Astra shows a short code. On a phone or
   laptop that's already signed in to Jellyfin, open your profile, choose
@@ -117,21 +118,20 @@ browser. If that works there, it will work in Astra.
   under **Dashboard > General**.
 - **Username & password.** Type them with the on-screen keyboard.
 
-### 4. Answer two questions
+### 4. Answer a few questions
 
-<img src="docs/images/setup-questions.jpg" alt="Step 1 of 2: Can your server convert video? Yes, No, or I don't know" width="560">
+Astra asks about your sound, subtitles, audio language, accent colour, autoplay
+and which libraries belong on Home. It also asks whether your server has a video
+card for converting video. If you're not sure, choose **No, or not sure**. You
+can change every answer later in Settings.
 
-Astra asks whether your server has a graphics card for converting video, and
-whether your sound is stereo or surround. **"I don't know" is fine**: Astra
-works it out from your first few plays. You can change both later in
-**Settings > Playback > Server transcoding** and **Audio output**.
+Updating from 1.x? Your servers, accounts and settings carry over.
 
 ### 5. Add the rest of the household (optional)
 
 Each person can sign in with their own Jellyfin account, so everyone gets
-their own Continue Watching and watch history. Press **Up** on Home, choose
-the profile button at the top left, and pick **Add user**. You can add
-accounts on other servers the same way.
+their own Continue Watching and watch history. Add and switch accounts in
+**Settings > Servers & accounts**. Accounts can be on different servers.
 
 That's it. If something doesn't work, the
 [troubleshooting guide](https://watchastra.com/help/) covers the common
@@ -148,7 +148,10 @@ problems.
   subtitle size, color and background. A track you pick during a series is
   kept for its next episodes.
 - Skip Intro and Skip Credits using your server's markers, autoplay the next
-  episode, and press Down in the player to jump to the next one.
+  episode, or jump to it from the player.
+- Jump between chapters, and change the bitrate without leaving the player.
+- Shuffle a library or a series.
+- Hold Select on a poster for quick actions.
 - Seek with the arrows: presses add up into one jump, and holding speeds up.
   Trickplay thumbnails show if your server has them.
 - A sleep timer, from 15 minutes to the end of the episode.
@@ -171,10 +174,17 @@ problems.
 - Join or start a Jellyfin **SyncPlay** group to watch in step with friends on
   any Jellyfin app.
 
+**Away from home**
+
+- Built-in Tailscale: reach your server from anywhere without opening ports on
+  your router.
+
 **Around the app**
 
-- Several accounts and servers, switched from Home.
-- Three themes (Midnight, Black and Ember) under **Settings > Customization**.
+- Guided setup, and several accounts and servers.
+- Spoiler protection for episodes you haven't watched.
+- Three themes (Midnight, Black and Ember) and four accent colours, under
+  **Settings > Home appearance**.
 - Burn-in protection when music is playing or a video is paused.
 - **Stats for Nerds**: a live overlay showing codecs, bitrate, buffer and
   what the device can decode. It's useful when something won't play.
@@ -189,7 +199,7 @@ and your own server.
 
 Astra also sends crash reports and usage stats to its developer, so problems
 can be found and fixed. This is on by default, and you can turn it off in
-**Settings > Send crash reports and usage stats**. Reports describe what Astra
+**Settings > Privacy & about**. Reports describe what Astra
 was doing and how videos played, such as formats, buffering and errors. They
 **never** include titles, artwork, searches, server addresses, usernames or
 account details. Reports are kept for up to 12 months and are never sold,
@@ -206,7 +216,7 @@ The full policy is at <https://watchastra.com/privacy/>.
 If a video won't play, please include these, because they make it far easier
 to fix:
 
-- the Astra version and build, from **Settings > About**;
+- the Astra version and build, from **Settings > Privacy & about**;
 - your Jellyfin server version, and whether it converts video on a graphics
   card;
 - the file's container, video and audio formats and resolution. Stats for
@@ -218,8 +228,8 @@ if nobody files an issue.
 
 ## What's new
 
-**1.7.1** (December 4, 2026) adds a clock and Next Episode on Down in the
-player, and fixes several crashes. See:
+**2.0.0** is a rebuild: a new Home, a new player, guided setup and built-in
+Tailscale. It needs Vega OS 2.0 or later. See:
 
 - [watchastra.com/releases](https://watchastra.com/releases/), the plain-English
   release notes;

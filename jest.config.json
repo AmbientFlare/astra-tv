@@ -1,7 +1,13 @@
 {
   "preset": "react-native",
   "transform": {
-    "^.+\\.tsx?$": "ts-jest"
+    "^.+\\.tsx?$": [
+      "ts-jest",
+      {
+        "babelConfig": true,
+        "diagnostics": true
+      }
+    ]
   },
   "setupFiles": [
     "./test/setup.js"
@@ -18,7 +24,8 @@
   "moduleNameMapper": {
     "^~/(.*)$": "<rootDir>/src/$1",
     "^@amazon-devices/react-native-kepler$": "<rootDir>/test/__mocks__/react-native-kepler.js",
-    "^@amazon-devices/react-native-async-storage__async-storage$": "<rootDir>/test/__mocks__/async-storage.js"
+    "^@amazon-devices/react-native-async-storage__async-storage$": "<rootDir>/test/__mocks__/async-storage.js",
+    "^\\./Astra[A-Za-z]+Spec$": "<rootDir>/test/__mocks__/astra-home-native.tsx"
   },
   "modulePaths": [
     "<rootDir>/src"
@@ -44,11 +51,5 @@
   "transformIgnorePatterns": [
     "node_modules/(?![\\w\\-_]+)/node_modules/(?!react-native|@react-native)/"
   ],
-  "coverageDirectory": ".tmp/coverage",
-  "globals": {
-    "ts-jest": {
-      "babelConfig": true,
-      "diagnostics": true
-    }
-  }
+  "coverageDirectory": ".tmp/coverage"
 }

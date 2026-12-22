@@ -1,4 +1,8 @@
-import {ServerCapabilities, VideoTranscodeCapability} from './types';
+import {
+  CapabilitySource,
+  ServerCapabilities,
+  VideoTranscodeCapability,
+} from './types';
 
 /**
  * What a server is assumed to be before anyone has said otherwise.
@@ -16,6 +20,7 @@ export const defaultServerCapabilities: ServerCapabilities = {
   maxAudioChannelsSource: 'default',
   lastTranscodeProbeAtMs: 0,
   interviewCompleted: false,
+  serverSetupDone: false,
   pendingCapabilityNotice: false,
   updatedAtMs: 0,
 };
@@ -55,7 +60,12 @@ export const shouldProbeTranscode = (
   capability: VideoTranscodeCapability,
   lastTranscodeProbeAtMs: number,
   nowMs: number,
+  source: CapabilitySource,
 ) =>
+  // Someone who said there is no video card meant it: Astra never asks that
+  // server to convert and never re-tests the answer. Only a guessed or
+  // measured answer is worth re-checking.
+  !(capability === 'cpu' && source === 'stated') &&
   suppressesForcedTranscode(capability) &&
   nowMs - lastTranscodeProbeAtMs >= TRANSCODE_PROBE_INTERVAL_MS;
 
@@ -69,9 +79,10 @@ export const shouldAttemptServerTranscode = (
   capability: VideoTranscodeCapability,
   lastTranscodeProbeAtMs = 0,
   nowMs = Date.now(),
+  source: CapabilitySource = 'default',
 ) =>
   !suppressesForcedTranscode(capability) ||
-  shouldProbeTranscode(capability, lastTranscodeProbeAtMs, nowMs);
+  shouldProbeTranscode(capability, lastTranscodeProbeAtMs, nowMs, source);
 
 /**
  * Whether to warn the viewer that a heavy title may not play smoothly.

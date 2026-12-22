@@ -18,10 +18,21 @@ from typing import Callable, Dict, List, Optional, Tuple
 from stick import Stats, Stick, StickError
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-# Remote presses that take a freshly started app from Home to the detail page
-# of something playable. The default suits the lab server: down to the Movies
-# row, second library, first title.
-DEFAULT_ITEM_PATH = 'RIGHT,RIGHT,RIGHT,ENTER,ENTER'
+# From Row 1 (one Down from the hero), focus is the first Continue Watching
+# card on the test fixture.
+DEFAULT_ITEM_PATH = 'ENTER'
+# Home opens on the hero; its More Info pill is the landmark.
+HERO_LANDMARK = 'More Info'
+HOME_LANDMARKS = (HERO_LANDMARK, 'Continue Watching', 'On Now')
+# The library page: the old one says Sort by; the new one has Filter, and
+# Shuffle in libraries that can shuffle.
+LIBRARY_LANDMARKS = ('Sort by', 'Filter', 'Shuffle')
+# The detail page: the old one spells out Favorite; the new one has icon
+# buttons, with More Like This under them.
+DETAIL_LANDMARKS = ('Favorite', 'More Like This')
+RAIL_LABELS = ('Home', 'Search', 'Favorites', 'Watch Together', 'Settings')
+# The Music page's two tabs.
+MUSIC_LANDMARKS = ('Artists', 'Albums')
 
 
 # Long enough for the system to suspend JS and look for a held decoder.
@@ -105,6 +116,7 @@ class Session:
         # app crashed or was ended and came back, whatever the screen shows.
         self.pid: Optional[int] = None
         self.server = Server()
+        self.home_landmark: Optional[str] = None
 
     def expect_same_process(self, state: str = 'VISIBLE') -> None:
         pid, now = self.stick.process()
@@ -156,11 +168,106 @@ class Session:
             time.sleep(2)
         raise Failed('Playback is not advancing (last position: %s).' % last)
 
+    def expect_any(
+        self, name: str, landmarks: Tuple[str, ...], timeout: float = 20
+    ) -> str:
+        """Wait until any one of the landmarks is on screen."""
+        deadline = time.time() + timeout
+        while True:
+            text = self.stick.screen_text(name)
+            if has_any(text, landmarks):
+                return text
+            if time.time() > deadline:
+                raise Failed(
+                    'Expected %s on screen.'
+                    % ' or '.join('"%s"' % x for x in landmarks)
+                )
+            time.sleep(1.5)
+
+    def expect_detail(self, name: str, timeout: float = 20) -> str:
+        return self.expect_any(name, DETAIL_LANDMARKS, timeout)
+
     def expect_text(self, name: str, wanted: str, timeout: float = 30) -> str:
         text = self.stick.wait_for_text(name, wanted, timeout)
         if text is None:
             raise Failed('Expected "%s" on screen.' % wanted)
         return text
+
+    def expect_home_landmark(self, name: str, timeout: float = 30) -> str:
+        """Wait for visible Home content; On Now is the documented fallback."""
+        deadline = time.time() + timeout
+        text = ''
+        while time.time() < deadline:
+            text = self.stick.screen_text(name)
+            for landmark in HOME_LANDMARKS:
+                if landmark.lower() in text.lower():
+                    self.home_landmark = landmark
+                    return landmark
+            time.sleep(1.5)
+        raise Failed(
+            'Home did not show the hero, Continue Watching or On Now. Check '
+            'the Home rows and server content. Last screen text: ' + text
+        )
+
+    def to_row_one(self, name: str) -> None:
+        """Down from the hero, if Home is showing it, onto Row 1."""
+        if HERO_LANDMARK.lower() in self.stick.screen_text(name).lower():
+            self.stick.press('DOWN')
+            time.sleep(1.5)
+
+    def require_continue_card(self, name: str) -> None:
+        self.to_row_one(name + '-hero')
+        text = self.stick.screen_text(name)
+        if 'continue watching' not in text.lower():
+            raise Failed(
+                'Playback checks require the dedicated Continue Watching '
+                'fixture card. The Home landmark was %s.'
+                % (self.home_landmark or 'not detected')
+            )
+
+    def expect_rail_state(self, opened: bool, name: str, timeout: float = 8) -> str:
+        deadline = time.time() + timeout
+        text = ''
+        while time.time() < deadline:
+            text = self.stick.screen_text_left(name)
+            # The focused item is white on the accent pill, which the OCR
+            # often drops, so any three of the menu's labels will do.
+            has_rail_labels = sum(
+                label.lower() in text.lower()
+                for label in RAIL_LABELS
+            ) >= 3
+            if has_rail_labels == opened:
+                return text
+            time.sleep(1)
+        state = 'open' if opened else 'closed'
+        raise Failed(
+            'The left-side OCR did not prove the rail was %s. Last text: %s'
+            % (state, text)
+        )
+
+    def open_rail(self, name: str) -> Tuple[bool, bool, bool]:
+        """Left into the menu. Returns whether it lists Genres, Live TV and
+        Music.
+
+        Focus starts on Home. Genres follows Favorites on builds that have
+        it; Live TV and Music come next, before Watch Together, only when
+        the server has them.
+        """
+        self.stick.press('LEFT')
+        text = self.expect_rail_state(True, name)
+        # Whole, capitalised words: the hero's synopsis shows beside the
+        # menu, and it could mention music in passing.
+        words = text.split()
+        return (
+            'Genres' in words,
+            bool(re.search(r'\bLive TV\b', text)),
+            'Music' in words,
+        )
+
+    def back_home(self, name: str) -> None:
+        self.stick.press('BACK')
+        self.expect_rail_state(False, name + '-rail')
+        self.expect_home_landmark(name, 15)
 
     def open_exit_prompt(self) -> None:
         # Back hides the controls first if they are up, then asks. A third
@@ -226,7 +333,7 @@ class Session:
 
     def launch(self) -> None:
         stick = self.stick
-        stick.press('BACK')  # Wakes the stick from its screensaver.
+        stick.wake_screensaver()
         if stick.process()[1] == 'VISIBLE':
             # Ending Astra mid-film leaves the server transcoding the rest
             # of it into its cache, about 10 GB a time on the lab server.
@@ -237,16 +344,59 @@ class Session:
         time.sleep(6)
         if "what's new" in stick.screen_text('launch').lower():
             stick.press('ENTER')
-        text = self.expect_text('home', 'Settings', 30)
-        if 'Search' not in text:
-            raise Failed('Home did not render its top bar.')
+        self.expect_text('home', HERO_LANDMARK, 30)
+        self.home_landmark = HERO_LANDMARK
         self.pid, state = self.stick.process()
         if self.pid is None or state != 'VISIBLE':
             raise Failed('Astra is not in the foreground after launch.')
 
     def open_item(self) -> None:
+        # Menu opens the focused Continue card's detail page. Select now plays
+        # directly from Home, so detail-page checks use the context action.
+        self.require_continue_card('open-item-home')
+        self.stick.press('MENU')
+        self.expect_detail('detail', 20)
+
+    def hero_open(self) -> None:
+        # Home opens with focus on the hero; Select opens its film, or its
+        # grid when the hero happens to be a collection.
+        self.stick.press('ENTER')
+        self.expect_any('hero-detail', DETAIL_LANDMARKS + LIBRARY_LANDMARKS)
+        self.stick.press('BACK')
+        self.expect_text('hero-back', HERO_LANDMARK, 15)
+
+    def rail(self) -> None:
+        genres, live_tv, music = self.open_rail('rail-open')
+        # Home, Search, Favorites, [Genres], [Live TV], [Music], Watch
+        # Together, then Libraries, which folds out to list every library.
+        self.stick.press(*['DOWN'] * (4 + genres + live_tv + music))
+        self.stick.press('ENTER')
+        time.sleep(1)
+        self.stick.press('DOWN', 'ENTER')
+        self.expect_rail_state(False, 'rail-closed')
+        self.expect_any('rail-library', LIBRARY_LANDMARKS)
+        self.back_home('rail-home')
+
+    def rail_music(self) -> None:
+        genres, live_tv, music = self.open_rail('music-rail')
+        if not music:
+            self.stick.press('RIGHT')
+            self.expect_rail_state(False, 'music-rail-closed')
+            raise Skipped('the server has no music library')
+        self.stick.press(*['DOWN'] * (3 + genres + live_tv))
+        self.stick.press('ENTER')
+        for landmark in MUSIC_LANDMARKS:
+            self.expect_text('music', landmark, 20)
+        self.back_home('music-home')
+
+    def one_press_play(self) -> None:
+        # require_continue_card moves Down off the hero onto Row 1.
+        self.require_continue_card('one-press-home')
         self.stick.press(*self.item_path, gap=2.5)
-        self.expect_text('detail', 'Favorite', 20)
+        self.expect_advancing('one-press-play')
+        self.open_exit_prompt()
+        self.stick.press('RIGHT', 'ENTER')
+        self.expect_home_landmark('one-press-home', 20)
 
     def start(self) -> None:
         # A title with saved progress offers Resume first and Play from
@@ -324,7 +474,7 @@ class Session:
     def exit_leave(self) -> None:
         self.open_exit_prompt()
         self.stick.press('RIGHT', 'ENTER')
-        self.expect_text('left', 'Favorite', 15)
+        self.expect_detail('left', 15)
 
     def play_again(self) -> None:
         # A second session right after the first was torn down.
@@ -368,13 +518,13 @@ class Session:
         self.expect_same_process('NOT_VISIBLE')
         self.stick.bring_forward()
         # The player gives way to the page it was opened from.
-        self.expect_text('foreground', 'Favorite', 20)
+        self.expect_detail('foreground', 20)
         self.expect_same_process()
         self.stick.press('ENTER')
         self.expect_advancing('after-background')
         self.open_exit_prompt()
         self.stick.press('RIGHT', 'ENTER')
-        self.expect_text('end', 'Favorite', 15)
+        self.expect_detail('end', 15)
 
 
     def force_close(self) -> None:
@@ -390,7 +540,7 @@ class Session:
             raise Skipped('the server removed the transcode by itself')
         self.stick.launch()
         time.sleep(6)
-        self.expect_text('relaunch', 'Settings', 30)
+        self.expect_home_landmark('relaunch', 30)
         self.pid, state = self.stick.process()
         if self.pid is None or state != 'VISIBLE':
             raise Failed('Astra is not in the foreground after relaunch.')
@@ -409,9 +559,8 @@ class Session:
         # able to carry on.
         self.server.require(sweep=True)
         # The step before leaves Astra on Home, unless it was skipped.
-        if 'Favorite' not in self.stick.screen_text('sweep-where'):
-            self.stick.press(*self.item_path, gap=2.5)
-            self.expect_text('sweep-detail', 'Favorite', 20)
+        if not is_detail(self.stick.screen_text('sweep-where')):
+            self.open_item()
         before = self.server.sessions()
         self.play_from_detail('sweep')
         prefix, files = self.finished_transcode(before)
@@ -440,11 +589,24 @@ class Session:
                 reached = stats.position
         self.open_exit_prompt()
         self.stick.press('RIGHT', 'ENTER')
-        self.expect_text('sweep-end', 'Favorite', 15)
+        self.expect_home_landmark('sweep-end', 15)
+
+
+def has_any(text: str, landmarks: Tuple[str, ...]) -> bool:
+    lower = text.lower()
+    return any(mark.lower() in lower for mark in landmarks)
+
+
+def is_detail(text: str) -> bool:
+    return has_any(text, DETAIL_LANDMARKS)
 
 
 STEPS: List[Tuple[str, str]] = [
-    ('launch', 'Cold start reaches Home'),
+    ('launch', 'Cold start reaches the Home hero'),
+    ('hero_open', 'Select on the hero opens its detail page; Back returns'),
+    ('rail', 'Libraries folds out in the menu and opens a library'),
+    ('rail_music', 'Music in the menu opens the Music page'),
+    ('one_press_play', 'Select on the launch card starts playback'),
     ('open_item', 'Home to a detail page'),
     ('start', 'Playback starts and advances, on this build'),
     ('pause_and_resume', 'Pause holds the position; resume moves on'),
@@ -464,8 +626,28 @@ STEPS: List[Tuple[str, str]] = [
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--install', metavar='VPKG', help='install this package first')
+    parser.add_argument('--app-id', default='com.astra.tv.main',
+                        help='application id to inspect or launch')
+    parser.add_argument('--extended', action='store_true', help='include thread roles with --observe')
+    parser.add_argument('--observe', action='store_true',
+                        help='sample app and system memory without input or lifecycle changes')
+    parser.add_argument('--count', type=int, default=12,
+                        help='number of read-only samples in --observe mode')
+    parser.add_argument('--interval', type=float, default=5.0,
+                        help='seconds between samples in --observe mode')
     parser.add_argument('--list', action='store_true', help='list the steps and exit')
     args = parser.parse_args()
+    from observe import valid_app_id
+    if not valid_app_id(args.app_id):
+        parser.error('--app-id must be a package/component identifier')
+    if args.count <= 0 or args.interval <= 0:
+        parser.error('--count and --interval must be positive')
+    if args.extended and not args.observe:
+        parser.error('--extended requires --observe')
+    if args.observe:
+        from observe import run_observer
+        return run_observer(os.environ.get('ASTRA_STICK'), args.app_id,
+                            args.count, args.interval, extended=args.extended)
     if args.list:
         for name, title in STEPS:
             print('%-18s %s' % (name, title))
@@ -474,18 +656,22 @@ def main() -> int:
     out_dir = os.path.join(
         REPO, 'tmp', 'stick-test', time.strftime('%Y%m%d-%H%M%S')
     )
+    selected_serial = os.environ.get('ASTRA_STICK')
     try:
-        stick = Stick(os.environ.get('ASTRA_STICK'), out_dir)
+        stick = Stick(selected_serial, out_dir, args.app_id)
         if args.install:
             print('Installing %s' % args.install)
             stick.install(args.install)
     except StickError as error:
-        print(error, file=sys.stderr)
+        message = str(error)
+        if selected_serial:
+            message = message.replace(selected_serial, '[device]')
+        print(message, file=sys.stderr)
         return 2
     item_path = os.environ.get('ASTRA_STICK_ITEM_PATH', DEFAULT_ITEM_PATH)
     session = Session(stick, [key.strip() for key in item_path.split(',')])
 
-    print('Stick %s, build %s' % (stick.serial, expected_build()))
+    print('Stick selected, build %s' % expected_build())
     print('Screenshots: %s\n' % out_dir)
     stick.start_log()
     try:
@@ -526,7 +712,8 @@ def run_steps(stick: Stick, session: Session) -> int:
             continue
         except (Failed, StickError) as error:
             print('FAIL  %s' % title)
-            print('      %s' % str(error).replace('\n', '\n      '))
+            message = str(error).replace(stick.serial, '[device]')
+            print('      %s' % message.replace('\n', '\n      '))
             try:
                 stick.shot('FAILED-' + name)
                 session.leave_player()

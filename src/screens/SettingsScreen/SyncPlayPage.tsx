@@ -65,7 +65,7 @@ export const SyncPlayPage = ({
 
   useEffect(() => {
     if (!snapshot.group) {
-      void refresh();
+      refresh();
     }
   }, [refresh, snapshot.group]);
 
@@ -136,7 +136,6 @@ export const SyncPlayPage = ({
             ) : null}
           </View>
           <MenuRow
-            icon="×"
             preferred={true}
             title={t('syncPlay.leave')}
             subtitle={t('syncPlay.leaveHint')}
@@ -147,7 +146,6 @@ export const SyncPlayPage = ({
         <>
           {groups?.map((candidate, index) => (
             <MenuRow
-              icon="◈"
               key={candidate.GroupId}
               preferred={index === 0}
               title={candidate.GroupName}
@@ -156,24 +154,22 @@ export const SyncPlayPage = ({
                   ? t(syncPlayStateLabel[candidate.State])
                   : candidate.State
               }`}
-              onPress={() => void join(candidate)}
+              onPress={() => { join(candidate); }}
             />
           ))}
           {access === 'CreateAndJoinGroups' ? (
             <MenuRow
-              icon="+"
               preferred={!groups?.length}
               title={t('syncPlay.startGroup')}
               subtitle={t('syncPlay.othersCanJoin', {name: groupName})}
-              onPress={() => void create()}
+              onPress={() => { create(); }}
             />
           ) : null}
           <MenuRow
-            icon="↻"
             preferred={!groups?.length && access !== 'CreateAndJoinGroups'}
             title={t('syncPlay.lookAgain')}
             subtitle={t('syncPlay.lookAgainHint')}
-            onPress={() => void refresh()}
+            onPress={() => { refresh(); }}
           />
         </>
       )}
