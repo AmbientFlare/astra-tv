@@ -322,6 +322,13 @@ class Stick:
             _ocr(ImageOps.invert(ImageOps.grayscale(left)), psm=11).split()
         )
 
+    def screen_text_crop(self, name: str, box: Tuple[int, int, int, int]) -> str:
+        """Read a known small UI label at native 1920x1080 coordinates."""
+        image = self.shot(name).resize((1920, 1080))
+        crop = ImageOps.invert(ImageOps.grayscale(image.crop(box)))
+        crop = ImageOps.expand(crop, border=12, fill='white')
+        return ' '.join(_ocr(crop, psm=7).split())
+
     def stats(self, name: str) -> Stats:
         image = self.shot(name)
         width, height = image.size

@@ -560,6 +560,40 @@ describe('PlayerScreen native session integration', () => {
       await dispose(view);
     });
 
+    it.each([false, true])(
+      'rewinds MPEG-TS in place only if the target is buffered (buffered=%s)',
+      async (buffered) => {
+        (getStreamUrl as jest.Mock).mockResolvedValue({
+          ...stream,
+          outputContainer: 'ts',
+        });
+        const {view, video} = await atPosition(85);
+        video.buffered = {
+          length: 1,
+          start: () => (buffered ? 50 : 80),
+          end: () => 125,
+        };
+        await press('left');
+        await press('left');
+        await advance();
+        if (buffered) {
+          expect(video.currentTime).toBe(65);
+          expect(getStreamUrl).toHaveBeenCalledTimes(1);
+          await act(async () => {
+            video.emit('seeked');
+            await flush();
+          });
+        } else {
+          expect(video.currentTime).toBe(85);
+          expect(getStreamUrl).toHaveBeenCalledTimes(2);
+          expect((getStreamUrl as jest.Mock).mock.calls[1][4]).toBe(
+            65 * 10000000,
+          );
+        }
+        await dispose(view);
+      },
+    );
+
     it('waits for a direct-file reload to seek instead of leaving a delayed resume timer', async () => {
       (getStreamUrl as jest.Mock).mockResolvedValue({
         ...stream,

@@ -2,6 +2,7 @@ import React from 'react';
 import {Animated, StyleSheet} from 'react-native';
 import {act, fireEvent, render, within} from '@testing-library/react-native';
 import {useTVEventHandler} from '@amazon-devices/react-native-kepler';
+import {HomeRow} from '../src/screens/HomeScreen/HomeRow';
 import {
   DETAILS_RUN_DELAY_MS,
   RowStrip,
@@ -268,6 +269,34 @@ describe('RowStrip', () => {
     const spot = getByTestId('row-wide-latestMovies');
     expect(within(spot).queryByTestId('row-ring-latestMovies')).toBeNull();
     expect(getByTestId('row-ring-latestMovies')).toBeTruthy();
+  });
+
+  it('leaves a gap below the heading and above the focused row outline', () => {
+    const noop = () => undefined;
+    const {getByText, getByTestId} = render(
+      <HomeRow
+        row={row(2, {
+          id: 'continue',
+          title: 'Continue Watching',
+          shape: 'landscape',
+        })}
+        accent="#7B61FF"
+        nextUpIds={new Set()}
+        spoiler="off"
+        onCardFocus={noop}
+        onCardBlur={noop}
+        onActivate={noop}
+        onOpenItem={noop}
+        registerCard={noop}
+        registerRow={noop}
+      />,
+    );
+    fireEvent(getByTestId('row-wide-continue'), 'focus');
+    const heading = StyleSheet.flatten(
+      getByText('Continue Watching').props.style,
+    );
+    const ring = StyleSheet.flatten(getByTestId('row-ring-continue').props.style);
+    expect(heading.marginBottom + ring.top).toBeCloseTo(5);
   });
 
   it('updates the wide spot 120 ms after the last press', () => {

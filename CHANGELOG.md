@@ -32,6 +32,9 @@ in [CONTRIBUTORS.md](CONTRIBUTORS.md).
 - Shuffle checks the library for playable titles when the first random batch is empty.
 - Repeat shuffle continues when the first batch after a restart only contains the previous title.
 - Player menus and prompts block transport keys and cancel pending hold actions.
+- Rewinding a converted MPEG-TS video past what is still loaded goes to the requested position instead of jumping ahead.
+- Home row titles keep a clear gap above the focused card's outline.
+- Settings shows Tailscale's real state instead of "Connecting…" while it is idle.
 
 ## 1.7.1 - 2026-12-04
 
