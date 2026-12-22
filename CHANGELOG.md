@@ -3,7 +3,7 @@
 Code from outside contributors is credited on its entry and, permanently,
 in [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
-## 2.0.0 - Unreleased
+## 2.0.0 - 2026-12-22
 
 ### Added
 - A new Home screen: a rotating hero picked from your libraries, rows where the focused card widens to a 16:9 picture with its details, and a side menu with Search, Favorites, Genres, Music, Watch Together, Live TV, a Libraries fold-out and a clock.
