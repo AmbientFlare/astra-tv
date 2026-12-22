@@ -53,6 +53,11 @@ const STRIP_MS = 180;
 const WIDE_FADE_MS = 150;
 /** Room above and below the belt for the raised spot. */
 const RISE_ROOM = 8;
+/** The focus ring is 3 dp wide and sits 2 dp outside the raised art. */
+const RING_WIDTH = 3;
+const RING_OUTSET = 2 + RING_WIDTH;
+export const ROW_STRIP_FOCUS_TOP_OUTSET =
+  (NARROW.height * (BELT_RAISE - 1)) / 2 + RING_OUTSET;
 /** The row's left inset; the sliver starts here. */
 const INSET = 5;
 const PLACEHOLDER = colors.surface.card;
@@ -499,11 +504,6 @@ export const RowStrip = React.memo(function RowStripView({
   );
 });
 
-/** The native focus ring's gap and width around the raised spot. */
-// A white ring, clear of the art, as on cast photos: 3 dp wide, 2 dp out.
-const RING_WIDTH = 3;
-const RING_OUTSET = 2 + RING_WIDTH;
-
 const styles = StyleSheet.create({
   line: {height: NARROW.height},
   shown: {opacity: 1},
@@ -538,7 +538,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left:
       INSET + BELT_SPOT_X - (WIDE.width * (BELT_RAISE - 1)) / 2 - RING_OUTSET,
-    top: (-NARROW.height * (BELT_RAISE - 1)) / 2 - RING_OUTSET,
+    top: -ROW_STRIP_FOCUS_TOP_OUTSET,
     width: WIDE.width * BELT_RAISE + RING_OUTSET * 2,
     height: NARROW.height * BELT_RAISE + RING_OUTSET * 2,
     borderColor: colors.text.primary,

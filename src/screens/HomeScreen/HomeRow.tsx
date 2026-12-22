@@ -14,7 +14,7 @@ import {colors} from '../../theme';
 import {formatRuntimeShort} from '../../utils/duration';
 import {CARD_GAP, CARD_SIZES, CardFocusTarget, HomeCard} from './HomeCard';
 import {HomeRowModel, ROW_HEIGHT} from './rows';
-import {RowStrip} from './RowStrip';
+import {ROW_STRIP_FOCUS_TOP_OUTSET, RowStrip} from './RowStrip';
 import {SeeAllTarget, clampColumn, isSeeAllColumn} from './rowStrip';
 
 const episodeCode = (item: JellyfinMediaItem): string | undefined => {
@@ -125,7 +125,7 @@ const StripRow = ({
 
   return (
     <View style={styles.row} testID={`home-row-${row.id}`}>
-      <Text style={styles.heading} numberOfLines={1}>
+      <Text style={[styles.heading, styles.stripHeading]} numberOfLines={1}>
         {row.title}
       </Text>
       <RowStrip
@@ -289,6 +289,7 @@ const CardRow = function CardRow({
 
 /** The empty space under a row's cards. */
 export const ROW_PAD_BOTTOM = 5;
+const HEADING_GAP = 5;
 
 const styles = StyleSheet.create({
   row: {paddingTop: 4, paddingBottom: ROW_PAD_BOTTOM},
@@ -297,8 +298,9 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '600',
     marginLeft: 5,
-    marginBottom: 5,
+    marginBottom: HEADING_GAP,
   },
+  stripHeading: {marginBottom: HEADING_GAP + ROW_STRIP_FOCUS_TOP_OUTSET},
   cards: {paddingHorizontal: 5, paddingTop: 4},
   gap: {width: CARD_GAP},
 });

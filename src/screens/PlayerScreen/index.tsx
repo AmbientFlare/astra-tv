@@ -142,6 +142,8 @@ import {
 import {
   assertPlayableUrl,
   isAdaptiveStream,
+  isBufferedTime,
+  isMpegTsHls,
   RELOAD_JUMP_THRESHOLD_SECONDS,
   seriesPickFor,
   startupFailureMessage,
@@ -962,7 +964,22 @@ export const PlayerScreen = ({
           ? Math.min(Math.max(0, duration - 1), targetSeconds)
           : targetSeconds,
       );
+      const mediaTarget = logicalToMediaTime(
+        target,
+        mediaTimelineOffsetSeconds.current,
+      );
+      const stream = streamInfo.current;
+      // On Vega, Shaka can jump to the surviving forward buffer while an
+      // evicted MPEG-TS region is still being fetched after a backward seek.
+      // Reload at the requested position to start with a clean buffer.
+      const rewindOutsideBuffer =
+        target < fromSeconds &&
+        stream &&
+        !stream.isLive &&
+        isMpegTsHls(stream) &&
+        !isBufferedTime(video.buffered, mediaTarget);
       if (
+        rewindOutsideBuffer ||
         requiresStreamReload(fromSeconds, target, firstAvailableSeconds.current)
       ) {
         if (!allowReload) {
@@ -985,10 +1002,6 @@ export const PlayerScreen = ({
         return;
       }
       healthMonitor.current.reset();
-      const mediaTarget = logicalToMediaTime(
-        target,
-        mediaTimelineOffsetSeconds.current,
-      );
       const mediaDuration =
         typeof video.duration === 'number' && Number.isFinite(video.duration)
           ? video.duration

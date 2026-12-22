@@ -1,5 +1,5 @@
 export const APP_VERSION = '2.0.0';
-export const BUILD_NUMBER = '20261221.01';
+export const BUILD_NUMBER = '20261221.02';
 export const BUILD_DATE = '2026-12-21';
 
 // Physical-device testing confirmed that this Fire TV/Vega HLS/fMP4 path

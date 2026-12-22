@@ -3,6 +3,7 @@
  * touches React, the media element or the network, so each rule is
  * unit-testable on its own and the screen only wires the results up.
  */
+import type {TimeRanges} from '@amazon-devices/react-native-w3cmedia';
 import {
   isSecondaryTrack,
   JellyfinMediaItem,
@@ -82,6 +83,22 @@ export const RELOAD_JUMP_THRESHOLD_SECONDS = 60;
 
 export const isAdaptiveStream = (url: string) =>
   url.includes('.m3u8') || url.includes('.mpd');
+
+export const isMpegTsHls = (stream: {url: string; outputContainer?: string}) =>
+  /\.m3u8(?:$|\?)/i.test(stream.url) &&
+  /^(?:ts|mpeg-?ts)$/i.test(stream.outputContainer ?? '');
+
+export const isBufferedTime = (
+  buffered: Pick<TimeRanges, 'length' | 'start' | 'end'>,
+  seconds: number,
+) => {
+  for (let i = 0; i < buffered.length; i++) {
+    if (seconds >= buffered.start(i) && seconds < buffered.end(i)) {
+      return true;
+    }
+  }
+  return false;
+};
 
 export const assertPlayableUrl = (url: string) => {
   const parsed = new URL(url);

@@ -219,6 +219,10 @@ class Session:
         self.to_row_one(name + '-hero')
         text = self.stick.screen_text(name)
         if 'continue watching' not in text.lower():
+            text += ' ' + self.stick.screen_text_crop(
+                name + '-row-header', (205, 75, 550, 110)
+            )
+        if 'continue watching' not in text.lower():
             raise Failed(
                 'Playback checks require the dedicated Continue Watching '
                 'fixture card. The Home landmark was %s.'
@@ -298,11 +302,20 @@ class Session:
             time.sleep(1)
 
     def play_from_detail(self, name: str) -> None:
-        if 'Play from Start' in self.stick.screen_text(name + '-buttons'):
+        self.play_from_start(name + '-buttons')
+        self.expect_advancing(name)
+
+    def detail_play_label(self, name: str) -> str:
+        # The Resume pill is outside the centre OCR crop. Its adjacent
+        # start-over control is icon-only until focused in Astra 2.0.
+        return self.stick.screen_text_crop(name, (55, 448, 375, 505)).lower()
+
+    def play_from_start(self, name: str) -> None:
+        text = self.stick.screen_text(name).lower()
+        if 'play from start' in text or 'resume' in self.detail_play_label(name + '-pill'):
             self.stick.press('RIGHT', 'ENTER')
         else:
             self.stick.press('ENTER')
-        self.expect_advancing(name)
 
     def finished_transcode(self, before: Dict[str, int]) -> Tuple[str, int]:
         """Waits for the server to finish transcoding what is playing.
@@ -351,10 +364,17 @@ class Session:
             raise Failed('Astra is not in the foreground after launch.')
 
     def open_item(self) -> None:
-        # Menu opens the focused Continue card's detail page. Select now plays
-        # directly from Home, so detail-page checks use the context action.
+        # Select plays directly from Home. Open the card's Details via Menu.
         self.require_continue_card('open-item-home')
+        self.stick.press(*self.item_path[:-1])
         self.stick.press('MENU')
+        time.sleep(1)
+        menu = self.stick.screen_text('item-menu').lower()
+        if 'details' in menu and 'mark as' in menu:
+            # Details follows Play/Resume, optional Restart, Watched and Favorite.
+            steps = 4 if 'play from beginning' in menu else 3
+            self.stick.press(*(['DOWN'] * steps), 'ENTER')
+            self.expect_any('detail-content', ('More Like This', 'Cast & Crew'))
         self.expect_detail('detail', 20)
 
     def hero_open(self) -> None:
@@ -399,12 +419,7 @@ class Session:
         self.expect_home_landmark('one-press-home', 20)
 
     def start(self) -> None:
-        # A title with saved progress offers Resume first and Play from
-        # Start second; one without has a single Play button.
-        if 'Play from Start' in self.stick.screen_text('detail-buttons'):
-            self.stick.press('RIGHT', 'ENTER')
-        else:
-            self.stick.press('ENTER')
+        self.play_from_start('detail-buttons')
         position = self.expect_advancing('start')
         if position > 60:
             raise Failed('Started at %d s, not at the beginning.' % position)
@@ -494,7 +509,9 @@ class Session:
             raise Failed('Could not seek far enough in (reached %d s).' % saved)
         self.open_exit_prompt()
         self.stick.press('RIGHT', 'ENTER')
-        self.expect_text('resume-detail', 'Resume', 15)
+        self.expect_detail('resume-detail', 15)
+        if 'resume' not in self.detail_play_label('resume-pill'):
+            self.expect_text('resume-label', 'Resume', 10)
         self.stick.press('ENTER')
         resumed = self.expect_advancing('resumed-at')
         # It may back up a little to a keyframe, and a few seconds pass

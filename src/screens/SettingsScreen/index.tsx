@@ -56,6 +56,7 @@ import {
   tailnetStatus,
   getTailnetEnabled,
 } from '../../services/tailnet';
+import {describeTailnet} from '../../components/TailscaleSignIn';
 import {
   configureCrashReports,
   readCrashReportsEnabled,
@@ -271,11 +272,9 @@ export const SettingsScreen = ({
       setTailnet(
         !enabled
           ? t('tailscale.off')
-          : status?.state === 2
-          ? t('tailscale.connected', {ip: status.ip})
           : status?.state === 3
           ? t('settings.waitingApproval')
-          : t('tailscale.starting'),
+          : describeTailnet(status),
       );
     };
     refresh();

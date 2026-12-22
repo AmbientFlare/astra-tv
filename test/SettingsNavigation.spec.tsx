@@ -5,6 +5,7 @@ import {
   useTVEventHandler,
 } from '@amazon-devices/react-native-kepler';
 import {SettingsScreen} from '../src/screens/SettingsScreen';
+import {tailnetAvailable, tailnetStatus} from '../src/services/tailnet';
 import {
   defaultUserPreferences,
   getUserPreferences,
@@ -18,6 +19,12 @@ jest.mock('../src/services/jellyfin', () => ({
 }));
 jest.mock('../src/services/audioIdleGate', () => ({
   audioIdleGate: {consumeInput: () => false},
+}));
+jest.mock('../src/services/tailnet', () => ({
+  ...jest.requireActual('../src/services/tailnet'),
+  tailnetAvailable: jest.fn(() => false),
+  getTailnetEnabled: jest.fn(async () => true),
+  tailnetStatus: jest.fn(() => null),
 }));
 
 const profile = {
@@ -152,4 +159,26 @@ it('encodes just the active section and never treats server text as another row'
       .model.split('\n')
       .filter((r: string) => r.startsWith('section\t')),
   ).toHaveLength(6);
+});
+
+it.each([
+  [0, 'Not connected. It connects when you use a server on your tailnet.'],
+  [1, 'Connecting…'],
+  [2, 'Connected as 100.64.0.5'],
+  [3, 'Waiting for approval'],
+  [-1, 'Could not connect: no route'],
+])('shows Tailscale state %s in the Servers section', async (state, text) => {
+  (tailnetAvailable as jest.Mock).mockReturnValue(true);
+  (tailnetStatus as jest.Mock).mockReturnValue({
+    state,
+    ip: '100.64.0.5',
+    authUrl: '',
+    error: 'no route',
+  });
+  const {screen, view, section} = await open();
+  await section(3);
+  await act(async () => {});
+  expect(String(view().model)).toContain(text);
+  screen.unmount();
+  (tailnetAvailable as jest.Mock).mockReturnValue(false);
 });
