@@ -1,5 +1,6 @@
 import {themeSwatch} from '../../theme/themes';
 import {APP_VERSION, BUILD_NUMBER} from '../../config/app';
+import {NOTES_VERSION} from '../../config/releaseNotes';
 import {getLocale, LANGUAGES, t, tn} from '../../i18n';
 import type {JellyfinLibrary} from '../../services/jellyfin';
 import type {
@@ -39,7 +40,7 @@ export type Row = Metadata & {
   step?: (direction: 1 | -1) => Save;
   list?: {labels: string[]; selected: number; choose: (index: number) => Save};
 };
-export type Panel = 'main' | 'subtitleAppearance' | 'homeSections' | 'artwork';
+export type Panel = 'main' | 'subtitleAppearance' | 'artwork';
 export interface Context {
   user: UserFields;
   playback: PlaybackPreferences;
@@ -355,24 +356,6 @@ export function artwork({display: d, saveDisplay}: Context): Row[] {
     ),
   ];
 }
-export function homeSections({user: u, saveUser}: Context): Row[] {
-  return (
-    [
-      'continueWatching',
-      'onNow',
-      'nextUp',
-      'latestMovies',
-      'latestShows',
-    ] as const
-  ).map((key, i) =>
-    toggle(
-      t(`home.${key}`),
-      u.homeSections[key],
-      (on) => saveUser({homeSections: {...u.homeSections, [key]: on}}),
-      {group: i === 0 ? t('settings.homeSections') : undefined},
-    ),
-  );
-}
 export function themeRow({theme, saveTheme}: Context): Row {
   return choice(t('settings.theme'), choices.themeOptions(), theme, saveTheme, {
     group: t('settings.appearance'),
@@ -408,12 +391,6 @@ function appearance(c: Context): Row[] {
       () => push({route: 'railLibraries'}),
       t('settings.open'),
       {hint: t('settings.railLibrariesHint')},
-    ),
-    action(
-      t('settings.homeSections'),
-      () => panel('homeSections'),
-      Object.values(u.homeSections).filter(Boolean).length + '/5',
-      {hint: t('settings.homeSectionsHint')},
     ),
     action(
       t('settings.libraryArtwork'),
@@ -607,12 +584,12 @@ function privacy({saveCrash, crash, push}: Context): Row[] {
     toggle(t('settings.crashUsage'), crash, saveCrash, {
       hint: t('settings.crashReportsHint'),
     }),
-    action(t('about.whatsNewIn', {version: APP_VERSION}), () =>
+    action(t('about.whatsNewIn', {version: NOTES_VERSION}), () =>
       push({route: 'about'}),
     ),
   ];
 }
-const panels = {artwork, homeSections, subtitleAppearance: subtitleLook};
+const panels = {artwork, subtitleAppearance: subtitleLook};
 const builders = [watching, audio, appearance, servers, advanced, privacy];
 export const buildRows = (c: Context, section: number, panel: Panel) =>
   panel === 'main' ? builders[section](c) : panels[panel](c);

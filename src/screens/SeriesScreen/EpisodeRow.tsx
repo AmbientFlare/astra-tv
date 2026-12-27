@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {AstraPressTarget} from '@astra/home-native';
 import {t} from '../../i18n';
 import {audioIdleGate} from '../../services/audioIdleGate';
@@ -206,23 +207,25 @@ export const EpisodeRow = ({
     );
   }
   return (
-    <ScrollView
-      contentContainerStyle={styles.list}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      testID="episode-row">
-      {episodes.map((episode) => (
-        <EpisodeCard
-          key={episode.id}
-          episode={episode}
-          preferredFocus={episode.id === initialFocusId}
-          onFocusEpisode={focusEpisode}
-          onSelectEpisode={selectEpisode}
-          onMenuEpisode={menuEpisode}
-          cards={cards}
-        />
-      ))}
-    </ScrollView>
+    <TVFocusGuideView trapFocusLeft trapFocusRight>
+      <ScrollView
+        contentContainerStyle={styles.list}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        testID="episode-row">
+        {episodes.map((episode) => (
+          <EpisodeCard
+            key={episode.id}
+            episode={episode}
+            preferredFocus={episode.id === initialFocusId}
+            onFocusEpisode={focusEpisode}
+            onSelectEpisode={selectEpisode}
+            onMenuEpisode={menuEpisode}
+            cards={cards}
+          />
+        ))}
+      </ScrollView>
+    </TVFocusGuideView>
   );
 };
 

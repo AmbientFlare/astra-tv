@@ -1,5 +1,6 @@
 import React, {useCallback, useRef, useState} from 'react';
 import {ScrollView, StyleSheet, Text, View} from 'react-native';
+import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {AstraPressTarget} from '@astra/home-native';
 import {t} from '../../i18n';
 import type {JellyfinMediaItem} from '../../services/jellyfin/types';
@@ -74,21 +75,24 @@ export const SeasonPills = ({
   );
   const focusPill = useCallback(() => latest.current.onFocusPill?.(), []);
   return (
-    <ScrollView
-      contentContainerStyle={styles.list}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      testID="season-pills">
-      {seasons.map((season) => (
-        <Pill
-          key={season.id}
-          season={season}
-          selected={season.id === selectedId}
-          onSelect={select}
-          onFocusPill={focusPill}
-        />
-      ))}
-    </ScrollView>
+    // Both ends hold: with nothing further along, the TV drops to the episodes.
+    <TVFocusGuideView trapFocusLeft trapFocusRight>
+      <ScrollView
+        contentContainerStyle={styles.list}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        testID="season-pills">
+        {seasons.map((season) => (
+          <Pill
+            key={season.id}
+            season={season}
+            selected={season.id === selectedId}
+            onSelect={select}
+            onFocusPill={focusPill}
+          />
+        ))}
+      </ScrollView>
+    </TVFocusGuideView>
   );
 };
 

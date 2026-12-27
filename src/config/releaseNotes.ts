@@ -1,12 +1,10 @@
-import {APP_VERSION, BUILD_NUMBER} from './app';
-
 import {getLocale, Locale} from '../i18n';
 
 /**
  * What changed in this release, in the words a viewer would use rather than
  * the words the code uses. This is the single source: the About page lists it,
  * and the one-time What's New notice shows it after an update. Rewrite the
- * list on every version bump, and keep it to the handful of things somebody
+ * list for every release with something to announce, and keep it to the handful of things somebody
  * would actually notice.
  *
  * Every release ships its notes in every interface language, and the viewer
@@ -86,10 +84,16 @@ export const languageLines = (): string[] =>
     : [];
 
 /**
- * Identity of the What's New notice, stored as
- * `AppStateConfig.acknowledgedNoticeId`. The build number is part of it, so
- * every build shows the notice once — that is what test builds want, since a
- * rebuilt version is a different set of changes. Drop `BUILD_NUMBER` here to
- * go back to one prompt per released version.
+ * The release these notes describe. A small patch leaves it alone: anyone who
+ * already dismissed the notes is not shown them again, and the titles keep
+ * naming the release the notes are about. Change both lines when the
+ * highlights above are rewritten.
  */
-export const CURRENT_NOTICE_ID = `whats-new-${APP_VERSION}-${BUILD_NUMBER}`;
+export const NOTES_VERSION = '2.0.0';
+const NOTES_BUILD = '20261221.02';
+
+/**
+ * Identity of the What's New notice, stored as
+ * `AppStateConfig.acknowledgedNoticeId`.
+ */
+export const CURRENT_NOTICE_ID = `whats-new-${NOTES_VERSION}-${NOTES_BUILD}`;

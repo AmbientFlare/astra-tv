@@ -1,3 +1,4 @@
+import {trace} from '../../services/logging/trace';
 import {metric} from '../../services/telemetry/metrics';
 import type {VideoPlayer} from '@amazon-devices/react-native-w3cmedia';
 
@@ -92,6 +93,7 @@ export const attachPlaybackEvents = (
   // first 'waiting' after the picture started moving, outside a seek or a
   // pause. Only the next 'playing' arms it again.
   let stallArmed = false;
+  let firstFrameTraced = false;
   const recordPlaybackEvent = (
     event: string,
     counter?: 'errorEventCount' | 'waitingEventCount',
@@ -127,6 +129,12 @@ export const attachPlaybackEvents = (
       return;
     }
     metric('playback.playing');
+    // Nothing else leaves a breadcrumb during plain playback, so without this
+    // a crash before the picture and one an hour in read the same.
+    if (!firstFrameTraced) {
+      firstFrameTraced = true;
+      trace('playback.firstFrame');
+    }
     recordPlaybackEvent('playing');
     stallArmed = true;
     syncPlay.notifyPlayerPlaying(syncPlayPlayer.current);

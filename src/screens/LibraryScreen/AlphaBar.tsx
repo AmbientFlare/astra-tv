@@ -35,7 +35,11 @@ export const AlphaBar = React.memo(function AlphaBarView({
     <View style={styles.column} testID="library-alpha-column">
       {/* UP and DOWN move through the letters (the keys handle them), never
         off the ends onto Sort above or anything below. */}
-      <TVFocusGuideView style={styles.bar} trapFocusDown trapFocusUp>
+      <TVFocusGuideView
+        style={styles.bar}
+        trapFocusDown
+        trapFocusRight
+        trapFocusUp>
         <ScrollView
           style={styles.bar}
           showsVerticalScrollIndicator={false}

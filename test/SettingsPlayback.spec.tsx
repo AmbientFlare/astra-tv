@@ -19,7 +19,7 @@ import {
   settingRows,
 } from './settingsNativeMock';
 import {APP_VERSION, BUILD_NUMBER} from '../src/config/app';
-import {RELEASE_HIGHLIGHTS} from '../src/config/releaseNotes';
+import {NOTES_VERSION, RELEASE_HIGHLIGHTS} from '../src/config/releaseNotes';
 import {
   updateUserPreferences,
   writePlaybackPreferences,
@@ -327,12 +327,12 @@ describe('playback diagnostics entry points', () => {
     const screen = render(<SettingsScreen serverProfile={serverProfile} />);
 
     await openSettingsSection(screen, 5);
-    await selectSetting(screen, `What's new in ${APP_VERSION}`);
+    await selectSetting(screen, `What's new in ${NOTES_VERSION}`);
 
     // The version and build are spelled out so a forgotten bump fails here.
     expect(screen.getByText(`Astra ${APP_VERSION}`)).toBeTruthy();
     expect(screen.getByText(`Build: ${BUILD_NUMBER}`)).toBeTruthy();
-    expect(screen.getByText(`What's new in ${APP_VERSION}`)).toBeTruthy();
+    expect(screen.getByText(`What's new in ${NOTES_VERSION}`)).toBeTruthy();
     // The notes themselves are not: About and the What's New notice both read
     // RELEASE_HIGHLIGHTS, and pinning the prose here only made a version bump
     // mean editing the same sentences twice.

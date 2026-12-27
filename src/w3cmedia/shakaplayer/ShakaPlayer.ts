@@ -519,10 +519,20 @@ export class ShakaPlayer implements PlayerInterface {
       let observed = 0;
       metric('hls.target', {positionSec: content.startTime ?? 0});
       netEngine.registerResponseFilter((type, response) => {
-        if (type !== shaka.net.NetworkingEngine.RequestType.SEGMENT ||
-            observed >= 4 || typeof response?.uri !== 'string') return;
-        const match = response.uri.split('?')[0].match(/\/(\d+)\.(?:ts|m4s|mp4)$/i);
-        if (match) metric('hls.segment', {attempt: ++observed, result: Number(match[1])});
+        if (
+          type !== shaka.net.NetworkingEngine.RequestType.SEGMENT ||
+          observed >= 4 ||
+          typeof response?.uri !== 'string'
+        )
+          return;
+        const match = response.uri
+          .split('?')[0]
+          .match(/\/(\d+)\.(?:ts|m4s|mp4)$/i);
+        if (match)
+          metric('hls.segment', {
+            attempt: ++observed,
+            result: Number(match[1]),
+          });
       });
     }
 
@@ -566,12 +576,14 @@ export class ShakaPlayer implements PlayerInterface {
       this.setting_.hlsResumePositionSeconds > 0
     ) {
       const loadingPlayer = this.player;
-      let resumePlaylistTrimmed = false;
+      let timelineReported = false;
+      // Every copy of the media playlist gets the same trim, for as long as
+      // this player lives. Shaka drops a playlist and fetches it again when it
+      // changes variant, and each variant has its own; an untrimmed copy
+      // against a start of zero plays the title from the beginning (#115).
       netEngine.registerResponseFilter((type, response) => {
         if (
-          resumePlaylistTrimmed ||
           this.player !== loadingPlayer ||
-          this.loadSettled ||
           type !== shaka.net.NetworkingEngine.RequestType.MANIFEST ||
           !response?.data
         ) {
@@ -617,15 +629,17 @@ export class ShakaPlayer implements PlayerInterface {
           // untouched suffix with Uint8Array.set is a native memcpy instead.
           const encoded = encodeByCopy(sourceBytes, trimmed);
           if (!encoded) return;
-          // The bundled Shaka player reads its start time after manifest
-          // filtering. A trimmed playlist is relative to its first segment.
-          loadingPlayer.updateStartTime(0);
           response.data = encoded.buffer;
-          resumePlaylistTrimmed = true;
-          this.setting_.onTimelineReady?.({
-            requestedSeconds: this.setting_.hlsResumePositionSeconds!,
-            skippedSeconds: trimmed.skippedDurationSeconds,
-          });
+          if (!timelineReported) {
+            timelineReported = true;
+            // The bundled Shaka player reads its start time after manifest
+            // filtering. A trimmed playlist is relative to its first segment.
+            loadingPlayer.updateStartTime(0);
+            this.setting_.onTimelineReady?.({
+              requestedSeconds: this.setting_.hlsResumePositionSeconds!,
+              skippedSeconds: trimmed.skippedDurationSeconds,
+            });
+          }
           trace(
             'manifest.encode',
             `mode=copy chars=${trimmed.playlist.length} ms=${

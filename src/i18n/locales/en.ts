@@ -135,8 +135,7 @@ export const en = {
   'review.title': 'Got a minute to rate Astra?',
   'review.body':
     'Astra is made by one person, and Appstore ratings are how other Fire TV owners find it. Scan the code with your phone to leave a rating or a short review. Honest ones help most, good or bad.',
-  'review.note':
-    'Not now asks once more later. Done hides this for good.',
+  'review.note': 'Not now asks once more later. Done hides this for good.',
   'review.later': 'Not now',
   'review.done': 'Done',
   'profiles.user': 'User',
@@ -325,8 +324,6 @@ export const en = {
   'settings.hiddenInAstraHint':
     "Hidden libraries don't appear on Home, in search or in the menu.",
   'settings.noLibraries': 'No libraries found.',
-  'settings.homeSections': 'Home sections',
-  'settings.homeSectionsHint': 'Choose visible Home rows',
   'settings.theme': 'Theme',
   'settings.themeMidnight': 'Midnight',
   'settings.themeBlack': 'Black',

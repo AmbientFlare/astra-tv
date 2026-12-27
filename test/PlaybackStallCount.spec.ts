@@ -3,6 +3,7 @@ jest.mock('../src/services/syncPlay', () => ({
 }));
 
 import {attachPlaybackEvents} from '../src/screens/PlayerScreen/attachPlaybackEvents';
+import {getTraces, resetTraces} from '../src/services/logging/trace';
 import {emptyPlaybackEventDiagnostics} from '../src/screens/PlayerScreen/types';
 
 const fakeVideo = () => {
@@ -101,5 +102,28 @@ describe('stall count', () => {
     refs.isPausedRef.current = true;
     video.emit('waiting');
     expect(stalls()).toBe(0);
+  });
+});
+
+describe('first picture breadcrumb', () => {
+  beforeEach(() => resetTraces());
+  const crumbs = () =>
+    getTraces().filter(({label}) => label === 'playback.firstFrame');
+
+  it('is left once per player, when it starts playing', () => {
+    const {video} = setup();
+    video.emit('waiting');
+    expect(crumbs()).toHaveLength(0);
+    video.emit('playing');
+    video.emit('waiting');
+    video.emit('playing');
+    expect(crumbs()).toHaveLength(1);
+  });
+
+  it('is not left by a player that has been replaced', () => {
+    const {video, refs} = setup();
+    refs.playbackGeneration.current = 2;
+    video.emit('playing');
+    expect(crumbs()).toHaveLength(0);
   });
 });

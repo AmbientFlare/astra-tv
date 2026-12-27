@@ -16,6 +16,7 @@ import type {ServerProfile} from '../../services/storage';
 
 const fixedLabels: Record<string, string> = {
   continue: 'home.continueWatching',
+  nextUp: 'home.nextUp',
   onNow: 'home.onNow',
   latestMovies: 'home.latestMovies',
   latestShows: 'home.latestShows',
@@ -64,18 +65,16 @@ export const HomeRowsPage = ({
           if (index >= libraries.length) return;
           const library = libraries[index];
           try {
-            results[index] = (
-              await getItems(
-                profile.serverUrl,
-                profile.accessToken,
-                library.id,
-                profile.userId,
-                {
-                  includeItemTypes: 'BoxSet,Playlist',
-                  limit: 100,
-                  signal: controller.signal,
-                },
-              )
+            results[index] = await getItems(
+              profile.serverUrl,
+              profile.accessToken,
+              library.id,
+              profile.userId,
+              {
+                includeItemTypes: 'BoxSet,Playlist',
+                limit: 100,
+                signal: controller.signal,
+              },
             );
           } catch {
             results[index] = [];
@@ -150,10 +149,7 @@ export const HomeRowsPage = ({
       {librariesState === 'loading' ? (
         <Text style={styles.infoText}>{t('common.loading')}</Text>
       ) : librariesState === 'error' ? (
-        <MenuRow
-          title={t('common.retry')}
-          onPress={retryLibraries}
-        />
+        <MenuRow title={t('common.retry')} onPress={retryLibraries} />
       ) : null}
       {rows.map((row) => (
         <FocusableItem

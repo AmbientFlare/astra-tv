@@ -364,6 +364,41 @@ describe('Jellyfin video resolution policy', () => {
     ]);
   });
 
+  it('holds H.264 and HEVC to the whole picture size below 1080p', () => {
+    // Issue #140: a 4K stick on a TV that only takes 720p. H.264 went out at
+    // 1080p, and a 1426x1080 HEVC title held to 1280 wide was 970 lines tall.
+    const conditions = (limits: VideoDecodeLimits, codec: string) =>
+      buildDeviceProfile(
+        defaultPlaybackPrefs,
+        capabilities(),
+        false,
+        limits,
+        20_000_000,
+      ).CodecProfiles.find((profile) => profile.Codec === codec)!.Conditions;
+    const size = (conds: Array<{Property: string; Value: string}>) =>
+      conds
+        .filter(({Property}) => ['Width', 'Height'].includes(Property))
+        .map(({Property, Value}) => [Property, Value]);
+    const hd720 = decodeLimits({maxWidth: 1280, maxHeight: 720});
+    const wanted = [
+      ['Width', '1280'],
+      ['Height', '720'],
+    ];
+
+    expect(size(conditions(hd720, 'h264'))).toEqual(wanted);
+    expect(size(conditions(hd720, 'hevc'))).toEqual(wanted);
+    expect(conditions(hd720, 'h264')).toContainEqual(
+      expect.objectContaining({Property: 'VideoBitrate', Value: '20000000'}),
+    );
+    // 1080p and 4K devices send what they always did.
+    expect(size(conditions(hdOnly, 'h264'))).toEqual([]);
+    expect(size(conditions(hdOnly, 'hevc'))).toEqual([['Width', '1920']]);
+    expect(
+      size(conditions(decodeLimits({maxWidth: 3840, maxHeight: 2160}), 'h264')),
+    ).toEqual([]);
+    expect(describeDecodeLimits(hd720)).toBe('1280x720, capped at 1280x720');
+  });
+
   it('scales the condition to whatever ceiling the platform reports', () => {
     expect(hevcConditions(decodeLimits({maxWidth: 2560}))).toContainEqual({
       Condition: 'LessThanEqual',

@@ -139,6 +139,41 @@ describe('crash capture at launch', () => {
     expect(names.filter((name) => name === 'app.crashtail')).toHaveLength(1);
   });
 
+  it('stores the note of a chosen exit before the app closes', async () => {
+    mockGate.operator = false;
+    const m = load();
+    await m.telemetry.startCrashCapture();
+    let stored: () => void = () => undefined;
+    m.crashTail.persistCrashTail.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          stored = resolve;
+        }),
+    );
+    let done = false;
+    const exit = m.telemetry.telemetryExit().then(() => {
+      done = true;
+    });
+    await Promise.resolve();
+    expect(m.trace.getTraces().slice(-1)[0].label).toBe('app.exit');
+    expect(done).toBe(false);
+    stored();
+    await exit;
+    expect(done).toBe(true);
+  });
+
+  it('does not hold up an exit when storage never answers', async () => {
+    mockGate.operator = false;
+    const m = load();
+    await m.telemetry.startCrashCapture();
+    m.crashTail.persistCrashTail.mockImplementation(
+      () => new Promise<void>(() => undefined),
+    );
+    const from = Date.now();
+    await m.telemetry.telemetryExit();
+    expect(Date.now() - from).toBeLessThan(1000);
+  });
+
   it('keeps the held events bounded', async () => {
     const m = load();
     await m.telemetry.startCrashCapture();

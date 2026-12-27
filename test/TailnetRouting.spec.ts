@@ -45,6 +45,7 @@ import {
   signOutTailnet,
   tailnetNeedsSignIn,
   loadTailnetRoutes,
+  onTailnetRoutingChange,
   routeRequestUrl,
   routeServerUrl,
   setTailnetEnabled,
@@ -251,4 +252,51 @@ it('ignores an older launch read after the viewer switches routing off', async (
   await setTailnetEnabled(false);
   await loading;
   expect(routeServerUrl(SERVER)).toBe(SERVER);
+});
+
+it('leaves a tunnel that does not answer alone before asking again', async () => {
+  jest.useFakeTimers();
+  try {
+    await setTailnetEnabled(false);
+    await setTailnetEnabled(true);
+    mockTunnel.state = 2;
+    mockHasRoute.mockClear();
+    mockHasRoute.mockReturnValue(-1);
+    const url = 'http://192.168.77.5:8096';
+    // Every request routes its URL, so each of these used to wait again.
+    for (let i = 0; i < 20; i++) {
+      routeRequestUrl(`${url}/Items/${i}`).done();
+    }
+    expect(mockHasRoute).toHaveBeenCalledTimes(1);
+
+    mockHasRoute.mockReturnValue(1);
+    jest.advanceTimersByTime(5000);
+    expect(tailnetTarget(url)).toBe('192.168.77.5:8096');
+    expect(mockHasRoute).toHaveBeenCalledTimes(2);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it('tells screens once the tunnel can be asked again', async () => {
+  jest.useFakeTimers();
+  const changed = jest.fn();
+  const remove = onTailnetRoutingChange(changed);
+  try {
+    mockStorage.set('astra.tailnet.joined', 'true');
+    await loadTailnetRoutes();
+    await setTailnetEnabled(false);
+    await setTailnetEnabled(true);
+    mockTunnel.state = 2;
+    mockHasRoute.mockReturnValue(-1);
+    changed.mockClear();
+    expect(tailnetTarget('http://192.168.78.5:8096')).toBeNull();
+    jest.advanceTimersByTime(4000);
+    expect(changed).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(2000);
+    expect(changed).toHaveBeenCalledTimes(1);
+  } finally {
+    remove();
+    jest.useRealTimers();
+  }
 });

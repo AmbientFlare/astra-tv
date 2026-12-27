@@ -1,5 +1,6 @@
 import React from 'react';
 import {FlatList, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {FocusableItem} from '../../components/FocusableItem';
 import type {JellyfinMediaItem} from '../../services/jellyfin/types';
 import {t} from '../../i18n';
@@ -34,7 +35,7 @@ export const SearchIdlePane = ({
     {recent.length > 0 ? (
       <View style={styles.section}>
         <Text style={styles.heading}>{t('search.recent')}</Text>
-        <View style={styles.pills}>
+        <TVFocusGuideView style={styles.pills} trapFocusRight>
           {recent.map((term) => (
             <FocusableItem
               key={term}
@@ -52,28 +53,30 @@ export const SearchIdlePane = ({
             testID="search-recent-clear">
             <Text style={styles.pillText}>{t('search.clearRecent')}</Text>
           </FocusableItem>
-        </View>
+        </TVFocusGuideView>
       </View>
     ) : null}
     {latest.length > 0 ? (
       <View style={styles.section}>
         <Text style={styles.heading}>{t('search.recentlyAdded')}</Text>
-        <FlatList
-          contentContainerStyle={styles.list}
-          data={latest}
-          horizontal
-          ItemSeparatorComponent={separator}
-          keyExtractor={(item) => item.id}
-          renderItem={({item}) => (
-            <ResultCard
-              cards={cards}
-              item={item}
-              onMenu={onMenuItem}
-              onSelect={onSelectItem}
-            />
-          )}
-          showsHorizontalScrollIndicator={false}
-        />
+        <TVFocusGuideView trapFocusRight>
+          <FlatList
+            contentContainerStyle={styles.list}
+            data={latest}
+            horizontal
+            ItemSeparatorComponent={separator}
+            keyExtractor={(item) => item.id}
+            renderItem={({item}) => (
+              <ResultCard
+                cards={cards}
+                item={item}
+                onMenu={onMenuItem}
+                onSelect={onSelectItem}
+              />
+            )}
+            showsHorizontalScrollIndicator={false}
+          />
+        </TVFocusGuideView>
       </View>
     ) : null}
   </ScrollView>

@@ -6,6 +6,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {t} from '../../i18n';
 import type {JellyfinMediaItem} from '../../services/jellyfin/types';
 import {colors} from '../../theme';
@@ -123,31 +124,33 @@ export const SimilarRow = ({
   return (
     <View onLayout={onLayout} style={styles.row} testID="similar-row">
       <Text style={styles.heading}>{heading ?? t('detail.moreLikeThis')}</Text>
-      <FlatList
-        contentContainerStyle={styles.list}
-        data={items}
-        horizontal
-        ItemSeparatorComponent={separator}
-        keyExtractor={keyExtractor}
-        renderItem={({item}) => {
-          const handlers = handlersFor(item);
-          return (
-            <HomeCard
-              id={item.id}
-              accent={colors.fill.accent}
-              captionSize={CAPTION_SIZE}
-              focusRef={handlers.focusRef}
-              imageScale={CARD_SCALE}
-              onFocus={handlers.onFocus}
-              onLongPress={handlers.onLongPress}
-              onPress={handlers.onPress}
-              testID={`similar-card-${item.id}`}
-              {...libraryCard(item, 'posters')}
-            />
-          );
-        }}
-        showsHorizontalScrollIndicator={false}
-      />
+      <TVFocusGuideView trapFocusLeft trapFocusRight>
+        <FlatList
+          contentContainerStyle={styles.list}
+          data={items}
+          horizontal
+          ItemSeparatorComponent={separator}
+          keyExtractor={keyExtractor}
+          renderItem={({item}) => {
+            const handlers = handlersFor(item);
+            return (
+              <HomeCard
+                id={item.id}
+                accent={colors.fill.accent}
+                captionSize={CAPTION_SIZE}
+                focusRef={handlers.focusRef}
+                imageScale={CARD_SCALE}
+                onFocus={handlers.onFocus}
+                onLongPress={handlers.onLongPress}
+                onPress={handlers.onPress}
+                testID={`similar-card-${item.id}`}
+                {...libraryCard(item, 'posters')}
+              />
+            );
+          }}
+          showsHorizontalScrollIndicator={false}
+        />
+      </TVFocusGuideView>
     </View>
   );
 };

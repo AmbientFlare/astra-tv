@@ -165,7 +165,7 @@ export const MusicCollectionScreen = ({
                 )}
           </Text>
 
-          <TVFocusGuideView style={styles.actions}>
+          <TVFocusGuideView style={styles.actions} trapFocusRight>
             {kind === 'playlist' && tracks.length ? (
               <>
                 <FocusableItem

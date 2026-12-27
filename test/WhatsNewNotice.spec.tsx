@@ -7,9 +7,9 @@ import {
   noticeTitle,
   WhatsNewNotice,
 } from '../src/components/WhatsNewNotice';
-import {APP_VERSION, BUILD_NUMBER} from '../src/config/app';
 import {
   LANGUAGE_LINES,
+  NOTES_VERSION,
   RELEASE_HIGHLIGHTS,
   SHOW_LANGUAGE_LINES,
 } from '../src/config/releaseNotes';
@@ -53,11 +53,10 @@ describe("what's new notice", () => {
     jest.useRealTimers();
   });
 
-  it('ties the notice id to the version and build, so every build shows once', () => {
-    // Test builds change more often than the version does, so the build number
-    // is part of the id: each installed build earns exactly one prompt.
-    expect(CURRENT_NOTICE_ID).toBe(`whats-new-${APP_VERSION}-${BUILD_NUMBER}`);
-    expect(CURRENT_NOTICE_ID).toMatch(/^whats-new-\d+\.\d+\.\d+-\d{8}\.\d+$/);
+  it('keeps the 2.0.0 notice id, so a patch does not repeat the notes', () => {
+    // This is the id 2.0.0 stored when its notice was dismissed. Change it
+    // only together with the highlights.
+    expect(CURRENT_NOTICE_ID).toBe('whats-new-2.0.0-20261221.02');
   });
 
   it('does not promise anything on Amazon behalf or link outside the app', () => {
@@ -76,7 +75,7 @@ describe("what's new notice", () => {
     setActiveLocale('de');
     const screen = render(<WhatsNewNotice onDismiss={jest.fn()} />);
 
-    expect(screen.getByText('Neu in Astra ' + APP_VERSION)).toBeTruthy();
+    expect(screen.getByText('Neu in Astra ' + NOTES_VERSION)).toBeTruthy();
     RELEASE_HIGHLIGHTS.de.forEach((highlight) => {
       expect(screen.getByText(`• ${highlight}`)).toBeTruthy();
     });

@@ -54,6 +54,7 @@ describe('migrateAppearance', () => {
     });
     expect(migrateAppearance({}).homeRows.map((r) => r.id)).toEqual([
       'continue',
+      'nextUp',
       'onNow',
       'latestMovies',
       'latestShows',
@@ -61,6 +62,40 @@ describe('migrateAppearance', () => {
       'latestMusic',
     ]);
   });
+
+  it('starts Next Up on, and keeps it off once turned off', () => {
+    const nextUp = (rows: Array<{id: string; visible: boolean}>) =>
+      rows.find(({id}) => id === 'nextUp');
+    expect(nextUp(migrateAppearance({}).homeRows)?.visible).toBe(true);
+    const saved = migrateAppearance({
+      appearanceMigrated: true,
+      homeRows: [
+        {id: 'nextUp', visible: false},
+        {id: 'latestMusic', visible: true},
+      ],
+    });
+    expect(nextUp(saved.homeRows)?.visible).toBe(false);
+  });
+
+  it.each([true, false])(
+    'adds Next Up to a 2.0.0 list, shown only if Continue Watching is (%s)',
+    (visible) => {
+      const p = migrateAppearance({
+        appearanceMigrated: true,
+        homeRows: [
+          {id: 'latestMovies', visible: true},
+          {id: 'continue', visible},
+          {id: 'latestMusic', visible: true},
+        ],
+      });
+      expect(p.homeRows).toEqual([
+        {id: 'latestMovies', visible: true},
+        {id: 'continue', visible},
+        {id: 'nextUp', visible},
+        {id: 'latestMusic', visible: true},
+      ]);
+    },
+  );
 
   it('adds Recently Added Music at the end of a saved list', () => {
     const p = migrateAppearance({
@@ -74,6 +109,7 @@ describe('migrateAppearance', () => {
     });
     expect(p.homeRows).toEqual([
       {id: 'continue', visible: true},
+      {id: 'nextUp', visible: true},
       {id: 'favorites', visible: false},
       {id: 'latestShows', visible: true},
       {id: 'pin:x', visible: true},
@@ -85,6 +121,7 @@ describe('migrateAppearance', () => {
     const rows = [
       {id: 'latestMusic' as const, visible: false},
       {id: 'continue' as const, visible: true},
+      {id: 'nextUp' as const, visible: false},
       {id: 'latestMovies' as const, visible: true},
     ];
     expect(
@@ -102,6 +139,7 @@ describe('migrateAppearance', () => {
     });
     expect(p.homeRows.map(({id}) => id)).toEqual([
       'continue',
+      'nextUp',
       'favorites',
       'latestMusic',
     ]);
@@ -128,21 +166,24 @@ describe('migrateAppearance', () => {
     expect(p).toEqual({
       ...kept,
       homeRows: [
+        {id: 'nextUp', visible: true},
         {id: 'favorites', visible: true},
         {id: 'latestMusic', visible: true},
       ],
     });
   });
 
-  it('hides Row 1 only when both continueWatching and nextUp were off', () => {
-    const both = migrateAppearance({
-      homeSections: sections({continueWatching: false, nextUp: false}),
-    });
-    expect(both.homeRows.find((r) => r.id === 'continue')!.visible).toBe(false);
-    const one = migrateAppearance({
-      homeSections: sections({continueWatching: false}),
-    });
-    expect(one.homeRows.find((r) => r.id === 'continue')!.visible).toBe(true);
+  it('carries continueWatching and nextUp over to their own rows', () => {
+    const hidden = (changes: Record<string, boolean>) =>
+      migrateAppearance({homeSections: sections(changes)})
+        .homeRows.filter((r) => !r.visible)
+        .map((r) => r.id);
+    expect(hidden({continueWatching: false, nextUp: false})).toEqual([
+      'continue',
+      'nextUp',
+    ]);
+    expect(hidden({continueWatching: false})).toEqual(['continue']);
+    expect(hidden({nextUp: false})).toEqual(['nextUp']);
   });
 
   it('carries latestMovies, latestShows and onNow over as row visibility', () => {

@@ -15,6 +15,8 @@ import sys
 import time
 from typing import Callable, Dict, List, Optional, Tuple
 
+from PIL import ImageStat
+
 from stick import Stats, Stick, StickError
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
@@ -33,6 +35,8 @@ DETAIL_LANDMARKS = ('Favorite', 'More Like This')
 RAIL_LABELS = ('Home', 'Search', 'Favorites', 'Watch Together', 'Settings')
 # The Music page's two tabs.
 MUSIC_LANDMARKS = ('Artists', 'Albums')
+# Where its tiles are drawn, clear of the menu, the count and the letters.
+MUSIC_TILES_BOX = (0.13, 0.15, 0.75, 0.9)
 
 
 # Long enough for the system to suspend JS and look for a held decoder.
@@ -308,7 +312,10 @@ class Session:
     def detail_play_label(self, name: str) -> str:
         # The Resume pill is outside the centre OCR crop. Its adjacent
         # start-over control is icon-only until focused in Astra 2.0.
-        return self.stick.screen_text_crop(name, (55, 448, 375, 505)).lower()
+        # How far down it sits depends on how much is written above it.
+        return self.stick.screen_text_bands(
+            name, (55, 375), range(398, 640, 25), 57
+        ).lower()
 
     def play_from_start(self, name: str) -> None:
         text = self.stick.screen_text(name).lower()
@@ -407,7 +414,17 @@ class Session:
         self.stick.press('ENTER')
         for landmark in MUSIC_LANDMARKS:
             self.expect_text('music', landmark, 20)
+        self.expect_music_tiles()
         self.back_home('music-home')
+
+    def expect_music_tiles(self) -> None:
+        """The tab names show even when the list under them draws nothing."""
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            if has_picture(self.stick.shot('music-tiles'), MUSIC_TILES_BOX):
+                return
+            time.sleep(1)
+        raise Failed('Music opened, but its list is empty on screen.')
 
     def one_press_play(self) -> None:
         # require_continue_card moves Down off the hero onto Row 1.
@@ -612,6 +629,15 @@ class Session:
 def has_any(text: str, landmarks: Tuple[str, ...]) -> bool:
     lower = text.lower()
     return any(mark.lower() in lower for mark in landmarks)
+
+
+def has_picture(image, box: Tuple[float, float, float, float]) -> bool:
+    """Whether that part of the screen holds more than plain background."""
+    width, height = image.size
+    left, top, right, bottom = box
+    crop = image.crop((int(left * width), int(top * height),
+                       int(right * width), int(bottom * height)))
+    return ImageStat.Stat(crop.convert('L')).stddev[0] > 10
 
 
 def is_detail(text: str) -> bool:

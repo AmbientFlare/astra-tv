@@ -1,6 +1,9 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {AppState} from 'react-native';
+import {useTVEventHandler} from '@amazon-devices/react-native-kepler';
+import {normalizeKeyEvent} from './hooks/useRemoteInput';
 import {startCrashCapture, telemetryAppState} from './services/telemetry';
+import {noteReturnKey} from './services/telemetry/returnWatch';
 import {afterLaunch} from './services/startup/afterLaunch';
 import {startDiagnostics} from './services/startup/diagnostics';
 import {RootNavigator} from './navigation';
@@ -16,6 +19,12 @@ export const App = () => {
       .catch(() => undefined)
       .then(() => setGeneration((value) => value + 1));
   }, []);
+
+  useTVEventHandler((event?: {eventType?: string; eventKeyAction?: number}) => {
+    if (event?.eventKeyAction !== 1 && normalizeKeyEvent(event?.eventType)) {
+      noteReturnKey();
+    }
+  });
 
   useEffect(() => {
     // Crash capture starts now, so a crash during launch is still kept: it

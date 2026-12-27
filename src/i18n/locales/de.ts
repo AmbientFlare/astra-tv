@@ -336,8 +336,6 @@ export const de: Messages = {
   'settings.hiddenInAstraHint':
     'Ausgeblendete Mediatheken erscheinen nicht auf der Startseite, in der Suche oder im Menü.',
   'settings.noLibraries': 'Keine Mediatheken gefunden.',
-  'settings.homeSections': 'Startseiten-Bereiche',
-  'settings.homeSectionsHint': 'Sichtbare Zeilen der Startseite wählen',
   'settings.theme': 'Design',
   'settings.themeMidnight': 'Mitternacht',
   'settings.themeBlack': 'Schwarz',

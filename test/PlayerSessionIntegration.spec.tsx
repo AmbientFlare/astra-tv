@@ -441,6 +441,7 @@ describe('PlayerScreen native session integration', () => {
 
     it('cancels a preview with Back and commits early with Select', async () => {
       const {view, video} = await atPosition();
+      video.buffered = {length: 1, start: () => 85, end: () => 125};
       await press('right');
       await press('back');
       await advance();
@@ -560,12 +561,17 @@ describe('PlayerScreen native session integration', () => {
       await dispose(view);
     });
 
-    it.each([false, true])(
-      'rewinds MPEG-TS in place only if the target is buffered (buffered=%s)',
-      async (buffered) => {
+    it.each([
+      ['ts', false],
+      ['ts', true],
+      ['mp4', false],
+      ['mp4', true],
+    ])(
+      'rewinds HLS in %s in place only if the target is buffered (buffered=%s)',
+      async (outputContainer, buffered) => {
         (getStreamUrl as jest.Mock).mockResolvedValue({
           ...stream,
-          outputContainer: 'ts',
+          outputContainer,
         });
         const {view, video} = await atPosition(85);
         video.buffered = {

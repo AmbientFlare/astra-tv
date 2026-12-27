@@ -50,6 +50,18 @@ for module in packages/astra-*/; do
         echo "Skipping $module: no package.json"
         continue
     fi
+    # The tunnel's Rust library is built outside this repository. Without it
+    # the module cannot be rebuilt, and the app uses the prebuilt one in dist/.
+    if [ "$module" = packages/astra-tailnet/ ] &&
+        [ ! -f "$module/rust-lib/$TARGET/libastra_tailnet.a" ]; then
+        PREBUILT="${module}dist/kepler/$TARGET-release/lib/libAstraTailnet.so"
+        if [ ! -f "$PREBUILT" ]; then
+            echo "Missing both the Rust library and $PREBUILT" >&2
+            exit 1
+        fi
+        echo "Using the prebuilt $PREBUILT"
+        continue
+    fi
     (cd "$module" && vega build --target "$TARGET" --buildType Release)
 done
 

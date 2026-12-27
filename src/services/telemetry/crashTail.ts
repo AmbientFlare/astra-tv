@@ -15,6 +15,8 @@ export interface CrashTail {
   savedAtMs: number;
   sid?: string;
   cleanExit?: boolean;
+  /** The device's boot clock at the save, in milliseconds. */
+  bootMs?: number;
   /** The playback and app state at the last save (playbackStats.ts). */
   ctx?: Record<string, unknown>;
 }
@@ -24,6 +26,27 @@ let preparePromise:
   | Promise<(CrashTail & {cleanExit: boolean}) | undefined>
   | undefined;
 let original: (CrashTail & {cleanExit: boolean}) | undefined;
+
+/** Milliseconds since the device started, where the runtime offers it. */
+const readBootMs = (): number | undefined => {
+  const now = (global as {nativePerformanceNow?: () => number})
+    .nativePerformanceNow;
+  const value = typeof now === 'function' ? now() : undefined;
+  return Number.isFinite(value) ? Math.round(value as number) : undefined;
+};
+
+/**
+ * Adds `ctx.rebooted`: whether the device restarted after the save. A stick
+ * that lost power ends as uncleanly as a crash does, and its boot clock is
+ * the only thing that tells the two apart.
+ */
+const withReboot = (tail: CrashTail): CrashTail => {
+  const bootMs = readBootMs();
+  return bootMs === undefined || !Number.isFinite(tail.bootMs)
+    ? tail
+    : {...tail, ctx: {...tail.ctx, rebooted: bootMs < tail.bootMs!}};
+};
+
 const pendingWrites = new Map<string, () => Promise<void>>();
 let writer: Promise<void> | undefined;
 // At most one native write and one latest request per storage key. A stalled
@@ -99,7 +122,8 @@ export const prepareCrashTail = async (): Promise<
   preparePromise = (async () => {
     try {
       const pending = await safeRead(PENDING_KEY);
-      const prior = pending ?? (await safeRead(KEY));
+      const stored = pending ? undefined : await safeRead(KEY);
+      const prior = pending ?? (stored && withReboot(stored));
       const cleanExit =
         pending?.cleanExit ?? (await getItem(CLEAN_KEY)) === '1';
       if (!pending && prior) {
@@ -139,6 +163,7 @@ export const persistCrashTail = async (sid?: string): Promise<void> => {
         JSON.stringify({
           traces,
           savedAtMs: Date.now(),
+          bootMs: readBootMs(),
           sid,
           ctx: crashContext(),
         }),

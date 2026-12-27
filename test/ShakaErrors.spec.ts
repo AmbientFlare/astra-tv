@@ -170,6 +170,46 @@ describe('actual Shaka wrapper error and cancellation channels', () => {
     },
   );
 
+  it('trims every later copy of the media playlist, without moving the timeline again', async () => {
+    const onTimelineReady = jest.fn();
+    const wrapper = new ShakaPlayer(null, {
+      ...settings,
+      hlsResumePositionSeconds: 996,
+      onTimelineReady,
+    });
+    const decoder = Reflect.get(global.window, 'TextDecoder');
+    Object.assign(global.window, {TextDecoder: require('util').TextDecoder});
+    const fetchPlaylist = () => {
+      const {filters} = mockPlayers[0];
+      const text = [
+        '#EXTM3U',
+        '#EXT-X-MEDIA-SEQUENCE:0',
+        ...Array.from({length: 180}, (_, i) => `#EXTINF:6.0,\n${i}.ts`),
+        '#EXT-X-ENDLIST',
+      ].join('\n');
+      const response = {data: Uint8Array.from(Buffer.from(text)).buffer};
+      filters[filters.length - 1](0, response);
+      return Buffer.from(response.data).toString();
+    };
+    try {
+      let duringLoad: string[] = [];
+      mockLoad = async () => {
+        duringLoad = [fetchPlaylist(), fetchPlaylist()];
+      };
+      await wrapper.load({...content, startTime: 996}, false);
+      // Shaka drops and fetches the playlist again when it changes variant.
+      for (const playlist of [...duringLoad, fetchPlaylist()]) {
+        expect(playlist).toContain('#EXT-X-MEDIA-SEQUENCE:166');
+        expect(playlist).not.toContain('\n0.ts');
+      }
+      expect(mockPlayers[0].updateStartTime).toHaveBeenCalledTimes(1);
+      expect(onTimelineReady).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.assign(global.window, {TextDecoder: decoder});
+      await wrapper.unload();
+    }
+  });
+
   it('forwards only numeric error metadata after load and removes the listener on release', async () => {
     const onError = jest.fn();
     const wrapper = new ShakaPlayer(null, {...settings, onError});

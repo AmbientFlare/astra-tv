@@ -367,7 +367,7 @@ export const RowStrip = React.memo(function RowStripView({
       }
       const art = wideArtOf(wideItem);
       const blurred =
-        row.id === 'continue' &&
+        (row.id === 'continue' || row.id === 'nextUp') &&
         isSpoilerMasked(wideItem, {
           spoiler,
           isNextUp: nextUpIds.has(wideItem.id),

@@ -321,7 +321,16 @@ it('invalidates hero art when either library exclusion changes', async () => {
   ]);
   const {result, rerender} = renderHook(
     ({hidden, rows}: {hidden: string[]; rows: string[]}) =>
-      useHomeContent(viewer, settings, libraries, false, 'en', hidden, true, rows),
+      useHomeContent(
+        viewer,
+        settings,
+        libraries,
+        false,
+        'en',
+        hidden,
+        true,
+        rows,
+      ),
     {initialProps: {hidden: ['L2'], rows: ['L3']}},
   );
   const titles = () => result.current.heroItems?.map(({id}) => id).sort();
@@ -331,4 +340,41 @@ it('invalidates hero art when either library exclusion changes', async () => {
   rerender({hidden: ['L3'], rows: ['L1']});
   await waitFor(() => expect(titles()).toEqual(['L2']));
   expect(fetch.mock.calls.map((call) => call[3])).toEqual(['L1', 'L3', 'L2']);
+});
+
+describe('Next Up', () => {
+  const resumed = {id: 'half', name: 'Half seen', type: 'Movie'};
+  const next = {id: 'next', name: 'Next episode', type: 'Episode'};
+  const rowsWith = async (nextUp: boolean) => {
+    jest.mocked(getResumeItems).mockResolvedValue([resumed]);
+    // The server can list a part-watched episode in both answers.
+    jest.mocked(getNextUp).mockResolvedValue([next, resumed]);
+    const homeRows: HomeRowSetting[] = [
+      {id: 'continue', visible: true},
+      {id: 'nextUp', visible: nextUp},
+    ];
+    const {result} = renderHook(() =>
+      useHomeContent(profile, homeRows, [], false, 'en', []),
+    );
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.nextUpIds).toEqual(new Set(['next']));
+    return result.current.rows.map(({id, title, items}) => [
+      id,
+      title,
+      items.map((item) => item.id),
+    ]);
+  };
+
+  it('shares the Continue Watching row, which is named for both', async () => {
+    expect(await rowsWith(false)).toEqual([
+      ['continue', 'Continue Watching & Next Up', ['half', 'next']],
+    ]);
+  });
+
+  it('is a row of its own when turned on (#144)', async () => {
+    expect(await rowsWith(true)).toEqual([
+      ['continue', 'Continue Watching', ['half']],
+      ['nextUp', 'Next Up', ['next']],
+    ]);
+  });
 });

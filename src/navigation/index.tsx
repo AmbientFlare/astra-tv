@@ -14,6 +14,7 @@ import {ReviewCard} from '../components/ReviewCard';
 import {SupportCard} from '../components/SupportCard';
 import {trimMemory} from '../services/memoryTrim';
 import {trace} from '../services/logging/trace';
+import {telemetryExit} from '../services/telemetry';
 import {closeLeftoverSession} from '../services/playbackSession/openSession';
 import {reportPlaybackStopped} from '../services/jellyfin';
 import {
@@ -193,6 +194,18 @@ type RouteEntry =
 export const RootNavigator = () => {
   const keplerBackHandler = useKeplerBackHandler();
   const appStateManager = useKeplerAppStateManager();
+  // The note tells a chosen exit from a crash if the app is reopened at once.
+  const exiting = useRef(false);
+  const exitApp = useCallback(() => {
+    if (exiting.current) return;
+    exiting.current = true;
+    telemetryExit()
+      .catch(() => undefined)
+      .then(() => {
+        exiting.current = false;
+        keplerBackHandler.exitApp();
+      });
+  }, [keplerBackHandler]);
 
   // Media control focus must be acquired before the audio player initializes,
   // or the platform refuses to start playback. Registered once here rather
@@ -385,10 +398,12 @@ export const RootNavigator = () => {
   // The player shows its own connection panel, so it can pause first.
   const inPlayer = current.route === 'player';
   // Where the viewer was, for the crash tail. Route names only, no items.
+  // Setup covers the stack, whose route is still `home` underneath it.
+  const shownScreen = onboardingShown ? 'setup' : current.route;
   useEffect(() => {
-    trace('nav', `${current.route} depth=${stack.length}`);
-    noteScreen(current.route);
-  }, [current.route, stack.length]);
+    trace('nav', `${shownScreen} depth=${stack.length}`);
+    noteScreen(shownScreen);
+  }, [shownScreen, stack.length]);
   // Onboarding shows its own connection errors, and must keep its place.
   const connection = useConnectionLoss(!inPlayer && !onboardingShown);
   const [stillOffline, setStillOffline] = useState(false);
@@ -669,7 +684,7 @@ export const RootNavigator = () => {
     if (exitPromptVisible) {
       // Back on the prompt is the second "yes": it leaves. Stay is focused.
       if (Date.now() - exitPromptShownAt.current >= EXIT_PROMPT_SETTLE_MS) {
-        keplerBackHandler.exitApp();
+        exitApp();
       }
       return true;
     }
@@ -733,7 +748,7 @@ export const RootNavigator = () => {
     return true;
   }, [
     exitPromptVisible,
-    keplerBackHandler,
+    exitApp,
     profileSwitcherVisible,
     requestExitConfirmation,
     resetExitPresses,
@@ -1199,7 +1214,7 @@ export const RootNavigator = () => {
   const exitPrompt = exitPromptVisible ? (
     <ExitPrompt
       onCancel={() => setExitPromptVisible(false)}
-      onExit={() => keplerBackHandler.exitApp()}
+      onExit={exitApp}
     />
   ) : null;
 

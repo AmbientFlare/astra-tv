@@ -330,8 +330,6 @@ export const it: Messages = {
   'settings.hiddenInAstraHint':
     'Le librerie nascoste non compaiono nella Home, nella ricerca o nel menu.',
   'settings.noLibraries': 'Nessuna libreria trovata.',
-  'settings.homeSections': 'Sezioni della Home',
-  'settings.homeSectionsHint': 'Scegli le righe visibili nella Home',
   'settings.theme': 'Tema',
   'settings.themeMidnight': 'Mezzanotte',
   'settings.themeBlack': 'Nero',

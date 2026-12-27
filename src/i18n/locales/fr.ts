@@ -336,8 +336,6 @@ export const fr: Messages = {
   'settings.hiddenInAstraHint':
     'Les bibliothèques masquées n’apparaissent ni sur l’accueil, ni dans la recherche, ni dans le menu.',
   'settings.noLibraries': 'Aucune bibliothèque trouvée.',
-  'settings.homeSections': 'Sections de l’accueil',
-  'settings.homeSectionsHint': 'Choisir les rangées visibles sur l’accueil',
   'settings.theme': 'Thème',
   'settings.themeMidnight': 'Minuit',
   'settings.themeBlack': 'Noir',

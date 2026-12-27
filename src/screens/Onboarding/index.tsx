@@ -13,6 +13,7 @@ import {AstraOnboarding} from '@astra/home-native';
 import {getLocale, systemLocale, t} from '../../i18n';
 import type {Locale} from '../../i18n';
 import type {JellyfinServerInfo} from '../../services/jellyfin';
+import {trace} from '../../services/logging/trace';
 import {defaultServerCapabilities} from '../../services/serverCapabilities';
 import type {ServerCapabilities} from '../../services/serverCapabilities';
 import {
@@ -168,6 +169,8 @@ export const OnboardingScreen = (props: OnboardingScreenProps) => {
   const commit = (next: OnboardingState, effect?: OnboardingEffect) => {
     const prev = stateRef.current;
     const moved = !!prev && prev.page !== next.page;
+    // Page names only, so a report can tell which step setup stopped at.
+    if (!prev || moved) trace('setup.page', next.page);
     if (moved) {
       pageToken.current += 1;
       // Never carry a typed password back to the server list or another

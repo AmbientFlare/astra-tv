@@ -6,6 +6,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {AstraPressTarget} from '@astra/home-native';
 import {t} from '../../i18n';
 import type {JellyfinMediaItem} from '../../services/jellyfin/types';
@@ -129,19 +130,21 @@ export const CastRow = ({
   return (
     <View onLayout={onLayout} style={styles.row} testID="cast-row">
       <Text style={styles.heading}>{t('detail.castCrew')}</Text>
-      <ScrollView
-        contentContainerStyle={styles.list}
-        horizontal
-        showsHorizontalScrollIndicator={false}>
-        {shown.map((person) => (
-          <CastCard
-            key={keyOf(person)}
-            person={person}
-            onSelectPerson={selectPerson}
-            onFocusArea={focusArea}
-          />
-        ))}
-      </ScrollView>
+      <TVFocusGuideView trapFocusLeft trapFocusRight>
+        <ScrollView
+          contentContainerStyle={styles.list}
+          horizontal
+          showsHorizontalScrollIndicator={false}>
+          {shown.map((person) => (
+            <CastCard
+              key={keyOf(person)}
+              person={person}
+              onSelectPerson={selectPerson}
+              onFocusArea={focusArea}
+            />
+          ))}
+        </ScrollView>
+      </TVFocusGuideView>
     </View>
   );
 };

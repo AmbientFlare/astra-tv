@@ -43,6 +43,43 @@ describe('crash tail', () => {
         .detail,
     ).toContain('REDACTED');
   });
+  describe('telling a stick that lost power from a crash', () => {
+    const clock = global as unknown as {nativePerformanceNow?: () => number};
+    const saveAt = async (bootMs?: number) => {
+      clock.nativePerformanceNow =
+        bootMs === undefined ? undefined : () => bootMs;
+      await require('../src/services/telemetry/crashTail').persistCrashTail();
+      jest.resetModules();
+    };
+    const launchAt = async (bootMs?: number) => {
+      clock.nativePerformanceNow =
+        bootMs === undefined ? undefined : () => bootMs;
+      const prior =
+        await require('../src/services/telemetry/crashTail').prepareCrashTail();
+      jest.resetModules();
+      return prior;
+    };
+    afterEach(() => {
+      delete clock.nativePerformanceNow;
+    });
+    it('marks a tail saved before the stick restarted', async () => {
+      await saveAt(5_000_000);
+      expect((await launchAt(40_000)).ctx.rebooted).toBe(true);
+    });
+    it('keeps the answer when the report waits for a later launch', async () => {
+      await saveAt(5_000_000);
+      await launchAt(40_000);
+      expect((await launchAt(9_000_000)).ctx.rebooted).toBe(true);
+    });
+    it('marks a relaunch without a restart', async () => {
+      await saveAt(5_000_000);
+      expect((await launchAt(5_030_000)).ctx.rebooted).toBe(false);
+    });
+    it('says nothing without a boot clock', async () => {
+      await saveAt();
+      expect((await launchAt()).ctx).not.toHaveProperty('rebooted');
+    });
+  });
   it('acknowledges only matching pending tail', async () => {
     const api = require('../src/services/telemetry/crashTail');
     const savedAtMs = Date.now();

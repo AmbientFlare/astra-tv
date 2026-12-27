@@ -1,3 +1,4 @@
+import {watchReturn} from './returnWatch';
 import {
   validationBuild,
   localOnly,
@@ -390,6 +391,26 @@ export const configureCrashReports = async (
 };
 export {readCrashReportsEnabled} from './crashReports';
 
+const EXIT_SAVE_MS = 250;
+
+/**
+ * Notes that the viewer chose to exit, and waits briefly for the note to be
+ * stored: the process can end before an unawaited write lands, and the exit
+ * would then read as a crash.
+ */
+export const telemetryExit = async (): Promise<void> => {
+  trace('app.exit', 'requested');
+  if (validationBuild || (!crashReports && !earlyCapture && !transport)) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    persistCrashTail(getTelemetrySession()),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, EXIT_SAVE_MS);
+    }),
+  ]).catch(() => undefined);
+  clearTimeout(timer);
+};
+
 export const telemetryAppState = (active: boolean): void => {
   if (validationBuild) {
     if (!transport) return;
@@ -399,6 +420,7 @@ export const telemetryAppState = (active: boolean): void => {
     return;
   }
   trace('app.state', active ? 'foreground' : 'background');
+  watchReturn(active);
   if (!transport) {
     // Crash reports, or the launch before telemetry has started: the tail
     // is kept, and nothing is sent.

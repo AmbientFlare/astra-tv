@@ -2,24 +2,24 @@ import React, {useEffect, useRef, useState} from 'react';
 import {StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 
-import {APP_VERSION} from '../../config/app';
 import {
   CURRENT_NOTICE_ID,
   languageLines,
+  NOTES_VERSION,
   releaseHighlights,
 } from '../../config/releaseNotes';
 import {t} from '../../i18n';
 import {FOCUS_BORDER_WIDTH, colors, focusStyles} from '../../theme';
 
 /**
- * Shown once after an update, then never again for that version.
+ * Shown once for each set of release notes, then never again.
  * `AppStateConfig.acknowledgedNoticeId` stores the last id dismissed and
- * `CURRENT_NOTICE_ID` is derived from the app version, so a release announces
- * itself without anyone remembering to bump an id by hand.
+ * `CURRENT_NOTICE_ID` names the release the notes describe, so a patch that
+ * keeps the notes stays quiet.
  */
 export {CURRENT_NOTICE_ID};
 
-export const noticeTitle = () => t('whatsNew.title', {version: APP_VERSION});
+export const noticeTitle = () => t('whatsNew.title', {version: NOTES_VERSION});
 
 export const noticeBody = releaseHighlights;
 

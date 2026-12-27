@@ -31,6 +31,7 @@ const rowInfo: Partial<
   >
 > = {
   continue: {titleKey: 'home.continueWatching', shape: 'landscape'},
+  nextUp: {titleKey: 'home.nextUp', shape: 'landscape'},
   onNow: {titleKey: 'home.onNow', shape: 'channel'},
   latestMovies: {titleKey: 'home.latestMovies', shape: 'poster'},
   latestShows: {titleKey: 'home.latestShows', shape: 'poster'},
@@ -69,6 +70,9 @@ export function buildHomeRows(
 ): HomeRowModel[] {
   const rows: HomeRowModel[] = [];
   const otherRows = new Map(extra.map((row) => [row.id, row]));
+  const nextUpApart = settings.some(
+    ({id, visible}) => id === 'nextUp' && visible,
+  );
   for (const setting of settings) {
     const other = otherRows.get(setting.id);
     otherRows.delete(setting.id);
@@ -83,7 +87,11 @@ export function buildHomeRows(
     if (info) {
       rows.push({
         id: setting.id,
-        title: t(info.titleKey),
+        // Named for both halves while it holds both.
+        title:
+          setting.id === 'continue' && !nextUpApart
+            ? `${t('home.continueWatching')} & ${t('home.nextUp')}`
+            : t(info.titleKey),
         shape: info.shape,
         items,
       });

@@ -267,7 +267,7 @@ export const MusicScreen = ({
 
   return (
     <View style={styles.root}>
-      <View style={styles.header}>
+      <TVFocusGuideView style={styles.header} trapFocusRight>
         <FocusableItem onPress={onBack} style={styles.pill} testID="music-back">
           <Text style={styles.pillText}>{t('common.back')}</Text>
         </FocusableItem>
@@ -294,7 +294,7 @@ export const MusicScreen = ({
             {viewMode === 'poster' ? t('settings.poster') : t('music.list')}
           </Text>
         </FocusableItem>
-      </View>
+      </TVFocusGuideView>
 
       <Text style={styles.count}>
         {totalCount ? tn(`music.${tab}Count`, totalCount) : ''}
@@ -314,7 +314,6 @@ export const MusicScreen = ({
           onEndReached={loadMore}
           onEndReachedThreshold={0.6}
           onViewableItemsChanged={onViewableItemsChanged}
-          removeClippedSubviews={true}
           renderItem={({item}) => (
             <BrowseTile
               item={item}
@@ -325,7 +324,7 @@ export const MusicScreen = ({
           windowSize={7}
         />
 
-        <TVFocusGuideView style={styles.jumpRail}>
+        <TVFocusGuideView style={styles.jumpRail} trapFocusRight>
           {JUMP_LETTERS.map((entry) => (
             <FocusableItem
               key={entry}

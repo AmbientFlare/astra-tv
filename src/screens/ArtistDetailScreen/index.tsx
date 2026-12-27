@@ -309,7 +309,7 @@ export const ArtistDetailScreen = ({
               )}
             </Text>
 
-            <TVFocusGuideView style={styles.actions}>
+            <TVFocusGuideView style={styles.actions} trapFocusRight>
               <FocusableItem
                 hasTVPreferredFocus={true}
                 onPress={() => playAll(false)}
@@ -408,7 +408,7 @@ export const ArtistDetailScreen = ({
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>{t('music.albums')}</Text>
             <ScrollView horizontal={true}>
-              <TVFocusGuideView style={styles.albumRow}>
+              <TVFocusGuideView style={styles.albumRow} trapFocusRight>
                 {albums.map((album) => (
                   <FocusableItem
                     focus="card"

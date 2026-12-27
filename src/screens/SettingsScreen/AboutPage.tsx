@@ -8,7 +8,7 @@ import {
   BUILD_NUMBER,
   KOFI_URL,
 } from '../../config/app';
-import {releaseHighlights} from '../../config/releaseNotes';
+import {NOTES_VERSION, releaseHighlights} from '../../config/releaseNotes';
 import {t} from '../../i18n';
 import {Page} from './widgets';
 import {colors} from '../../theme';
@@ -98,7 +98,7 @@ export const AboutPage = ({onBack}: {onBack: () => void}) => (
       </View>
       <View style={[styles.column, styles.releaseNotes]}>
         <Text style={styles.releaseNotesTitle}>
-          {t('about.whatsNewIn', {version: APP_VERSION})}
+          {t('about.whatsNewIn', {version: NOTES_VERSION})}
         </Text>
         {releaseHighlights().map((highlight) => (
           <Text key={highlight.slice(0, 24)} style={styles.releaseNotesText}>

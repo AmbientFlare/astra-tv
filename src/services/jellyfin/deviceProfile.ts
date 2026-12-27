@@ -15,6 +15,7 @@ import {
  * decode, and this one can.
  */
 const UHD_WIDTH = 3840;
+const FULL_HD_WIDTH = 1920;
 
 /**
  * The width the server must not exceed, or undefined to declare no limit.
@@ -68,6 +69,34 @@ export const effectiveMaxVideoWidth = (
     : undefined;
 
 /**
+ * The width and height to hold every video codec to when the output is smaller
+ * than 1080p, e.g. a 4K stick on a TV that only takes 720p (issue #140). The
+ * platform then refuses anything larger whatever the codec, so H.264 needs the
+ * limit as much as HEVC does. Width alone is not enough: a 1426x1080 source held
+ * to 1280 wide still comes out 970 lines tall.
+ */
+export const smallOutputSize = (
+  limits: VideoDecodeLimits,
+): {width: number; height?: number} | undefined => {
+  const width = declaredMaxVideoWidth(limits);
+  if (width === undefined) {
+    return undefined;
+  }
+  const height =
+    limits.maxHeight && limits.maxHeight > 0 ? limits.maxHeight : undefined;
+  return width < FULL_HD_WIDTH || (height !== undefined && height < 1080)
+    ? {width, height}
+    : undefined;
+};
+
+const atMost = (property: 'Width' | 'Height', value: number) => ({
+  Condition: 'LessThanEqual',
+  Property: property,
+  Value: String(value),
+  IsRequired: true,
+});
+
+/**
  * One line for Stats for Nerds: what the decoder reported and whether that
  * became a cap. Reporters on HD-only sticks can read it back, which is the
  * only way to learn what those devices really answer.
@@ -96,6 +125,11 @@ export const describeDecodeLimits = (
     ? `${limits.maxWidth}x${limits.maxHeight ?? '?'}`
     : 'no answer';
   const cap = declaredMaxVideoWidth(limits);
+  const small = smallOutputSize(limits);
+
+  if (small?.height) {
+    return `${reported}, capped at ${small.width}x${small.height}`;
+  }
 
   return cap === undefined
     ? `${reported}, ${probeAnswered(limits) ? 'no cap sent' : silent}`
@@ -153,16 +187,16 @@ export const buildDeviceProfile = (
   // Jellyfin reads this as a decoder limit: a source wider than it is
   // re-encoded, and therefore downscaled, instead of being offered as-is.
   const videoWidthConditions =
-    maxVideoWidth === undefined
-      ? []
-      : [
-          {
-            Condition: 'LessThanEqual',
-            Property: 'Width',
-            Value: String(maxVideoWidth),
-            IsRequired: true,
-          },
-        ];
+    maxVideoWidth === undefined ? [] : [atMost('Width', maxVideoWidth)];
+  // Only for outputs below 1080p; see `smallOutputSize`. Every other device
+  // keeps the HEVC-only width condition above.
+  const small = smallOutputSize(videoDecodeLimits);
+  const heightConditions = small?.height
+    ? [atMost('Height', small.height)]
+    : [];
+  const h264SizeConditions = small
+    ? [atMost('Width', small.width), ...heightConditions]
+    : [];
 
   // HEVC physical-device trial: use MPEG-TS HLS segments. Jellyfin's
   // fMP4 muxer rewrites open-GOP keyframe PTS onto a following B-frame,
@@ -259,18 +293,23 @@ export const buildDeviceProfile = (
       // HEVC remuxes well above that play, and capping them would only force
       // re-encodes. VP9 and AV1 are never copied into our HLS profiles, so a
       // limit on them would change nothing.
-      ...(h264MaxBitrate
+      ...(h264MaxBitrate || h264SizeConditions.length
         ? [
             {
               Type: 'Video',
               Codec: 'h264',
               Conditions: [
-                {
-                  Condition: 'LessThanEqual',
-                  Property: 'VideoBitrate',
-                  Value: String(h264MaxBitrate),
-                  IsRequired: false,
-                },
+                ...(h264MaxBitrate
+                  ? [
+                      {
+                        Condition: 'LessThanEqual',
+                        Property: 'VideoBitrate',
+                        Value: String(h264MaxBitrate),
+                        IsRequired: false,
+                      },
+                    ]
+                  : []),
+                ...h264SizeConditions,
               ],
             },
           ]
@@ -295,7 +334,8 @@ export const buildDeviceProfile = (
       // either, and a DV title would add a second unanswered question to a
       // test built to answer one.
       //
-      // Do NOT add resolution conditions on h264 here: Jellyfin applies
+      // Do NOT add resolution conditions on h264 for a device that can show
+      // 1080p or more (`h264SizeConditions` is empty for those): Jellyfin applies
       // conditions across every codec listed in a TranscodingProfile, so an
       // h264 width cap silently downscales HEVC output too (observed:
       // Neighbors 4K forced to 1080p). The width condition below sits on the
@@ -327,6 +367,7 @@ export const buildDeviceProfile = (
           // `Width` rather than `Height`: a `Height <= 1080` condition on the
           // same title offered 2573x1080, which is still wider than the panel.
           ...videoWidthConditions,
+          ...heightConditions,
         ],
       },
     ],

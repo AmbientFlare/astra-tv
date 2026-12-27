@@ -1,5 +1,6 @@
 import React, {useState} from 'react';
 import {StyleSheet, View} from 'react-native';
+import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {t} from '../../i18n';
 import type {JellyfinMediaItem} from '../../services/jellyfin/types';
 import {ResumePill} from '../../components/detail/ResumePill';
@@ -65,7 +66,7 @@ export const MovieActions = ({
   });
 
   return (
-    <View style={styles.block}>
+    <TVFocusGuideView style={styles.block} trapFocusLeft trapFocusRight>
       <ResumePill
         item={item}
         focusRef={pillRef}
@@ -125,7 +126,7 @@ export const MovieActions = ({
           onSubtitles={onSubtitles}
         />
       </View>
-    </View>
+    </TVFocusGuideView>
   );
 };
 
