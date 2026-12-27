@@ -62,6 +62,7 @@ import {
   countUsage,
   setupFailKind,
 } from '../../services/telemetry/playbackStats';
+import {trace} from '../../services/logging/trace';
 import {t} from '../../i18n';
 import {applyAccent} from '../../theme';
 import {soundSeed} from './flow';
@@ -226,7 +227,9 @@ export const connectServer = async (url: string): Promise<Connected> => {
     ]);
     return {info, quickConnectEnabled, capabilities};
   } catch (error) {
-    countUsage(`setup.fail.connect.${setupFailKind(error)}`);
+    const kind = setupFailKind(error);
+    trace('setup.connectFailed', kind);
+    countUsage(`setup.fail.connect.${kind}`);
     throw new Error(message(error, t('setup.unreachable')));
   }
 };
@@ -422,9 +425,10 @@ const personal = (flow: OnboardingState['flow']) =>
 /** Home's rows are still in the shipped order: nobody has arranged them. */
 const defaultRowOrder = (rows: UserPreferences['homeRows']) =>
   rows.length === DEFAULT_APPEARANCE.homeRows.length &&
-  rows.every(
-    ({id, visible}, i) => id === DEFAULT_APPEARANCE.homeRows[i].id && visible,
-  );
+  rows.every(({id, visible}, i) => {
+    const shipped = DEFAULT_APPEARANCE.homeRows[i];
+    return id === shipped.id && visible === shipped.visible;
+  });
 
 /**
  * Writes every answer once, to the stores Settings reads, then sets the

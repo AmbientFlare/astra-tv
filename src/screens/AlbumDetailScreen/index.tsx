@@ -177,7 +177,7 @@ export const AlbumDetailScreen = ({
               )}
             </Text>
 
-            <TVFocusGuideView style={styles.actions}>
+            <TVFocusGuideView style={styles.actions} trapFocusRight>
               <FocusableItem
                 hasTVPreferredFocus={true}
                 onPress={() => playFrom(0)}

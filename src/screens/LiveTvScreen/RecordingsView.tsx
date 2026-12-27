@@ -525,7 +525,7 @@ const Row = <Item,>({
     <>
       <Text style={styles.rowTitle}>{title}</Text>
       <ScrollView horizontal={true} style={styles.scroller}>
-        <TVFocusGuideView style={styles.row}>
+        <TVFocusGuideView style={styles.row} trapFocusRight>
           {items.slice(0, drawn).map((item, index) =>
             renderCard(item, () => {
               // Past the end on purpose when the row is short for now: a

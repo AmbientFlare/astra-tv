@@ -540,7 +540,7 @@ export const HomeScreen = ({
             programs.map(({channel}) => channel),
           );
         }
-      } else if (row.id === 'continue') {
+      } else if (row.id === 'continue' || row.id === 'nextUp') {
         onPlayItem?.(item);
       } else {
         openItem(item);

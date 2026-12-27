@@ -3,6 +3,29 @@
 Code from outside contributors is credited on its entry and, permanently,
 in [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
+## 2.0.1 - 2026-12-27
+
+### Added
+
+- Next Up is its own row on Home again, below Continue Watching. Hide or move it under Settings → Home appearance → Home rows. While it is hidden, its episodes join the first row, which is then titled "Continue Watching & Next Up". If you had hidden Continue Watching, Next Up starts hidden too. (#144)
+
+### Fixed
+
+- Music could open on an empty page: the count was right, but no artist, album, genre or playlist was drawn.
+- Resuming, or jumping far ahead in, a converted video could play from the beginning while the seek bar showed the later position. Astra now trims every copy of the playlist the player loads, not only the first. (#115)
+- Rewinding a converted video past what is still loaded now goes to the requested position for MP4 streams too. 2.0.0 fixed this for MPEG-TS only.
+- On a 720p TV, Jellyfin is now asked for converted H.264 and HEVC video no larger than 1280x720. Before, H.264 could still arrive at 1920x1080. (#140)
+- Holding Right at the end of a row, such as the seasons, episodes, cast or buttons on a title's page, now stays on the last item instead of moving down the page. Holding Left on a movie or show page stays on the first item in the same way; everywhere else Left still opens the side menu.
+- With Tailscale on, Astra could freeze when its built-in Tailscale was too busy to answer whether it reaches a server. Astra now waits at most a quarter of a second, then leaves it alone for five seconds before asking again.
+
+### Changed
+
+- Crash reports now say whether the picture had appeared, and whether the device restarted before Astra was opened again. A stick that lost power used to look the same as a crash. They also name first-time setup and the step it stopped at, instead of calling it Home, and note when you chose Exit. After you leave Astra and come back, they say whether the screen kept updating and whether the remote still worked, but not which buttons you pressed. Addresses are never included.
+
+### Removed
+
+- The old Home sections panel in Settings, which no longer changed anything on Home.
+
 ## 2.0.0 - 2026-12-22
 
 ### Added

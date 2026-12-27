@@ -100,7 +100,7 @@ export const stop = (): boolean => {
 /**
  * For an IP, 1 if a device on the tailnet has an approved subnet route to it;
  * for a name, 1 if a device on the tailnet has that name. 0 if not, -1 when the
- * tunnel is not running (or this build has no tunnel).
+ * tunnel is not running, is too busy to answer, or is not in this build.
  */
 export const hasRoute = (host: string): number => {
   try {

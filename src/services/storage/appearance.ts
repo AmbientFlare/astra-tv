@@ -14,6 +14,7 @@ export type AccentColorId =
   | 'amber';
 export type HomeRowId =
   | 'continue'
+  | 'nextUp'
   | 'onNow'
   | 'latestMovies'
   | 'latestShows'
@@ -57,6 +58,7 @@ const defaultRows = (): HomeRowSetting[] =>
   (
     [
       'continue',
+      'nextUp',
       'onNow',
       'latestMovies',
       'latestShows',
@@ -123,7 +125,25 @@ const validRows = (value: unknown): HomeRowSetting[] => {
   if (!rows.length) {
     return defaultRows();
   }
-  return rows.some(({id}) => id === 'latestMusic') ? rows : withMusic(rows);
+  const complete = rows.some(({id}) => id === 'latestMusic')
+    ? rows
+    : withMusic(rows);
+  return complete.some(({id}) => id === 'nextUp')
+    ? complete
+    : withNextUp(complete);
+};
+
+/**
+ * A list saved before Next Up could be its own row gets it below Continue
+ * Watching, which held both: hidden if that was hidden, on otherwise.
+ */
+const withNextUp = (rows: HomeRowSetting[]): HomeRowSetting[] => {
+  const at = rows.findIndex(({id}) => id === 'continue') + 1;
+  return [
+    ...rows.slice(0, at),
+    {id: 'nextUp', visible: at === 0 || rows[at - 1].visible},
+    ...rows.slice(at),
+  ];
 };
 
 /** A list saved before Recently Added Music existed gets it, visible, last. */
@@ -134,9 +154,9 @@ const withMusic = (rows: HomeRowSetting[]): HomeRowSetting[] => [
 
 const fromLegacy = (stored: LegacyHomePrefs): Partial<AppearancePrefs> => {
   const s = stored.homeSections ?? {};
-  const rowOneOff = s.continueWatching === false && s.nextUp === false;
   const hidden: Partial<Record<HomeRowId, boolean>> = {
-    continue: rowOneOff,
+    continue: s.continueWatching === false,
+    nextUp: s.nextUp === false,
     onNow: s.onNow === false,
     latestMovies: s.latestMovies === false,
     latestShows: s.latestShows === false,

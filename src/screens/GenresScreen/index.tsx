@@ -7,6 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {FocusableItem} from '../../components/FocusableItem';
 import {useKeepInView} from '../../components/detail/useKeepInView';
 import {t} from '../../i18n';
@@ -180,7 +181,7 @@ export const GenresScreen = ({
           contentContainerStyle={styles.grid}
           testID="genres-grid">
           {rowsOf(tiles ?? []).map((row, rowIndex) => (
-            <View
+            <TVFocusGuideView
               key={`row-${rowIndex}`}
               onLayout={(event) => {
                 layout(`row-${rowIndex}`)(event);
@@ -189,7 +190,8 @@ export const GenresScreen = ({
                   tryRestore();
                 }
               }}
-              style={styles.row}>
+              style={styles.row}
+              trapFocusRight>
               {row.map((tile, column) => {
                 const index = rowIndex * GENRE_COLUMNS + column;
                 const handlers = handlersFor(tile, index);
@@ -203,7 +205,7 @@ export const GenresScreen = ({
                   />
                 );
               })}
-            </View>
+            </TVFocusGuideView>
           ))}
         </ScrollView>
       )}

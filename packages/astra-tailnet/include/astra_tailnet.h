@@ -28,7 +28,7 @@ int32_t astra_tailnet_set_target(const char* server);
 
 // For an IP: 1 if a tailnet device has an approved subnet route to it. For a
 // name: 1 if a tailnet device has that name. 0 if not, -1 when the tunnel is
-// not running.
+// not running or gave no answer within a quarter of a second.
 int32_t astra_tailnet_has_route(const char* host);
 
 // Start asking every tailnet device for a Jellyfin server on `port`, all at

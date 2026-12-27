@@ -397,7 +397,7 @@ export const LiveTvScreen = ({
             </FocusableItem>
           ))}
         </TVFocusGuideView>
-        <TVFocusGuideView style={styles.views}>
+        <TVFocusGuideView style={styles.views} trapFocusRight>
           {(['onNow', 'guide', 'recordings'] as const).map((entry) => (
             <FocusableItem
               focusRef={entry === 'guide' ? guideHeaderRef : undefined}

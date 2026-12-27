@@ -328,8 +328,6 @@ export const pt: Messages = {
   'settings.hiddenInAstraHint':
     'Bibliotecas ocultas não aparecem no Início, na pesquisa nem no menu.',
   'settings.noLibraries': 'Nenhuma biblioteca encontrada.',
-  'settings.homeSections': 'Seções da tela inicial',
-  'settings.homeSectionsHint': 'Escolha as fileiras visíveis no Início',
   'settings.theme': 'Tema',
   'settings.themeMidnight': 'Meia-noite',
   'settings.themeBlack': 'Preto',

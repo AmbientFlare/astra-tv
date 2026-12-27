@@ -14,6 +14,7 @@ import {
   updateServerCapabilities,
 } from '../src/services/serverCapabilities';
 import {getLibraries} from '../src/services/jellyfin';
+import {getTraces, resetTraces} from '../src/services/logging/trace';
 import {routeServerUrl} from '../src/services/tailnet';
 import {
   ServerProfile,
@@ -441,6 +442,7 @@ describe('launch', () => {
   });
 
   it('holds Back for onboarding, and asks to exit from its first page', async () => {
+    resetTraces();
     const screen = render(<RootNavigator />);
     await waitFor(() => expect(mockOnboarding.props?.flow).toBe('fresh'));
     // Updates land as each wait ends: the fade, then the unmount after it.
@@ -458,6 +460,21 @@ describe('launch', () => {
     expect(screen.getByTestId('exit-confirmation')).toBeTruthy();
     // Keys belong to the prompt while it is up.
     expect(mockOnboarding.props.paused).toBe(true);
+
+    // Crash reports name setup, not the Home route under it, and a chosen
+    // exit leaves its own mark.
+    const last = () => {
+      const {label, detail} = getTraces().slice(-1)[0];
+      return `${label} ${detail}`;
+    };
+    expect(
+      getTraces()
+        .filter(({label}) => label === 'nav')
+        .slice(-1)[0].detail,
+    ).toBe('setup depth=1');
+    await pass(2000);
+    await pressBack();
+    expect(last()).toBe('app.exit requested');
   });
 });
 

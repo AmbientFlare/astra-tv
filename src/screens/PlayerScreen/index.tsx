@@ -143,7 +143,7 @@ import {
   assertPlayableUrl,
   isAdaptiveStream,
   isBufferedTime,
-  isMpegTsHls,
+  isHls,
   RELOAD_JUMP_THRESHOLD_SECONDS,
   seriesPickFor,
   startupFailureMessage,
@@ -397,7 +397,10 @@ export const PlayerScreen = ({
     // covers an unmount that never stopped.
     return () => {
       if (!statsFinished.current) {
-        statsFallbackTimer.current = setTimeout(() => finishStats(handle), 5000);
+        statsFallbackTimer.current = setTimeout(
+          () => finishStats(handle),
+          5000,
+        );
       }
     };
   }, [finishStats]);
@@ -841,7 +844,10 @@ export const PlayerScreen = ({
       cleanup.then(
         () => {
           if (releaseStart !== undefined) {
-            metric('decoder.release', {elapsedMs: Date.now() - releaseStart, immediate});
+            metric('decoder.release', {
+              elapsedMs: Date.now() - releaseStart,
+              immediate,
+            });
           }
           if (releasePromise.current === cleanup) {
             releasePromise.current = null;
@@ -969,14 +975,15 @@ export const PlayerScreen = ({
         mediaTimelineOffsetSeconds.current,
       );
       const stream = streamInfo.current;
-      // On Vega, Shaka can jump to the surviving forward buffer while an
-      // evicted MPEG-TS region is still being fetched after a backward seek.
+      // On Vega, a backward seek past the loaded HLS segments can land ahead of
+      // its target: Shaka jumps to the first segment that arrives, and copied
+      // video is cut at keyframes, so that one may start well past it.
       // Reload at the requested position to start with a clean buffer.
       const rewindOutsideBuffer =
         target < fromSeconds &&
         stream &&
         !stream.isLive &&
-        isMpegTsHls(stream) &&
+        isHls(stream.url) &&
         !isBufferedTime(video.buffered, mediaTarget);
       if (
         rewindOutsideBuffer ||

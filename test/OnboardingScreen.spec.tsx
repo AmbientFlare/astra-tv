@@ -25,6 +25,7 @@ import {
 } from '../src/services/jellyfin';
 import {serverCapabilityKey} from '../src/services/serverCapabilities';
 import {ONBOARDING_KEY} from '../src/services/onboarding';
+import {getTraces, resetTraces} from '../src/services/logging/trace';
 import {
   connectTailnet,
   findTailnetServers,
@@ -341,6 +342,7 @@ describe('OnboardingScreen', () => {
   it('shows an unreachable server on the address page', async () => {
     jest.mocked(discoverServers).mockResolvedValue([]);
     jest.mocked(connect).mockRejectedValue('offline');
+    resetTraces();
     const {screen} = renderFlow('pickServer');
     await onPage(screen, 'server');
     await waitFor(() => expect(statusLine(screen)?.[3]).toBe('info'));
@@ -359,6 +361,13 @@ describe('OnboardingScreen', () => {
     );
     expect(connect).toHaveBeenCalledWith('http://10.0.0.9:8096');
     expect(props(screen).page).toBe('address');
+    // A crash report can say which step setup stopped at, without an address.
+    const crumbs = getTraces().filter(({label}) => label.startsWith('setup.'));
+    expect(crumbs.map(({label, detail}) => [label, detail])).toEqual([
+      ['setup.page', 'server'],
+      ['setup.page', 'address'],
+      ['setup.connectFailed', 'other'],
+    ]);
   });
 
   it('walks an upgrader through the questions only and keeps a measured answer', async () => {
@@ -438,6 +447,7 @@ describe('OnboardingScreen', () => {
     expect(prefs.homeRows.map((r: {id: string}) => r.id)).toEqual([
       'latestMusic',
       'continue',
+      'nextUp',
     ]);
     expect(prefs.homeRowHiddenLibraries).toEqual({[KEY]: ['music']});
     expect(await storage.getItem(ONBOARDING_KEY)).toBe('done');
@@ -1071,7 +1081,7 @@ describe('finishOnboarding', () => {
     await finish();
     expect(
       (await stored(USER_PREFS)).homeRows.map((r: {id: string}) => r.id),
-    ).toEqual(['latestMusic', 'continue']);
+    ).toEqual(['latestMusic', 'continue', 'nextUp']);
   });
 
   it('sets the starting order on a fresh run with Home still on defaults', async () => {

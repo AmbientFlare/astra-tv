@@ -785,7 +785,10 @@ describe('App', () => {
       act(() => {
         mockHardwareBackPressHandler?.();
       });
-      expect(mockKeplerExitApp).toHaveBeenCalledTimes(1);
+      // The note of the exit is stored first.
+      await waitFor(() =>
+        expect(mockKeplerExitApp).toHaveBeenCalledTimes(1),
+      );
     } finally {
       now.mockRestore();
     }

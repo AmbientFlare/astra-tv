@@ -223,7 +223,7 @@ const CardRow = function CardRow({
       ? String(item.productionYear)
       : item.seriesName;
     const blurred =
-      row.id === 'continue' &&
+      (row.id === 'continue' || row.id === 'nextUp') &&
       spoiler !== 'off' &&
       item.type === 'Episode' &&
       !item.isPlayed &&

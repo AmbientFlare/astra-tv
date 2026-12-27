@@ -12,7 +12,7 @@ import re
 import subprocess
 import time
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
+from typing import Iterable, List, Optional, Tuple
 
 from PIL import Image, ImageOps
 
@@ -22,8 +22,9 @@ DEVICE_SHOT = '/tmp/astra-stick-test.png'
 DEVICE_LOG = '/tmp/astra-stick-test.log'
 
 # Where the Stats for Nerds panel sits, as fractions of the screen, and the
-# Position line inside it.
-STATS_BOX = (0.635, 0.025, 0.985, 0.57)
+# Position line inside it. A long audio track name wraps and pushes the failure
+# line down, so the box reaches past where that line usually is.
+STATS_BOX = (0.635, 0.025, 0.985, 0.65)
 POSITION_BOX = (0.645, 0.118, 0.80, 0.145)
 
 
@@ -324,7 +325,24 @@ class Stick:
 
     def screen_text_crop(self, name: str, box: Tuple[int, int, int, int]) -> str:
         """Read a known small UI label at native 1920x1080 coordinates."""
+        return self._label(self.shot(name).resize((1920, 1080)), box)
+
+    def screen_text_bands(
+        self, name: str, sides: Tuple[int, int], tops: Iterable[int], height: int
+    ) -> str:
+        """Reads a one-line label whose height on the page varies.
+
+        One screenshot is read in overlapping bands: read as a single tall
+        crop, OCR finds the text around a filled button and skips the button.
+        """
         image = self.shot(name).resize((1920, 1080))
+        return ' | '.join(
+            self._label(image, (sides[0], top, sides[1], top + height))
+            for top in tops
+        )
+
+    @staticmethod
+    def _label(image: Image.Image, box: Tuple[int, int, int, int]) -> str:
         crop = ImageOps.invert(ImageOps.grayscale(image.crop(box)))
         crop = ImageOps.expand(crop, border=12, fill='white')
         return ' '.join(_ocr(crop, psm=7).split())
@@ -344,7 +362,7 @@ class Stick:
                  int(right * width), int(bottom * height))
             )
         )
-        line = line.resize((line.width // 2, line.height // 2), Image.LANCZOS)
+        # Read at full size: halved, the last digit of 0:21 came back as a 2.
         return Stats(
             _ocr(ImageOps.invert(ImageOps.grayscale(panel))),
             _ocr(ImageOps.invert(line), psm=7),

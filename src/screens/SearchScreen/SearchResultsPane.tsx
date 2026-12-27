@@ -144,22 +144,24 @@ export const SearchResultsPane = ({
               <Text style={styles.heading}>
                 {rowHeader(categoryLabels[row.category], row.items.length)}
               </Text>
-              <FlatList
-                contentContainerStyle={styles.list}
-                data={row.items}
-                horizontal
-                ItemSeparatorComponent={separator}
-                keyExtractor={(entry) => (entry as {id: string}).id}
-                renderItem={({item: entry, index}) =>
-                  renderCell(
-                    row.category,
-                    entry,
-                    rowIndex === 0 ? index : -1,
-                    channels,
-                  )
-                }
-                showsHorizontalScrollIndicator={false}
-              />
+              <TVFocusGuideView trapFocusRight>
+                <FlatList
+                  contentContainerStyle={styles.list}
+                  data={row.items}
+                  horizontal
+                  ItemSeparatorComponent={separator}
+                  keyExtractor={(entry) => (entry as {id: string}).id}
+                  renderItem={({item: entry, index}) =>
+                    renderCell(
+                      row.category,
+                      entry,
+                      rowIndex === 0 ? index : -1,
+                      channels,
+                    )
+                  }
+                  showsHorizontalScrollIndicator={false}
+                />
+              </TVFocusGuideView>
             </View>
           );
         })}

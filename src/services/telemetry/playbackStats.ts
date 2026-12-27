@@ -66,6 +66,7 @@ export type UsageName =
   | 'screen.search'
   | 'screen.settings'
   | 'screen.addServer'
+  | 'screen.setup'
   | 'screen.personDetail'
   | 'play.video'
   | 'play.live'

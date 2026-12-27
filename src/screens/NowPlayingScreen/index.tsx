@@ -60,7 +60,7 @@ export const NowPlayingScreen = ({onBack}: NowPlayingScreenProps) => {
           {formatSeconds(status.durationSeconds)}
         </Text>
         <Text style={styles.hint}>{t('nowPlaying.hint')}</Text>
-        <TVFocusGuideView style={styles.controls}>
+        <TVFocusGuideView style={styles.controls} trapFocusRight>
           <Action
             label={status.isPlaying ? t('player.pause') : t('player.play')}
             onPress={() => audioPlayback.togglePlayPause()}

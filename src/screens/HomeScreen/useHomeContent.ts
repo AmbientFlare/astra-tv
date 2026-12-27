@@ -215,11 +215,13 @@ export const useHomeContent = (
     ];
     const loads = candidates.filter(({id}) => visibleIds.has(id));
     const loadRowOne = visibleIds.has('continue');
+    // Next Up as its own row; otherwise its episodes follow Continue Watching.
+    const loadNextUp = visibleIds.has('nextUp');
     setCore({
       profile,
       items: {},
       scopeKey,
-      pending: loads.length + Number(loadRowOne),
+      pending: loads.length + Number(loadRowOne) + Number(loadNextUp),
       failures: 0,
     });
 
@@ -244,7 +246,7 @@ export const useHomeContent = (
           : current,
       );
     };
-    if (loadRowOne) {
+    if (loadRowOne || loadNextUp) {
       Promise.allSettled([
         acrossLibraries(
           scope.all,
@@ -258,12 +260,27 @@ export const useHomeContent = (
         const resumed = recover(resume, []);
         const next = recover(nextUp, []);
         const resumedIds = new Set(resumed.map(({id}) => id));
-        store(
-          'continue',
-          mergeRowOne(resumed, next),
-          resume.status === 'rejected' && nextUp.status === 'rejected',
-          new Set(next.filter(({id}) => !resumedIds.has(id)).map(({id}) => id)),
+        const nextUpIds = new Set(
+          next.filter(({id}) => !resumedIds.has(id)).map(({id}) => id),
         );
+        if (loadRowOne) {
+          store(
+            'continue',
+            mergeRowOne(resumed, loadNextUp ? [] : next),
+            resume.status === 'rejected' &&
+              (loadNextUp || nextUp.status === 'rejected'),
+            nextUpIds,
+          );
+        }
+        if (loadNextUp) {
+          // Not what is already part way through: that is Continue Watching's.
+          store(
+            'nextUp',
+            next.filter(({id}) => nextUpIds.has(id)),
+            nextUp.status === 'rejected',
+            nextUpIds,
+          );
+        }
       });
     }
     for (const {id, load} of loads) {

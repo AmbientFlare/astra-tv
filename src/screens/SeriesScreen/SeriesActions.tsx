@@ -1,5 +1,6 @@
 import React, {useRef, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
+import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {ConfirmDialog} from '../../components/ConfirmDialog';
 import {ResumePill} from '../../components/detail/ResumePill';
 import {
@@ -94,7 +95,7 @@ export const SeriesActions = React.memo(function SeriesActionsView({
   };
 
   return (
-    <View style={styles.block}>
+    <TVFocusGuideView style={styles.block} trapFocusLeft trapFocusRight>
       {nextUp ? (
         <ResumePill
           item={nextUp}
@@ -169,7 +170,7 @@ export const SeriesActions = React.memo(function SeriesActionsView({
           }}
         />
       ) : null}
-    </View>
+    </TVFocusGuideView>
   );
 });
 

@@ -67,7 +67,7 @@ export const OnNowRow = ({
     <>
       <Text style={styles.rowTitle}>{t('home.onNow')}</Text>
       <ScrollView horizontal={true} style={styles.scroller}>
-        <TVFocusGuideView style={styles.row}>
+        <TVFocusGuideView style={styles.row} trapFocusRight>
           {programs.map((program) => (
             <OnNowCard
               key={program.id}

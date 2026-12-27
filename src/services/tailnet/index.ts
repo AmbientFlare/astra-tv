@@ -66,6 +66,7 @@ const cancelPendingStart = () => {
 const startNative = () => {
   if (restartTimer !== null) return;
   answered.clear();
+  askAgainAt = 0;
   const result = native.start({
     stateDir: STATE_DIR,
     server: '',
@@ -170,6 +171,10 @@ const answered = new Map<string, boolean>();
 // Whether this TV has joined a tailnet before, so starting the tunnel to look
 // up a LAN address cannot pop up a sign-in for someone who never used it.
 let joined = false;
+// Asking the tunnel holds up the app for a moment when it is too busy to
+// answer, so after an unanswered question it is left alone for a while.
+const UNANSWERED_PAUSE_MS = 5000;
+let askAgainAt = 0;
 
 const saveRouted = () => {
   AsyncStorage.setItem(ROUTED_KEY, JSON.stringify([...routedHosts])).catch(
@@ -240,6 +245,10 @@ const startForLookup = () => {
   lookupTimer = setInterval(() => {
     tries += 1;
     const state = native.status()?.state ?? 0;
+    // Up, but it did not answer the last question: wait before asking again.
+    if (state === 2 && Date.now() < askAgainAt && tries <= 60) {
+      return;
+    }
     if (state === 2 || state === -1 || state === 3 || tries > 60) {
       if (lookupTimer !== null) clearInterval(lookupTimer);
       lookupTimer = null;
@@ -283,7 +292,14 @@ const askTunnel = (ip: string): boolean => {
   if (known !== undefined) {
     return known;
   }
-  const answer = native.hasRoute(ip);
+  const answer = Date.now() < askAgainAt ? -1 : native.hasRoute(ip);
+  if (
+    answer === -1 &&
+    Date.now() >= askAgainAt &&
+    native.status()?.state === 2
+  ) {
+    askAgainAt = Date.now() + UNANSWERED_PAUSE_MS;
+  }
   if (answer === 0 || answer === 1) {
     answered.set(ip, answer === 1);
   }
@@ -300,7 +316,7 @@ const askTunnel = (ip: string): boolean => {
     }
     return false;
   }
-  // The tunnel is not up to ask. Trust what it said before, and start it if
+  // The tunnel is not up to ask, or too busy to answer. Trust what it said before, and start it if
   // this TV has used Tailscale, so the next lookup gets an answer.
   if (routedHosts.has(ip)) {
     return true;
