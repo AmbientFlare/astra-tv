@@ -30,6 +30,20 @@ describe('telling a failed HEVC encode from other failures', () => {
     ).toBe(false);
   });
 
+  it('does not blame HEVC that already played for an empty reload', () => {
+    const reload = {...converted, alreadyPlayed: true};
+    expect(
+      mayBeFailedHevcEncode({...reload, failure: {source: 'watchdog'}}),
+    ).toBe(false);
+    expect(mayBeFailedHevcEncode(reload)).toBe(false);
+    expect(
+      mayBeFailedHevcEncode({
+        ...reload,
+        failure: {source: 'shaka', code: 1001, httpStatus: 500},
+      }),
+    ).toBe(true);
+  });
+
   it('leaves direct play and H.264 alone', () => {
     expect(
       mayBeFailedHevcEncode({...converted, playMethod: 'DirectPlay'}),

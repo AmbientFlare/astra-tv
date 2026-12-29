@@ -173,6 +173,7 @@ import {
 import type {PlayerRefs} from './playerRefs';
 import {releaseNativePlayer} from './releaseNativePlayer';
 import {closeOutSessionTelemetry, emitStreamDecision} from './sessionTelemetry';
+import {readDecodedFrames} from './playbackSample';
 import {usePlaybackWatchdog} from './usePlaybackWatchdog';
 import {settleTogether} from './settleTogether';
 import {rememberedSourceFor} from './versionPick';
@@ -319,6 +320,8 @@ export const PlayerScreen = ({
   const decoderRequiresConversion = useRef(false);
   // The server's HEVC failed for this title; the retry names H.264 first.
   const hevcEncodeFailed = useRef(false);
+  // HEVC as currently requested has shown a picture, so it can be delivered.
+  const hevcPlayed = useRef(false);
   const selectedSubtitleBurnIn = useRef(false);
   const selectedSubtitleIndex = useRef<number | undefined>(subtitleStreamIndex);
   // False only until the first stream resolves. From then on every reload
@@ -602,7 +605,6 @@ export const PlayerScreen = ({
       forcedDecoderTranscode,
       transcodeSuccessRecorded,
       decodedFramesThisSession,
-      hevcEncodeFailed,
       serverKey,
       showPlaybackStats,
     });
@@ -1972,6 +1974,19 @@ export const PlayerScreen = ({
         /^(?:f?mp4(?: HLS)?|m4s)$/i.test(
           streamInfo.current.outputContainer ?? '',
         );
+      const decodedFrames = Math.max(
+        decodedFramesThisSession.current,
+        readDecodedFrames(videoRef.current),
+      );
+      if (reason === 'track' || reason === 'bitrate') {
+        // Either can turn a copied stream into one the server must encode.
+        hevcPlayed.current = false;
+      } else if (
+        decodedFrames > 0 &&
+        streamInfo.current?.outputVideoCodec?.toLowerCase() === 'hevc'
+      ) {
+        hevcPlayed.current = true;
+      }
       // A forced re-encode has its own way out, in playbackErrorHandler.
       const hevcFailed =
         failure !== undefined &&
@@ -1983,7 +1998,8 @@ export const PlayerScreen = ({
         mayBeFailedHevcEncode({
           playMethod: streamInfo.current?.playMethod,
           outputVideoCodec: streamInfo.current?.outputVideoCodec,
-          decodedFrames: decodedFramesThisSession.current,
+          decodedFrames,
+          alreadyPlayed: hevcPlayed.current,
           failure,
         });
       reportStopped();
@@ -2234,7 +2250,8 @@ export const PlayerScreen = ({
             mayBeFailedHevcEncode({
               playMethod: streamInfo.current?.playMethod,
               outputVideoCodec: streamInfo.current?.outputVideoCodec,
-              decodedFrames: decodedFramesThisSession.current,
+              decodedFrames: readDecodedFrames(videoRef.current),
+              alreadyPlayed: hevcPlayed.current,
             });
           await releaseMedia();
           if (cancelled) {
@@ -2583,9 +2600,11 @@ export const PlayerScreen = ({
   usePlaybackWatchdog({
     applyPosition,
     currentPositionTicks,
+    hevcEncodeFailed,
     itemRunTimeTicks: item.runTimeTicks,
     refs: playerRefs,
     reportProgress,
+    serverKey,
   });
 
   useEffect(() => {

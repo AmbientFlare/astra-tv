@@ -26,19 +26,24 @@ export const resetHevcEncodeFailures = () => failedServers.clear();
  * HEVC. The player cannot see whether a stream was copied or converted, so any
  * HEVC the server delivered counts; naming H.264 first does not stop a copy.
  *
+ * @param alreadyPlayed Whether the same request already produced a picture for
+ * this title. A reload that then gets nothing is a slow server or network.
  * @param failure Absent when the load itself was turned down.
  */
 export const mayBeFailedHevcEncode = ({
   playMethod,
   outputVideoCodec,
   decodedFrames,
+  alreadyPlayed = false,
   failure,
 }: {
   playMethod?: string;
   outputVideoCodec?: string;
   decodedFrames: number;
+  alreadyPlayed?: boolean;
   failure?: PlaybackFailure;
 }) =>
   playMethod === 'Transcode' &&
   outputVideoCodec?.toLowerCase() === 'hevc' &&
-  (decodedFrames === 0 || (failure?.httpStatus ?? 0) >= 500);
+  ((decodedFrames === 0 && !alreadyPlayed) ||
+    (failure?.httpStatus ?? 0) >= 500);

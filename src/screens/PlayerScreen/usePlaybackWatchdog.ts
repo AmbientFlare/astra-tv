@@ -1,4 +1,4 @@
-import {useEffect} from 'react';
+import {useEffect, type MutableRefObject} from 'react';
 import type {VideoPlayer} from '@amazon-devices/react-native-w3cmedia';
 
 import {trace} from '../../services/logging/trace';
@@ -6,7 +6,12 @@ import {
   shouldResetRecoveryBudget,
   shouldTripForcedDecoderTranscode,
 } from '../../services/playbackHealth';
+import {
+  cannotEncodeHevc,
+  noteHevcEncodeFailure,
+} from '../../services/playbackHealth/hevcEncode';
 import {isFrozenAtEnd, isStalledAtEnd} from '../../w3cmedia/mediaTimeline';
+import {readDecodedFrames} from './playbackSample';
 import type {PlayerRefs} from './playerRefs';
 import {TICKS_PER_SECOND} from './types';
 
@@ -15,10 +20,12 @@ const WATCHDOG_INTERVAL_MS = 3000;
 interface PlaybackWatchdogOptions {
   applyPosition: (seconds: number) => void;
   currentPositionTicks: () => number;
+  hevcEncodeFailed: MutableRefObject<boolean>;
   /** The item's own length, used when the stream does not report one. */
   itemRunTimeTicks?: number;
   refs: PlayerRefs;
   reportProgress: (positionTicks?: number) => void;
+  serverKey: string;
 }
 
 /**
@@ -30,9 +37,11 @@ interface PlaybackWatchdogOptions {
 export const usePlaybackWatchdog = ({
   applyPosition,
   currentPositionTicks,
+  hevcEncodeFailed,
   itemRunTimeTicks,
   refs,
   reportProgress,
+  serverKey,
 }: PlaybackWatchdogOptions) => {
   useEffect(() => {
     const {
@@ -75,6 +84,14 @@ export const usePlaybackWatchdog = ({
       const ticks = currentPositionTicks();
       applyPosition(ticks / TICKS_PER_SECOND);
       reportProgress(ticks);
+      // The H.264 retry plays, so later titles ask for it from the start.
+      if (
+        hevcEncodeFailed.current &&
+        !cannotEncodeHevc(serverKey) &&
+        readDecodedFrames(video) > 0
+      ) {
+        noteHevcEncodeFailure(serverKey);
+      }
       // Beat the stall watchdog to a verdict it is going to reach anyway. The
       // cheap flags are tested first so getDebugStats() -- which costs
       // JS-thread time, this app's signature failure mode -- is only read
@@ -149,8 +166,10 @@ export const usePlaybackWatchdog = ({
   }, [
     applyPosition,
     currentPositionTicks,
+    hevcEncodeFailed,
     itemRunTimeTicks,
     refs,
     reportProgress,
+    serverKey,
   ]);
 };

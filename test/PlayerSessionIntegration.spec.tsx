@@ -164,6 +164,7 @@ import {getUserPreferences, recordPlayback} from '../src/services/storage';
 import {createPositionStore} from '../src/screens/PlayerScreen/positionStore';
 import * as playbackStats from '../src/services/telemetry/playbackStats';
 import {
+  cannotEncodeHevc,
   noteHevcEncodeFailure,
   resetHevcEncodeFailures,
 } from '../src/services/playbackHealth/hevcEncode';
@@ -331,6 +332,21 @@ describe('PlayerScreen native session integration', () => {
         await dispose(view);
       });
 
+      it('keeps HEVC when a stream that was playing goes quiet', async () => {
+        const {view, video} = await atPosition(0);
+        video.getVideoPlaybackQuality = () => ({
+          totalVideoFrames: 240,
+          droppedVideoFrames: 0,
+        });
+        await advance(10000);
+        // The reload gets nothing either: a slow server, not a missing encoder.
+        await advance(39000);
+        await advance(39000);
+        expect(preferences().length).toBeGreaterThan(2);
+        expect(preferences()).not.toContain(true);
+        await dispose(view);
+      });
+
       it('retries with H.264 when the load itself is turned down', async () => {
         mockLoadGate = Promise.reject(new Error('Stream engine error'));
         mockLoadGate.catch(() => undefined);
@@ -340,6 +356,20 @@ describe('PlayerScreen native session integration', () => {
         await advance(5000);
         expect(preferences()).toEqual([false, true]);
         expect(view.queryByText(t('player.unableToPlay'))).toBeNull();
+        await dispose(view);
+      });
+
+      it('remembers the server once the H.264 retry plays', async () => {
+        const {view} = await atPosition(0);
+        await advance(39000);
+        expect(preferences().slice(0, 2)).toEqual([false, true]);
+        expect(cannotEncodeHevc('https://server')).toBe(false);
+        mockVideos[mockVideos.length - 1].getVideoPlaybackQuality = () => ({
+          totalVideoFrames: 48,
+          droppedVideoFrames: 0,
+        });
+        await advance(3000);
+        expect(cannotEncodeHevc('https://server')).toBe(true);
         await dispose(view);
       });
 
