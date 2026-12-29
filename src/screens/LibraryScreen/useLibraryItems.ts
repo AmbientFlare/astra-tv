@@ -120,7 +120,7 @@ export const useLibraryItems = ({
   setAlphaOffsets,
   setActiveLetter,
 }: Options): LibraryItems => {
-  const [items, setItems] = useState<JellyfinMediaItem[]>(
+  const [items, drawItems] = useState<JellyfinMediaItem[]>(
     restored?.items ?? [],
   );
   const [totalCount, setTotalCount] = useState(
@@ -128,7 +128,7 @@ export const useLibraryItems = ({
   );
   const [isLoading, setLoading] = useState(!restored);
   const [errorText, setErrorText] = useState<string | null>(null);
-  const [itemsStartIndex, setItemsStartIndex] = useState(
+  const [itemsStartIndex, drawItemsStartIndex] = useState(
     restored?.itemsStartIndex ?? 0,
   );
   const nextPageStartRef = useRef(
@@ -164,8 +164,22 @@ export const useLibraryItems = ({
    */
   const loadGenerationRef = useRef(0);
   const pageInFlightRef = useRef(false);
+  /**
+   * The list and where it starts, as of the last change rather than the last
+   * redraw. A page can land before the one ahead of it has been drawn; built
+   * on the drawn list, it would be dropped and never asked for again (#147).
+   * Every change goes through the two setters below, which keep both in step.
+   */
   const itemsRef = useRef(items);
-  itemsRef.current = items;
+  const itemsStartIndexRef = useRef(itemsStartIndex);
+  const setItems = useCallback((next: JellyfinMediaItem[]) => {
+    itemsRef.current = next;
+    drawItems(next);
+  }, []);
+  const setItemsStartIndex = useCallback((index: number) => {
+    itemsStartIndexRef.current = index;
+    drawItemsStartIndex(index);
+  }, []);
 
   useEffect(() => {
     if (!focusedItem && items.length > 0) {
@@ -318,6 +332,8 @@ export const useLibraryItems = ({
       initialStartIndex,
       restoredCursors,
       searchTerm,
+      setItems,
+      setItemsStartIndex,
       sortBy,
       sortDescending,
     ],
@@ -332,7 +348,6 @@ export const useLibraryItems = ({
    * is still the current one.
    */
   const loadNextPage = useCallback(async () => {
-    const loaded = itemsRef.current.length;
     const startIndex = nextPageStartRef.current;
     if (pageInFlightRef.current || isLoading || startIndex >= totalCount) {
       return;
@@ -363,15 +378,14 @@ export const useLibraryItems = ({
       // Items already shown are skipped: an item added on the server
       // between pages shifts the next page by one, and a copy of a title
       // from another server would show it twice.
-      const fresh = dedupeItems(page.items, itemsRef.current);
-      setItems((current) =>
-        // Only extend the list this page was asked for.
-        current.length !== loaded ? current : current.concat(fresh),
+      const shown = itemsRef.current.concat(
+        dedupeItems(page.items, itemsRef.current),
       );
+      setItems(shown);
       // A short page means the library ended early; trust what came back.
       setTotalCount(
         page.items.length < LIBRARY_PAGE_SIZE
-          ? itemsStartIndex + loaded + fresh.length
+          ? itemsStartIndexRef.current + shown.length
           : page.totalRecordCount,
       );
     } catch {
@@ -386,7 +400,7 @@ export const useLibraryItems = ({
     fetchPage,
     filterQuery,
     isLoading,
-    itemsStartIndex,
+    setItems,
     searchTerm,
     sortBy,
     sortDescending,

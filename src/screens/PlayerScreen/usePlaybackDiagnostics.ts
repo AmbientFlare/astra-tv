@@ -15,6 +15,7 @@ import {
   HeartbeatSample,
   PlaybackHeartbeat,
 } from '../../services/telemetry/heartbeat';
+import {noteHevcEncodeFailure} from '../../services/playbackHealth/hevcEncode';
 import type {ShakaPlayer as ShakaPlayerInstance} from '../../w3cmedia/shakaplayer/ShakaPlayer';
 import {collectPlaybackSample, heartbeatSampleFrom} from './playbackSample';
 import type {PlaybackDebugInfo, PlaybackEventDiagnostics} from './types';
@@ -32,6 +33,8 @@ interface PlaybackDiagnosticsDeps {
   /** Cleared once per screen when a forced transcode has produced frames. */
   transcodeSuccessRecorded: MutableRefObject<boolean>;
   decodedFramesThisSession: MutableRefObject<number>;
+  /** Set while this title is retried with H.264 after HEVC failed. */
+  hevcEncodeFailed: MutableRefObject<boolean>;
   serverKey: string;
   showPlaybackStats: boolean;
 }
@@ -52,6 +55,7 @@ export const usePlaybackDiagnostics = ({
   forcedDecoderTranscode,
   transcodeSuccessRecorded,
   decodedFramesThisSession,
+  hevcEncodeFailed,
   serverKey,
   showPlaybackStats,
 }: PlaybackDiagnosticsDeps) => {
@@ -86,6 +90,10 @@ export const usePlaybackDiagnostics = ({
         decodedFramesThisSession.current,
         current?.decodedFrames ?? 0,
       );
+      // The H.264 retry plays, so later titles ask for it from the start.
+      if (hevcEncodeFailed.current && decodedFramesThisSession.current > 0) {
+        noteHevcEncodeFailure(serverKey);
+      }
       // A forced session that is producing frames clears a stale `unable`, so
       // a GPU that has come back is picked up without anyone visiting Settings.
       if (
@@ -116,6 +124,7 @@ export const usePlaybackDiagnostics = ({
   }, [
     decodedFramesThisSession,
     forcedDecoderTranscode,
+    hevcEncodeFailed,
     isPausedRef,
     mediaTimelineOffsetSeconds,
     sample,

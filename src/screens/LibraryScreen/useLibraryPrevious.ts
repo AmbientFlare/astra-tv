@@ -24,7 +24,7 @@ interface Options {
   itemsRef: React.MutableRefObject<JellyfinMediaItem[]>;
   loadGenerationRef: React.MutableRefObject<number>;
   pageInFlightRef: React.MutableRefObject<boolean>;
-  setItems: React.Dispatch<React.SetStateAction<JellyfinMediaItem[]>>;
+  setItems: (items: JellyfinMediaItem[]) => void;
   setItemsStartIndex: (index: number) => void;
   setFocusedIndex: (index: number) => void;
   setFocusedItem: (item: JellyfinMediaItem | null) => void;
@@ -108,7 +108,7 @@ export const useLibraryPrevious = ({
         const earlier = dedupeItems(page.items, itemsRef.current);
         if (!earlier.length) return;
         const target = Math.max(0, earlier.length + column - columns);
-        setItems((current) => earlier.concat(current));
+        setItems(earlier.concat(itemsRef.current));
         setItemsStartIndex(end - earlier.length);
         setFocusedIndex(target);
         setFocusedItem(earlier[target] ?? null);

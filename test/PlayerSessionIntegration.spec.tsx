@@ -163,6 +163,10 @@ import {audioPlayback} from '../src/services/audioPlayer';
 import {getUserPreferences, recordPlayback} from '../src/services/storage';
 import {createPositionStore} from '../src/screens/PlayerScreen/positionStore';
 import * as playbackStats from '../src/services/telemetry/playbackStats';
+import {
+  noteHevcEncodeFailure,
+  resetHevcEncodeFailures,
+} from '../src/services/playbackHealth/hevcEncode';
 import {ServerResponseError} from '../src/services/jellyfin/http';
 import {
   getAdjacentEpisodes,
@@ -300,6 +304,64 @@ describe('PlayerScreen native session integration', () => {
         await dispose(view);
       },
     );
+
+    describe('HEVC the server cannot encode (issue #148)', () => {
+      const hevc = {
+        ...stream,
+        playMethod: 'Transcode',
+        outputVideoCodec: 'hevc',
+      };
+      const preferences = () =>
+        (getStreamUrl as jest.Mock).mock.calls.map(
+          (call) => call[5].preferH264,
+        );
+      beforeEach(() => {
+        resetHevcEncodeFailures();
+        (getStreamUrl as jest.Mock).mockResolvedValue(hevc);
+      });
+      afterEach(() => {
+        resetHevcEncodeFailures();
+        (getStreamUrl as jest.Mock).mockResolvedValue(stream);
+      });
+
+      it('retries with H.264 when nothing was ever decoded', async () => {
+        const {view} = await atPosition(0);
+        await advance(39000);
+        expect(preferences().slice(0, 2)).toEqual([false, true]);
+        await dispose(view);
+      });
+
+      it('retries with H.264 when the load itself is turned down', async () => {
+        mockLoadGate = Promise.reject(new Error('Stream engine error'));
+        mockLoadGate.catch(() => undefined);
+        const view = mount();
+        await start(view);
+        mockLoadGate = undefined;
+        await advance(5000);
+        expect(preferences()).toEqual([false, true]);
+        expect(view.queryByText(t('player.unableToPlay'))).toBeNull();
+        await dispose(view);
+      });
+
+      it('asks for H.264 from the start once it has rescued a title', async () => {
+        noteHevcEncodeFailure('https://server');
+        const {view} = await atPosition(0);
+        expect(preferences()).toEqual([true]);
+        await dispose(view);
+      });
+
+      it('leaves other codecs to the ordinary retry', async () => {
+        (getStreamUrl as jest.Mock).mockResolvedValue({
+          ...stream,
+          playMethod: 'Transcode',
+          outputVideoCodec: 'h264',
+        });
+        const {view} = await atPosition(0);
+        await advance(39000);
+        expect(preferences().slice(0, 2)).toEqual([false, false]);
+        await dispose(view);
+      });
+    });
 
     it.each(['play', 'playpause', 'playPause'])(
       'ignores the duplicate %s key after Vega resumes playback',

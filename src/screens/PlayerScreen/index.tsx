@@ -83,6 +83,10 @@ import {
   shouldRetryFailedRecovery,
 } from '../../services/playbackHealth';
 import {
+  cannotEncodeHevc,
+  mayBeFailedHevcEncode,
+} from '../../services/playbackHealth/hevcEncode';
+import {
   recordTranscodeFailure,
   recordTranscodeProbe,
   serverCapabilityKey,
@@ -313,6 +317,8 @@ export const PlayerScreen = ({
   const selectedAllowAudioStreamCopy = useRef(true);
   const selectedBitrate = useRef<number | undefined>(undefined);
   const decoderRequiresConversion = useRef(false);
+  // The server's HEVC failed for this title; the retry names H.264 first.
+  const hevcEncodeFailed = useRef(false);
   const selectedSubtitleBurnIn = useRef(false);
   const selectedSubtitleIndex = useRef<number | undefined>(subtitleStreamIndex);
   // False only until the first stream resolves. From then on every reload
@@ -596,6 +602,7 @@ export const PlayerScreen = ({
       forcedDecoderTranscode,
       transcodeSuccessRecorded,
       decodedFramesThisSession,
+      hevcEncodeFailed,
       serverKey,
       showPlaybackStats,
     });
@@ -1789,7 +1796,8 @@ export const PlayerScreen = ({
         selectedBitrate.current === undefined &&
         selectedAllowAudioStreamCopy.current &&
         !selectedSubtitleBurnIn.current &&
-        !decoderRequiresConversion.current
+        !decoderRequiresConversion.current &&
+        !hevcEncodeFailed.current
           ? takePrefetchedStream({
               serverUrl,
               userId,
@@ -1819,6 +1827,9 @@ export const PlayerScreen = ({
           onLiveStreamOpened: (liveStreamId) => {
             openLiveStreamId.current = liveStreamId;
           },
+          preferH264:
+            !isLive &&
+            (hevcEncodeFailed.current || cannotEncodeHevc(serverKey)),
           seriesTrackPick,
           signal: context.signal,
           sourceHeight: sourceVideoStream?.height,
@@ -1961,6 +1972,20 @@ export const PlayerScreen = ({
         /^(?:f?mp4(?: HLS)?|m4s)$/i.test(
           streamInfo.current.outputContainer ?? '',
         );
+      // A forced re-encode has its own way out, in playbackErrorHandler.
+      const hevcFailed =
+        failure !== undefined &&
+        !isLive &&
+        !stalledAudioCopy &&
+        !hevcEncodeFailed.current &&
+        !cannotEncodeHevc(serverKey) &&
+        !forcedDecoderTranscode.current &&
+        mayBeFailedHevcEncode({
+          playMethod: streamInfo.current?.playMethod,
+          outputVideoCodec: streamInfo.current?.outputVideoCodec,
+          decodedFrames: decodedFramesThisSession.current,
+          failure,
+        });
       reportStopped();
       const duration = logicalDurationSeconds(
         streamInfo.current?.runTimeTicks ?? item.runTimeTicks,
@@ -2039,6 +2064,12 @@ export const PlayerScreen = ({
             );
             subtitleSelectionPinned.current = true;
             setSelectedSubtitleTrackIndex(subtitleTrack?.index);
+          }
+          if (hevcFailed) {
+            hevcEncodeFailed.current = true;
+            // The failed session's frames say nothing about the retry.
+            decodedFramesThisSession.current = 0;
+            trace('playback.hevcEncode', 'failed; asking for H.264');
           }
           if (stalledAudioCopy) {
             selectedAllowAudioStreamCopy.current = false;
@@ -2193,15 +2224,35 @@ export const PlayerScreen = ({
               error,
             );
           }
+          // The server took the request and then had no stream to give.
+          const hevcRefused =
+            !cancelled &&
+            !isLive &&
+            (startStage === 'load' || startStage === 'play') &&
+            !hevcEncodeFailed.current &&
+            !cannotEncodeHevc(serverKey) &&
+            mayBeFailedHevcEncode({
+              playMethod: streamInfo.current?.playMethod,
+              outputVideoCodec: streamInfo.current?.outputVideoCodec,
+              decodedFrames: decodedFramesThisSession.current,
+            });
           await releaseMedia();
           if (cancelled) {
             return;
           }
           context.assertCurrent();
           trace('session.failed', 'generation=' + context.generation);
+          if (hevcRefused) {
+            hevcEncodeFailed.current = true;
+            trace('playback.hevcEncode', 'refused; asking for H.264');
+          }
           if (
-            failure &&
-            shouldRetryFailedRecovery(reason, playbackRecoveryAttempt.current)
+            hevcRefused ||
+            (failure &&
+              shouldRetryFailedRecovery(
+                reason,
+                playbackRecoveryAttempt.current,
+              ))
           ) {
             playbackRecoveryAttempt.current += 1;
             trace(
@@ -2267,6 +2318,7 @@ export const PlayerScreen = ({
       releaseMedia,
       reportStopped,
       scheduleControlsHide,
+      serverKey,
       serverUrl,
       userId,
     ],
@@ -2710,6 +2762,7 @@ export const PlayerScreen = ({
                 // Left to the saved cap, as the next player's first
                 // request does.
                 mediaSourceId: nextSourceId,
+                preferH264: cannotEncodeHevc(serverKey),
                 seriesTrackPick,
                 sourceHeight: video?.height,
                 sourceWidth: video?.width,
@@ -2720,7 +2773,7 @@ export const PlayerScreen = ({
         })
         .catch(() => undefined);
     },
-    [accessToken, serverUrl, userId],
+    [accessToken, serverKey, serverUrl, userId],
   );
   // Starts the next title's transcode on the server. It runs under the next
   // title's own play session, so the title playing now is never stopped.

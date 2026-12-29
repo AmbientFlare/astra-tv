@@ -3,6 +3,14 @@
 Code from outside contributors is credited on its entry and, permanently,
 in [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
+## Unreleased
+
+### Fixed
+
+- Moving down a large library quickly could skip a block of titles and show too small a count. Every title is now listed. (#147)
+- After opening a library from the side menu, Right could do nothing, leaving no way to reach the titles. Right now always leaves the closed menu. (#146)
+- On a server that cannot encode HEVC, a video that needed converting never started, or stopped where the converted part began. Astra now asks again for H.264, and remembers that for the server until the app is closed. HEVC that needs no conversion is still sent untouched. (#148)
+
 ## 2.0.1 - 2026-12-27
 
 ### Added

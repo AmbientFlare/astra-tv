@@ -33,6 +33,7 @@ import {
   selectSubtitleStreamIndex,
   firstResponseSatisfiesSubtitle,
   buildTranscodingUrl,
+  preferH264Encode,
   subtitleRequiresBurnIn,
   supportsTextTrack,
   subtitleMimeForDelivery,
@@ -76,6 +77,8 @@ export const getStreamUrl = async (
      * stream can hold a tuner until it is closed.
      */
     onLiveStreamOpened?: (liveStreamId: string) => void;
+    /** Set once this server has failed to encode HEVC; see `hevcEncode.ts`. */
+    preferH264?: boolean;
     sourceHeight?: number;
     sourceWidth?: number;
     /**
@@ -459,6 +462,12 @@ export const getStreamUrl = async (
       accessToken,
       mediaSource.Id ? undefined : itemId,
     );
+    if (options.preferH264 && !options.live) {
+      resolvedTranscodeUrl = preferH264Encode(
+        resolvedTranscodeUrl,
+        device.h264MaxBitrate,
+      );
+    }
     console.log(
       '[Astra] buildTranscodingUrl output:',
       sanitizeUrlForLog(resolvedTranscodeUrl),
