@@ -751,3 +751,59 @@ describe('a live stream', () => {
     expect(requests[0].body.MaxStreamingBitrate).toBe(80_000_000);
   });
 });
+
+describe('a retry that asks for H.264 first (issue #148)', () => {
+  const convertedHevc = (query: string) =>
+    playableSource({
+      TranscodingUrl: `/videos/item-abc/master.m3u8?PlaySessionId=session-1&${query}`,
+      MediaStreams: [
+        {Index: 0, Type: 'Video', Codec: 'hevc', Height: 1080, Width: 1920},
+        {Index: 1, Type: 'Audio', Codec: 'aac', Channels: 2, IsDefault: true},
+      ],
+    });
+  const open = (options: Record<string, unknown> = {}) =>
+    getStreamUrl(SERVER, TOKEN, ITEM, USER, 0, {
+      audioStreamIndex: 1,
+      ...options,
+    });
+  const param = (url: string, name: string) =>
+    new URL(url).searchParams.get(name);
+
+  it('leaves the first request as the server built it', async () => {
+    mockPlaybackInfo([convertedHevc('VideoCodec=hevc&VideoBitrate=2500000')]);
+    const stream = await open();
+    expect(param(stream.url, 'VideoCodec')).toBe('hevc');
+  });
+
+  it('puts H.264 first and still lets the server copy HEVC', async () => {
+    mockPlaybackInfo([
+      convertedHevc(
+        'VideoCodec=hevc&VideoBitrate=60000000&AllowVideoStreamCopy=true',
+      ),
+    ]);
+    const stream = await open({preferH264: true});
+    expect(param(stream.url, 'VideoCodec')).toBe('h264,hevc');
+    // A copy is held to the bitrate limit in the URL, so that stays as it was.
+    expect(param(stream.url, 'VideoBitrate')).toBe('60000000');
+    expect(stream.outputVideoCodec).toBe('hevc');
+    expect(param(stream.transcodeUrl!, 'VideoCodec')).toBe('h264,hevc');
+  });
+
+  it('names H.264 and keeps to its bitrate when a conversion is certain', async () => {
+    mockPlaybackInfo([
+      convertedHevc(
+        'VideoCodec=hevc&VideoBitrate=60000000&AllowVideoStreamCopy=false',
+      ),
+    ]);
+    const stream = await open({preferH264: true});
+    expect(param(stream.url, 'VideoCodec')).toBe('h264,hevc');
+    expect(param(stream.url, 'VideoBitrate')).toBe('20000000');
+    expect(stream.outputVideoCodec).toBe('h264');
+  });
+
+  it('leaves a stream that never asked for HEVC alone', async () => {
+    mockPlaybackInfo([convertedHevc('VideoCodec=h264&VideoBitrate=2500000')]);
+    const stream = await open({preferH264: true});
+    expect(param(stream.url, 'VideoCodec')).toBe('h264');
+  });
+});

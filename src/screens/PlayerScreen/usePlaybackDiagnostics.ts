@@ -32,6 +32,7 @@ interface PlaybackDiagnosticsDeps {
   /** Cleared once per screen when a forced transcode has produced frames. */
   transcodeSuccessRecorded: MutableRefObject<boolean>;
   decodedFramesThisSession: MutableRefObject<number>;
+  /** Set while this title is retried with H.264 after HEVC failed. */
   serverKey: string;
   showPlaybackStats: boolean;
 }

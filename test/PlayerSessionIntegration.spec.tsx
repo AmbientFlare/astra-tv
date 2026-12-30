@@ -163,6 +163,11 @@ import {audioPlayback} from '../src/services/audioPlayer';
 import {getUserPreferences, recordPlayback} from '../src/services/storage';
 import {createPositionStore} from '../src/screens/PlayerScreen/positionStore';
 import * as playbackStats from '../src/services/telemetry/playbackStats';
+import {
+  cannotEncodeHevc,
+  noteHevcEncodeFailure,
+  resetHevcEncodeFailures,
+} from '../src/services/playbackHealth/hevcEncode';
 import {ServerResponseError} from '../src/services/jellyfin/http';
 import {
   getAdjacentEpisodes,
@@ -300,6 +305,138 @@ describe('PlayerScreen native session integration', () => {
         await dispose(view);
       },
     );
+
+    describe('HEVC the server cannot encode (issue #148)', () => {
+      const hevc = {
+        ...stream,
+        playMethod: 'Transcode',
+        outputVideoCodec: 'hevc',
+      };
+      const preferences = () =>
+        (getStreamUrl as jest.Mock).mock.calls.map(
+          (call) => call[5].preferH264,
+        );
+      beforeEach(() => {
+        resetHevcEncodeFailures();
+        (getStreamUrl as jest.Mock).mockResolvedValue(hevc);
+      });
+      afterEach(() => {
+        resetHevcEncodeFailures();
+        (getStreamUrl as jest.Mock).mockResolvedValue(stream);
+      });
+
+      it('retries with H.264 when nothing was ever decoded', async () => {
+        const {view} = await atPosition(0);
+        await advance(39000);
+        expect(preferences().slice(0, 2)).toEqual([false, true]);
+        await dispose(view);
+      });
+
+      it('keeps HEVC when a stream that was playing goes quiet', async () => {
+        const {view, video} = await atPosition(0);
+        video.getVideoPlaybackQuality = () => ({
+          totalVideoFrames: 240,
+          droppedVideoFrames: 0,
+        });
+        await advance(10000);
+        // The reload gets nothing either: a slow server, not a missing encoder.
+        await advance(39000);
+        await advance(39000);
+        expect(preferences().length).toBeGreaterThan(2);
+        expect(preferences()).not.toContain(true);
+        await dispose(view);
+      });
+
+      it('retries with H.264 when the load itself is turned down', async () => {
+        mockLoadGate = Promise.reject(new Error('Stream engine error'));
+        mockLoadGate.catch(() => undefined);
+        const view = mount();
+        await start(view);
+        mockLoadGate = undefined;
+        await advance(5000);
+        expect(preferences()).toEqual([false, true]);
+        expect(view.queryByText(t('player.unableToPlay'))).toBeNull();
+        await dispose(view);
+      });
+
+      const showFrames = () => {
+        mockVideos[mockVideos.length - 1].getVideoPlaybackQuality = () => ({
+          totalVideoFrames: 48,
+          droppedVideoFrames: 0,
+        });
+      };
+
+      it('remembers the server once the H.264 retry plays', async () => {
+        const {view} = await atPosition(0);
+        await act(async () => {
+          mockShakas[0].settings.onError({
+            source: 'shaka',
+            severity: 2,
+            category: 1,
+            code: 1001,
+            httpStatus: 500,
+          });
+          await flush();
+        });
+        await advance(5000);
+        expect(preferences()).toEqual([false, true]);
+        expect(cannotEncodeHevc('https://server')).toBe(false);
+        showFrames();
+        await advance(3000);
+        expect(cannotEncodeHevc('https://server')).toBe(true);
+        await dispose(view);
+      });
+
+      it('remembers a server whose encoder error turned the load down', async () => {
+        mockLoadGate = Promise.reject({
+          code: 1001,
+          category: 1,
+          severity: 2,
+          data: ['', 500, '', {}, 1],
+        });
+        mockLoadGate.catch(() => undefined);
+        const view = mount();
+        await start(view);
+        mockLoadGate = undefined;
+        await advance(5000);
+        expect(preferences()).toEqual([false, true]);
+        await advance(1000);
+        expect(mockVideos.length).toBe(2);
+        showFrames();
+        await advance(3000);
+        expect(cannotEncodeHevc('https://server')).toBe(true);
+        await dispose(view);
+      });
+
+      it('does not hold a slow start against the server', async () => {
+        const {view} = await atPosition(0);
+        await advance(39000);
+        expect(preferences().slice(0, 2)).toEqual([false, true]);
+        showFrames();
+        await advance(6000);
+        expect(cannotEncodeHevc('https://server')).toBe(false);
+        await dispose(view);
+      });
+
+      it('asks for H.264 from the start once it has rescued a title', async () => {
+        noteHevcEncodeFailure('https://server');
+        const {view} = await atPosition(0);
+        expect(preferences()).toEqual([true]);
+        await dispose(view);
+      });
+
+      it('leaves other codecs to the ordinary retry', async () => {
+        (getStreamUrl as jest.Mock).mockResolvedValue({
+          ...stream,
+          playMethod: 'Transcode',
+          outputVideoCodec: 'h264',
+        });
+        const {view} = await atPosition(0);
+        await advance(39000);
+        expect(preferences().slice(0, 2)).toEqual([false, false]);
+        await dispose(view);
+      });
+    });
 
     it.each(['play', 'playpause', 'playPause'])(
       'ignores the duplicate %s key after Vega resumes playback',

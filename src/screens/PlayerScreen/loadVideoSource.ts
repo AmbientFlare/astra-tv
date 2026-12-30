@@ -195,7 +195,9 @@ export const loadVideoSource = async (
     console.error('[Astra] Shaka load failed:', failureDetail);
     throw error instanceof Error
       ? error
-      : new Error(`Stream engine error: ${failureDetail}`);
+      : Object.assign(new Error(`Stream engine error: ${failureDetail}`), {
+          failure: shakaError,
+        });
   } finally {
     context?.signal.removeEventListener('abort', cancel);
   }

@@ -142,6 +142,29 @@ export const buildTranscodingUrl = (
   return url;
 };
 
+/**
+ * Puts H.264 ahead of HEVC in a transcoding URL. Jellyfin encodes to the first
+ * codec listed but copies any codec on the list, so an HEVC source that needs
+ * no conversion is still sent untouched. The server sized the bitrate for
+ * HEVC; it is lowered to what the device takes as H.264 only when a copy is
+ * ruled out, because a copy is held to the same number.
+ */
+export const preferH264Encode = (url: string, h264MaxBitrate: number) => {
+  if (
+    !isAdaptiveStreamUrl(url) ||
+    !getCodecChoices(url, 'VideoCodec').includes('hevc')
+  ) {
+    return url;
+  }
+  const reordered = url.replace(/([?&]VideoCodec=)[^&#]*/i, '$1h264,hevc');
+  const bitrate = getPositiveUrlNumber(url, 'VideoBitrate');
+  return bitrate &&
+    bitrate > h264MaxBitrate &&
+    !permitsStreamCopy(url, 'AllowVideoStreamCopy')
+    ? reordered.replace(/([?&]VideoBitrate=)[^&#]*/i, `$1${h264MaxBitrate}`)
+    : reordered;
+};
+
 export const qualityCaps: JellyfinQualityOption[] = [
   {id: 'auto', label: 'Auto'},
   {id: '20000000', label: '20 Mbps', bitrate: 20000000},

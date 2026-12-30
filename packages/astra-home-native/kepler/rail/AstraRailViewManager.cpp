@@ -973,8 +973,10 @@ bool AstraRailViewManager::onKey(IView* key, View<IUIKeyEvent> event) {
     return true;
   }
   if (code == KeyCode::RIGHT.value) {
-    bool const onParent =
-        !s->rows.empty() && s->items[s->rows[s->highlight]].isParent;
+    // Only an open rail shows a fold-out. Shut, it can still hold focus while
+    // a slow screen has nothing to take it, and Right must always lead out.
+    bool const onParent = s->open && !s->rows.empty() &&
+        s->items[s->rows[s->highlight]].isParent;
     if (onParent) {
       // Right opens a fold-out, and does nothing once it is open.
       if (down && !s->foldOpen) setFold(*s, true, true);

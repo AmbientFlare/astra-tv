@@ -17,6 +17,18 @@ interface ShakaDebugStats {
 }
 
 /**
+ * Frames the player has decoded so far, read from the player itself: the
+ * heartbeat's count stays at zero while crash reports are turned off.
+ */
+export const readDecodedFrames = (video: VideoPlayer | null): number => {
+  try {
+    return video?.getVideoPlaybackQuality()?.totalVideoFrames ?? 0;
+  } catch {
+    return 0;
+  }
+};
+
+/**
  * One snapshot of the pipeline: Shaka's counters, the buffer shape around the
  * playhead and the native frame counters, merged with the event tallies the
  * player keeps itself. Pure apart from reading the two players.

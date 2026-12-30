@@ -1,6 +1,6 @@
-export const APP_VERSION = '2.0.1';
-export const BUILD_NUMBER = '20261227.01';
-export const BUILD_DATE = '2026-12-27';
+export const APP_VERSION = '2.0.2';
+export const BUILD_NUMBER = '20261229.04';
+export const BUILD_DATE = '2026-12-29';
 
 // Physical-device testing confirmed that this Fire TV/Vega HLS/fMP4 path
 // rejects a DTS-HD remux. Keep the diagnostic switch available for isolated
