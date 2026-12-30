@@ -359,17 +359,62 @@ describe('PlayerScreen native session integration', () => {
         await dispose(view);
       });
 
-      it('remembers the server once the H.264 retry plays', async () => {
-        const {view} = await atPosition(0);
-        await advance(39000);
-        expect(preferences().slice(0, 2)).toEqual([false, true]);
-        expect(cannotEncodeHevc('https://server')).toBe(false);
+      const showFrames = () => {
         mockVideos[mockVideos.length - 1].getVideoPlaybackQuality = () => ({
           totalVideoFrames: 48,
           droppedVideoFrames: 0,
         });
+      };
+
+      it('remembers the server once the H.264 retry plays', async () => {
+        const {view} = await atPosition(0);
+        await act(async () => {
+          mockShakas[0].settings.onError({
+            source: 'shaka',
+            severity: 2,
+            category: 1,
+            code: 1001,
+            httpStatus: 500,
+          });
+          await flush();
+        });
+        await advance(5000);
+        expect(preferences()).toEqual([false, true]);
+        expect(cannotEncodeHevc('https://server')).toBe(false);
+        showFrames();
         await advance(3000);
         expect(cannotEncodeHevc('https://server')).toBe(true);
+        await dispose(view);
+      });
+
+      it('remembers a server whose encoder error turned the load down', async () => {
+        mockLoadGate = Promise.reject({
+          code: 1001,
+          category: 1,
+          severity: 2,
+          data: ['', 500, '', {}, 1],
+        });
+        mockLoadGate.catch(() => undefined);
+        const view = mount();
+        await start(view);
+        mockLoadGate = undefined;
+        await advance(5000);
+        expect(preferences()).toEqual([false, true]);
+        await advance(1000);
+        expect(mockVideos.length).toBe(2);
+        showFrames();
+        await advance(3000);
+        expect(cannotEncodeHevc('https://server')).toBe(true);
+        await dispose(view);
+      });
+
+      it('does not hold a slow start against the server', async () => {
+        const {view} = await atPosition(0);
+        await advance(39000);
+        expect(preferences().slice(0, 2)).toEqual([false, true]);
+        showFrames();
+        await advance(6000);
+        expect(cannotEncodeHevc('https://server')).toBe(false);
         await dispose(view);
       });
 

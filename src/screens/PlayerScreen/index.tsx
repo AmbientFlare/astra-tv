@@ -84,6 +84,7 @@ import {
 } from '../../services/playbackHealth';
 import {
   cannotEncodeHevc,
+  isEncoderError,
   mayBeFailedHevcEncode,
 } from '../../services/playbackHealth/hevcEncode';
 import {
@@ -320,6 +321,8 @@ export const PlayerScreen = ({
   const decoderRequiresConversion = useRef(false);
   // The server's HEVC failed for this title; the retry names H.264 first.
   const hevcEncodeFailed = useRef(false);
+  // The server itself reported that failure, so it is worth remembering.
+  const hevcEncoderError = useRef(false);
   // HEVC as currently requested has shown a picture, so it can be delivered.
   const hevcPlayed = useRef(false);
   const selectedSubtitleBurnIn = useRef(false);
@@ -2083,6 +2086,7 @@ export const PlayerScreen = ({
           }
           if (hevcFailed) {
             hevcEncodeFailed.current = true;
+            hevcEncoderError.current = isEncoderError(failure);
             // The failed session's frames say nothing about the retry.
             decodedFramesThisSession.current = 0;
             trace('playback.hevcEncode', 'failed; asking for H.264');
@@ -2241,6 +2245,8 @@ export const PlayerScreen = ({
             );
           }
           // The server took the request and then had no stream to give.
+          const loadFailure = (error as {failure?: PlaybackFailure} | null)
+            ?.failure;
           const hevcRefused =
             !cancelled &&
             !isLive &&
@@ -2252,6 +2258,7 @@ export const PlayerScreen = ({
               outputVideoCodec: streamInfo.current?.outputVideoCodec,
               decodedFrames: readDecodedFrames(videoRef.current),
               alreadyPlayed: hevcPlayed.current,
+              failure: loadFailure,
             });
           await releaseMedia();
           if (cancelled) {
@@ -2261,6 +2268,7 @@ export const PlayerScreen = ({
           trace('session.failed', 'generation=' + context.generation);
           if (hevcRefused) {
             hevcEncodeFailed.current = true;
+            hevcEncoderError.current = isEncoderError(loadFailure);
             trace('playback.hevcEncode', 'refused; asking for H.264');
           }
           if (
@@ -2600,7 +2608,7 @@ export const PlayerScreen = ({
   usePlaybackWatchdog({
     applyPosition,
     currentPositionTicks,
-    hevcEncodeFailed,
+    hevcEncoderError,
     itemRunTimeTicks: item.runTimeTicks,
     refs: playerRefs,
     reportProgress,

@@ -20,7 +20,7 @@ const WATCHDOG_INTERVAL_MS = 3000;
 interface PlaybackWatchdogOptions {
   applyPosition: (seconds: number) => void;
   currentPositionTicks: () => number;
-  hevcEncodeFailed: MutableRefObject<boolean>;
+  hevcEncoderError: MutableRefObject<boolean>;
   /** The item's own length, used when the stream does not report one. */
   itemRunTimeTicks?: number;
   refs: PlayerRefs;
@@ -37,7 +37,7 @@ interface PlaybackWatchdogOptions {
 export const usePlaybackWatchdog = ({
   applyPosition,
   currentPositionTicks,
-  hevcEncodeFailed,
+  hevcEncoderError,
   itemRunTimeTicks,
   refs,
   reportProgress,
@@ -84,9 +84,9 @@ export const usePlaybackWatchdog = ({
       const ticks = currentPositionTicks();
       applyPosition(ticks / TICKS_PER_SECOND);
       reportProgress(ticks);
-      // The H.264 retry plays, so later titles ask for it from the start.
+      // The encoder failed and H.264 plays, so later titles ask for H.264 first.
       if (
-        hevcEncodeFailed.current &&
+        hevcEncoderError.current &&
         !cannotEncodeHevc(serverKey) &&
         readDecodedFrames(video) > 0
       ) {
@@ -166,7 +166,7 @@ export const usePlaybackWatchdog = ({
   }, [
     applyPosition,
     currentPositionTicks,
-    hevcEncodeFailed,
+    hevcEncoderError,
     itemRunTimeTicks,
     refs,
     reportProgress,

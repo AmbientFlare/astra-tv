@@ -1,4 +1,7 @@
-import {mayBeFailedHevcEncode} from '../src/services/playbackHealth/hevcEncode';
+import {
+  isEncoderError,
+  mayBeFailedHevcEncode,
+} from '../src/services/playbackHealth/hevcEncode';
 
 describe('telling a failed HEVC encode from other failures', () => {
   const converted = {
@@ -42,6 +45,19 @@ describe('telling a failed HEVC encode from other failures', () => {
         failure: {source: 'shaka', code: 1001, httpStatus: 500},
       }),
     ).toBe(true);
+  });
+
+  it.each([
+    [500, true],
+    [404, false],
+    [502, false],
+    [504, false],
+    [524, false],
+    [undefined, false],
+  ])('reads HTTP %s as an encoder error: %s', (httpStatus, expected) => {
+    expect(isEncoderError({source: 'shaka', code: 1001, httpStatus})).toBe(
+      expected,
+    );
   });
 
   it('leaves direct play and H.264 alone', () => {

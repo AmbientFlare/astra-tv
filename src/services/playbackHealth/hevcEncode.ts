@@ -22,9 +22,18 @@ export const cannotEncodeHevc = (serverKey: string) =>
 export const resetHevcEncodeFailures = () => failedServers.clear();
 
 /**
+ * Jellyfin answers 500 when its encoder exits with an error. A timeout, or a
+ * proxy's 502 to 524, only says the server or the network was slow.
+ */
+export const isEncoderError = (failure?: PlaybackFailure) =>
+  failure?.httpStatus === 500;
+
+/**
  * Whether a failed stream may have died because the server could not encode
  * HEVC. The player cannot see whether a stream was copied or converted, so any
  * HEVC the server delivered counts; naming H.264 first does not stop a copy.
+ * This is enough to retry one title. Remembering the server takes
+ * isEncoderError.
  *
  * @param alreadyPlayed Whether the same request already produced a picture for
  * this title. A reload that then gets nothing is a slow server or network.
@@ -45,5 +54,4 @@ export const mayBeFailedHevcEncode = ({
 }) =>
   playMethod === 'Transcode' &&
   outputVideoCodec?.toLowerCase() === 'hevc' &&
-  ((decodedFrames === 0 && !alreadyPlayed) ||
-    (failure?.httpStatus ?? 0) >= 500);
+  ((decodedFrames === 0 && !alreadyPlayed) || isEncoderError(failure));
