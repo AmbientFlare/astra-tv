@@ -3,7 +3,7 @@
 Code from outside contributors is credited on its entry and, permanently,
 in [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
-## Unreleased
+## 2.0.2 - 2026-12-29
 
 ### Fixed
 
